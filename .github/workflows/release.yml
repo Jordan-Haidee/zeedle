@@ -193,6 +193,14 @@ jobs:
           bash packager/pack-deb.sh
           bash packager/pack-appimage.sh
 
+      - name: Disable Spotlight indexing (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          # Spotlight indexing a freshly mounted image can keep hdiutil from
+          # detaching it while create-dmg builds the DMG.
+          sudo mdutil -a -i off || true
+
       - name: Build macOS DMG
         if: runner.os == 'macOS'
         run: bash packager/pack-dmg.sh

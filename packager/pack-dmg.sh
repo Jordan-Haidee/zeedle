@@ -82,11 +82,13 @@ for attempt in $(seq 1 "$MAX_DMG_ATTEMPTS"); do
     fi
 
     # GitHub macOS runners can transiently have Spotlight/XProtect hold the
-    # temporary image while create-dmg invokes hdiutil.
+    # temporary image while create-dmg invokes hdiutil, either while creating
+    # or while ejecting it.
     if [[ "$attempt" -lt "$MAX_DMG_ATTEMPTS" ]] \
-        && grep -Fq 'hdiutil: create failed - Resource busy' "$PACKAGER_LOG"; then
+        && grep -Eq 'hdiutil: (create failed|couldn.t eject).*Resource busy' "$PACKAGER_LOG"; then
         printf 'DMG creation hit a transient hdiutil resource conflict; retrying (%s/%s)...\n' \
             "$((attempt + 1))" "$MAX_DMG_ATTEMPTS" >&2
+        hdiutil detach -force "/Volumes/Zeedle" >/dev/null 2>&1 || true
         rm -f -- "$STAGING_DIR"/*.dmg
         sleep "$((attempt * 5))"
         continue
