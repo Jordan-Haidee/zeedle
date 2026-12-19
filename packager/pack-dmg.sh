@@ -5,6 +5,7 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd -- "$SCRIPT_DIR/.." && pwd)"
 RELEASE_DIR="$PROJECT_ROOT/target/release"
 CONFIG="$SCRIPT_DIR/Packager.macos.toml"
+VOLUME_NAME="$(awk -F'"' '/^product-name[[:space:]]*=/{print $2; exit}' "$CONFIG")"
 cd "$PROJECT_ROOT"
 
 VERSION="$(awk -F= '
@@ -88,7 +89,7 @@ for attempt in $(seq 1 "$MAX_DMG_ATTEMPTS"); do
         && grep -Eq 'hdiutil: (create failed|couldn.t eject).*Resource busy' "$PACKAGER_LOG"; then
         printf 'DMG creation hit a transient hdiutil resource conflict; retrying (%s/%s)...\n' \
             "$((attempt + 1))" "$MAX_DMG_ATTEMPTS" >&2
-        hdiutil detach -force "/Volumes/Zeedle" >/dev/null 2>&1 || true
+        hdiutil detach -force "/Volumes/${VOLUME_NAME:-Zeedle}" >/dev/null 2>&1 || true
         rm -f -- "$STAGING_DIR"/*.dmg
         sleep "$((attempt * 5))"
         continue
