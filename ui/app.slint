@@ -70,7 +70,7 @@ export global DisplayGlobal {
 
 export component AppTray inherits SystemTrayIcon {
     icon: @image-url("cover.svg");
-    tooltip: "Zeedle";
+    tooltip: "Zeedle Slint";
 
     callback show-window();
     callback rescan-songs();
@@ -103,7 +103,7 @@ export component MainWindow inherits Window {
     preferred-height: 510px;
     min-width: 850px;
     min-height: 500px;
-    title: "Zeedle";
+    title: "Zeedle Slint";
     icon: @image-url("cover.svg");
     no-frame: true;
     resize-border-width: root.maximized ? 0px : 5px;
