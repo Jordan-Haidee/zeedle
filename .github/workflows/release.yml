@@ -103,6 +103,20 @@ jobs:
             pkg-config \
             xinput
 
+      - name: Pre-seed AppImage runtime permissions
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          # cargo-packager caches AppRun with mode 0764, which newer
+          # appimagetool versions reject; pre-seed it as world-executable.
+          runtime_dir="${XDG_CACHE_HOME:-$HOME/.cache}/.cargo-packager/AppImage"
+          mkdir -p "$runtime_dir"
+          runtime_name="AppRun-$(uname -m)"
+          runtime="$runtime_dir/$runtime_name"
+          curl -fsSL --retry 3 -o "$runtime" \
+            "https://github.com/tauri-apps/binary-releases/releases/download/apprun-old/$runtime_name"
+          chmod 0755 "$runtime"
+
       - name: Build Linux release executable with mold
         if: runner.os == 'Linux'
         env:
