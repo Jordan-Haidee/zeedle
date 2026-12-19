@@ -1,5 +1,5 @@
 # pack-deb.sh and pack-appimage.sh supply this package version from Cargo.toml at runtime.
-product-name = "Zeedle"
+product-name = "Zeedle Slint"
 name = "Zeedle"
 before-packaging-command = "cargo build --release --manifest-path ../Cargo.toml"
 formats = ["deb"]

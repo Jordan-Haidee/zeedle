@@ -300,3 +300,24 @@ jobs:
           --verify-tag
           --title "$GITHUB_REF_NAME"
           --generate-notes
+
+  retract:
+    name: Retract failed release
+    if: failure()
+    needs: [build, release]
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+
+    steps:
+      - name: Delete release and tag
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="$GITHUB_REF_NAME"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag
+          else
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/tags/$tag" \
+              || echo "::warning::Tag $tag was already removed"
+          fi

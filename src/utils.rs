@@ -406,10 +406,10 @@ pub fn get_default_album_cover() -> slint::Image {
 
 /// Get about info string
 pub fn get_about_info() -> StyledText {
-    let name = env!("CARGO_PKG_NAME");
+    let name = "Zeedle Slint";
     let s = format!(
         "{}\n{}\nAuthor: {}\nVersion: {}\n[Github]({})",
-        name.get(..1).map(|c| c.to_uppercase() + &name[1..]).unwrap_or_default(),
+        name,
         env!("CARGO_PKG_DESCRIPTION"),
         "Jordan Haidee",
         env!("CARGO_PKG_VERSION"),
