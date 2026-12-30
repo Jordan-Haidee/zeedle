@@ -7,6 +7,8 @@ app=$image/$TITLE.app
 mkdir "$image"
 if [[ "$GUI" == nsh ]]; then
     mv "$STAGE/$TITLE.app" "$app"
+    # NSH already signed its bundle.
+    cp "$NOTICES" "$image/LICENSE.txt"
 else
     mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
     bin=$app/Contents/MacOS/$EXE
@@ -31,7 +33,7 @@ else
             ;;
     esac
     cp "$icon" "$app/Contents/Resources/Zeedle.icns"
-    cp LICENSE "$app/Contents/Resources/LICENSE"
+    cp "$NOTICES" "$app/Contents/Resources/LICENSE"
     cat > "$app/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>

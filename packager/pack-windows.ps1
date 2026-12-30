@@ -21,7 +21,7 @@ Copy-Item "$($runtime.FullName)\*.dll" -Destination $stage -Force
 foreach ($file in 'msvcp140.dll','vcruntime140.dll','vcruntime140_1.dll') {
     if (!(Test-Path "$stage\$file")) { throw "Missing $file" }
 }
-Copy-Item LICENSE "$stage\LICENSE.txt" -Force
+Copy-Item -LiteralPath $env:NOTICES -Destination "$stage\LICENSE.txt" -Force
 $icon = switch ($env:GUI) {
     cpui { 'gui/cpui/src/assets/icon.ico' }
     gpui { 'gui/gpui/assets/icon.ico' }

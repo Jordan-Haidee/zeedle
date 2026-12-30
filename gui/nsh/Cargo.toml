@@ -2,6 +2,7 @@
 name = "zeedle-nsh"
 version = "0.8.0"
 edition = "2024"
+license = "MIT"
 publish = false
 
 [workspace]

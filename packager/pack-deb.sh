@@ -9,7 +9,7 @@ arch=$(dpkg --print-architecture)
 mkdir -p "$root/DEBIAN" "$root/opt" "$root/usr/bin" "$root/usr/share/applications" \
     "$root/usr/share/icons/hicolor/512x512/apps" "$root/usr/share/doc/$id" "$work/debian"
 mv "$STAGE" "$app"
-install -m644 LICENSE "$root/usr/share/doc/$id/copyright"
+install -m644 "$NOTICES" "$root/usr/share/doc/$id/copyright"
 case "$GUI" in
     slint) icon=gui/slint/ui/cover.png ;;
     cpui) icon=gui/cpui/src/assets/icon.png ;;

@@ -85,6 +85,20 @@ def build(gui, stage, exe):
         raise SystemExit(f"Missing executable {exe} in {list(stage.iterdir())}")
 
 
+def license_text(gui):
+    frontend = ROOT / "gui" / gui
+    sections = [
+        ("zeedle-core", ROOT / "core" / "LICENSE"),
+        (f"zeedle-{gui}", frontend / "LICENSE"),
+    ]
+    if gui == "slint":
+        sections.append(("Combined Zeedle Slint application", ROOT / "LICENSE"))
+    for icons in (frontend / "src/assets/icons", frontend / "assets/icons", frontend / "ui/icons"):
+        if (icons / "LICENSE").is_file():
+            sections.append(("Icons", icons / "LICENSE"))
+    return "\n\n".join(f"{title}\n\n{path.read_text('utf-8').strip()}" for title, path in sections) + "\n"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("gui", nargs="?", choices=NAMES)
@@ -119,7 +133,9 @@ def main():
                     expected = {"arm64": 183, "x64": 62}
                 if int.from_bytes(binary.read(2), "little") != expected[ARCH]:
                     raise SystemExit(f"{exe} is not a native {ARCH} executable")
-        env = dict(os.environ, GUI=gui, TITLE=title, EXE=exe, VERSION=VERSION,
+        notices = Path(temp) / "LICENSE.txt"
+        notices.write_text(license_text(gui), encoding="utf-8")
+        env = dict(os.environ, GUI=gui, TITLE=title, EXE=exe, VERSION=VERSION, NOTICES=str(notices),
                    ARCH=ARCH, STAGE=str(stage), OUTPUT=str(Path(temp) / output.name))
         if OS == "windows":
             cmd = ["pwsh", "-NoProfile", "-File", TOOLS / "pack-windows.ps1"]

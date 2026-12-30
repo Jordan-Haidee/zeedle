@@ -118,5 +118,4 @@ From the repository root, run `python packager/package.py cpui` for the native i
 
 ## Licensing
 
-No license file is bundled yet; treat the source as all rights reserved by
-its author until one is added.
+The original CPUI frontend source is available under [MIT](LICENSE).

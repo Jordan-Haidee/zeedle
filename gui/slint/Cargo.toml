@@ -2,6 +2,7 @@
 name = "zeedle-slint"
 version = "0.8.0"
 edition = "2024"
+license = "MIT"
 description = "Music at the speed of a blink, designed for pure simplicity\nBuilt by [Rodio](https://github.com/RustAudio/rodio) and [Slint UI](https://slint.dev)"
 repository = "https://github.com/Jordan-Haidee/Zeedle"
 

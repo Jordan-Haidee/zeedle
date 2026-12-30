@@ -2,6 +2,7 @@
 name = "zeedle-gpui"
 version = "0.8.0"
 edition = "2024"
+license = "MIT"
 description = "A GPUI Kit port of the Zeedle music player"
 authors = ["Jordan Haidee"]
 repository = "https://github.com/Jordan-Haidee/zeedle-gpui"

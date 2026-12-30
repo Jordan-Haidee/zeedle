@@ -2,6 +2,7 @@
 name = "zeedle-rune"
 version = "0.8.0"
 edition = "2024"
+license = "MIT"
 
 [dependencies]
 zeedle-core = { path = "../../core" }

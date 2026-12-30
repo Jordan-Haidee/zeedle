@@ -2,6 +2,7 @@
 name = "zeedle-qt"
 version = "0.8.0"
 edition = "2024"
+license = "MIT"
 
 [profile.release]
 opt-level = "s"
