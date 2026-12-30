@@ -47,7 +47,12 @@ if [[ "$GUI" == qt ]]; then
         major=${name#*.so.}
         printf '%s %s %s\n' "${name%%.so.*}" "${major%%.*}" "$id"
     done | sort -u > "$work/debian/shlibs.local"
-    elf+=("-e$app/plugins/platforms/libqxcb.so" "-e$app/lib/libQt6Quick.so.6")
+    # dpkg-shlibdeps scans direct dependencies only. Include the Qt libraries
+    # themselves so their system dependencies (including GLib) are recorded.
+    elf+=("-e$app/plugins/platforms/libqxcb.so")
+    for so in "$app"/lib/libQt6*.so.6; do
+        elf+=("-e$so")
+    done
 fi
 linked=$(cd "$work" && dpkg-shlibdeps -O -x"$id" -l"$app/lib" -l"$app" "${elf[@]}" | sed -n 's/^shlibs:Depends=//p')
 test -n "$linked"

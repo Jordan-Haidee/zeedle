@@ -13,6 +13,11 @@ test "$(dpkg-query -W -f='${Version}' "$id")" = "$2"
 desktop=/usr/share/applications/$id.desktop
 grep -Fx "Exec=/usr/bin/$exe" "$desktop"
 test -f "/usr/share/icons/hicolor/512x512/apps/$id.png"
+if [[ "$gui" == qt ]]; then
+    app=/opt/$id
+    LD_LIBRARY_PATH="$app/lib" ldd "$app/$exe" "$app/plugins/platforms/libqxcb.so" > /tmp/qt-linkage
+    if grep 'not found' /tmp/qt-linkage; then exit 1; fi
+fi
 cd /tmp
 useradd -m listener
 runuser -u listener -- mkdir -m700 /home/listener/runtime
