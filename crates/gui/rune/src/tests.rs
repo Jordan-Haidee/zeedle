@@ -31,6 +31,24 @@ fn key(rt: &mut Runtime<State>, key: Key) {
     rt.frame(1. / 60.);
 }
 #[test]
+fn sorting_waits_for_library() {
+    let mut rt = runtime();
+    rt.state.loading = true;
+    rt.state.loaded = false;
+    rt.state.next_sample = 0.;
+    rt.state.cfg.progress = 42.;
+    rt.frame(0.05);
+    let ascending = rt.state.cfg.sort_ascending;
+    tap(&mut rt, "sort-Title");
+    assert_eq!(rt.state.cfg.sort_ascending, ascending);
+    assert_eq!(rt.state.cfg.progress, 42.);
+    rt.state.loading = false;
+    rt.frame(0.05);
+    tap(&mut rt, "sort-Title");
+    assert_ne!(rt.state.cfg.sort_ascending, ascending);
+}
+
+#[test]
 fn sidebar_moves_and_settles() {
     let mut rt = runtime();
     let start = rt.presented("sidebar").unwrap().0[2];

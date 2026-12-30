@@ -1,9 +1,4 @@
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum SortField {
-    Title,
-    Artist,
-    Duration,
-}
+pub(crate) use zeedle_core::library::SortField;
 
 pub(crate) struct Sort {
     pub(crate) field: SortField,

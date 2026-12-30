@@ -88,6 +88,7 @@ ApplicationWindow {
     property bool closeToTray: false
     property bool trayAvailable: false
     property bool quitting: false
+    property bool loading: false
     property string errorText: ""
     property var history: []
     property int historyIndex: -1
@@ -128,32 +129,16 @@ ApplicationWindow {
         return index
     }
     function sortSongs() {
-        var items = songs.slice()
-        var dir = ascending ? 1 : -1
-        items.sort(function (a, b) {
-            var left = a[sortField], right = b[sortField]
-            var cmp = typeof left === "number" && typeof right === "number"
-                ? left - right : String(left).localeCompare(String(right), undefined, { sensitivity: "base" })
-            return cmp * dir
-        })
-        sortedSongs = items
+        sortedSongs = !songs.length || (sortField === "song_name" && ascending)
+            ? songs : Backend.songOrder(sortField, ascending).map(function(i) { return songs[i] })
     }
     function displayedSongs() {
         return sortedSongs
     }
     function updateSearch(value) {
         query = value
-        var term = value.trim().toLocaleLowerCase()
-        if (!term) { searchResults = []; return }
-        searchResults = songs.map(function (song, index) {
-            var title = song.song_name.toLocaleLowerCase()
-            var artist = song.singer.toLocaleLowerCase()
-            var score = (title === term ? 100 : title.startsWith(term) ? 80 : title.includes(term) ? 60 : 0)
-                + (artist === term ? 50 : artist.startsWith(term) ? 40 : artist.includes(term) ? 20 : 0)
-            return { song: song, score: score, index: index }
-        }).filter(function (e) { return e.score > 0 })
-            .sort(function (a, b) { return b.score - a.score || a.index - b.index })
-            .map(function (e) { return e.song })
+        searchResults = value.trim() && songs.length
+            ? Backend.matchingSongs(value).map(function(i) { return songs[i] }) : []
     }
     function updateTrayLabels() {
         if (trayAvailable)
@@ -163,8 +148,8 @@ ApplicationWindow {
         if (shotDir !== "" || testMode !== "" || smokeMode !== "") return
         var value = {
             song_dir: directory,
-            current_song_path: currentSong ? currentSong.song_path : null,
-            progress: position,
+            current_song_path: currentSong ? currentSong.song_path : (loading ? cfg.current_song_path : null),
+            progress: loading && !currentSong ? (cfg.progress || 0) : position,
             play_mode: mode === "repeat" ? "Recursive" : mode === "random" ? "Random" : "InOrder",
             sort_key: sortField === "singer" ? "BySinger" : sortField === "duration_secs" ? "ByDuration" : "BySongName",
             sort_ascending: ascending,
@@ -254,6 +239,7 @@ ApplicationWindow {
     }
     function refresh() {
         errorText = ""
+        loading = true
         Backend.scan(directory)
     }
     function selectSong(song, restore) {
@@ -341,7 +327,9 @@ ApplicationWindow {
     Connections {
         target: Backend
         function onSongsReady(songs, directory) {
+            if (win.loading && directory !== win.directory) return
             win.songs = songs
+            win.loading = false
             win.directory = directory
             galleryViewportRestore.restart()
             if (smokeMode !== "") {
@@ -350,9 +338,6 @@ ApplicationWindow {
                 smokeCheck.start()
                 return
             }
-            // The initial scan (including an empty or inaccessible library) is
-            // complete; show the app only after its first result is applied.
-            win.visible = true
             updateSearch(query)
             if (!songs.length) {
                 Backend.stop()
@@ -836,6 +821,20 @@ ApplicationWindow {
                         Item {
                             anchors.fill: parent
                             visible: win.page === 0
+                            Icon {
+                                anchors.centerIn: parent
+                                anchors.verticalCenterOffset: 15
+                                name: "listMusic"
+                                tint: ui.primary
+                                size: 34
+                                visible: win.loading
+                                SequentialAnimation on scale {
+                                    running: win.loading && win.page === 0
+                                    loops: Animation.Infinite
+                                    NumberAnimation { from: 0.76; to: 1; duration: 600; easing.type: Easing.InOutSine }
+                                    NumberAnimation { from: 1; to: 0.76; duration: 600; easing.type: Easing.InOutSine }
+                                }
+                            }
                             Column {
                                 anchors.fill: parent
                                 Item {
@@ -844,9 +843,11 @@ ApplicationWindow {
                                     Row {
                                         anchors.fill: parent
                                         Repeater {
+                                            id: galleryHeaders
                                             model: [tr("Title"), tr("Artist"), tr("Duration")]
                                             Item {
                                                 id: headerCell
+                                                property alias sortButton: headerArea
                                                 width: parent.width / 3
                                                 height: parent.height
                                                 property string field: ["song_name", "singer", "duration_secs"][index]
@@ -874,6 +875,7 @@ ApplicationWindow {
                                                 }
                                                 MouseArea {
                                                     id: headerArea
+                                                    enabled: !win.loading
                                                     anchors.fill: parent
                                                     hoverEnabled: true
                                                     onClicked: {
@@ -889,7 +891,7 @@ ApplicationWindow {
                                     id: galleryList
                                     width: parent.width
                                     height: parent.height - 30
-                                    model: displayedSongs()
+                                    model: win.loading ? [] : displayedSongs()
                                     clip: true
                                     reuseItems: true
                                     cacheBuffer: 600
@@ -2198,7 +2200,7 @@ ApplicationWindow {
     function loadDemo() {
             cfg = Backend.loadConfig()
             directory = cfg.song_dir || ""
-            songs = JSON.parse(demoSongs)
+            songs = Backend.previewSongs(demoSongs)
             currentSong = songs[8]
             duration = currentSong.duration_secs
             position = 76
@@ -2247,13 +2249,22 @@ ApplicationWindow {
         Backend.report((pass ? "PASS " : "FAIL ") + name + (detail ? " | " + detail : ""))
     }
     function runInteractionTests() {
-        songs = JSON.parse(demoSongs)
+        songs = Backend.previewSongs(demoSongs)
         currentSong = songs[0]
         duration = currentSong.duration_secs
         position = 60
         volume = 0.5
         page = 0
         expanded = false
+
+        const artistButton = galleryHeaders.itemAt(1).sortButton
+        loading = true
+        testReport("gallery.loading", !artistButton.enabled && galleryList.count === 0)
+        loading = false
+        testReport("gallery.ready", artistButton.enabled && galleryList.count === songs.length)
+        artistButton.clicked(null)
+        testReport("gallery.sort-after-loading", sortField === "singer" && ascending)
+        sortField = "song_name"
 
         // Search input must have enough content height for its font
         testReport("search.textfield-no-clipping",
@@ -2458,6 +2469,7 @@ ApplicationWindow {
             runSmokeTest()
         } else {
             initFromConfig()
+            win.visible = true
             trayAvailable = Backend.startTray(tr("Show window"), tr("Rescan songs"), tr("Exit"))
         }
     }

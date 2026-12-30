@@ -9,4 +9,4 @@ pub mod title_bar;
 pub mod widgets;
 
 pub use icons::{Lucide, lucide};
-pub use widgets::{collate, icon_in_box, time_label};
+pub use widgets::{icon_in_box, time_label};

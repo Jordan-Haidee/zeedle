@@ -1,55 +1,32 @@
-import { Image, type ImageAsset } from "nsh";
-import arrowDown from "../../assets/icons/arrow-down.svg";
-import arrowUp from "../../assets/icons/arrow-up.svg";
-import captions from "../../assets/icons/captions.svg";
-import check from "../../assets/icons/check.svg";
-import circleAlert from "../../assets/icons/circle-alert.svg";
-import circleHelp from "../../assets/icons/circle-help.svg";
-import listMusic from "../../assets/icons/list-music.svg";
-import moon from "../../assets/icons/moon.svg";
-import minus from "../../assets/icons/minus.svg";
-import panelLeftClose from "../../assets/icons/panel-left-close.svg";
-import panelLeftOpen from "../../assets/icons/panel-left-open.svg";
-import pause from "../../assets/icons/pause.svg";
-import play from "../../assets/icons/play.svg";
-import repeat from "../../assets/icons/repeat.svg";
-import repeat2 from "../../assets/icons/repeat-2.svg";
-import search from "../../assets/icons/search.svg";
-import settings from "../../assets/icons/settings.svg";
-import shuffle from "../../assets/icons/shuffle.svg";
-import skipBack from "../../assets/icons/skip-back.svg";
-import skipForward from "../../assets/icons/skip-forward.svg";
-import square from "../../assets/icons/square.svg";
-import sun from "../../assets/icons/sun.svg";
-import volume2 from "../../assets/icons/volume-2.svg";
-import x from "../../assets/icons/x.svg";
+import { Image } from "nsh";
+import { Music } from "zeedle-nsh/native";
 
 const icons = {
-  arrowDown,
-  arrowUp,
-  captions,
-  check,
-  circleAlert,
-  circleHelp,
-  listMusic,
-  moon,
-  minus,
-  panelLeftClose,
-  panelLeftOpen,
-  pause,
-  play,
-  repeat,
-  repeat2,
-  search,
-  settings,
-  shuffle,
-  skipBack,
-  skipForward,
-  square,
-  sun,
-  volume2,
-  x,
-} satisfies Record<string, ImageAsset>;
+  arrowDown: Music.sharedSvg("arrow-down.svg"),
+  arrowUp: Music.sharedSvg("arrow-up.svg"),
+  captions: Music.sharedSvg("captions.svg"),
+  check: Music.sharedSvg("check.svg"),
+  circleAlert: Music.sharedSvg("circle-alert.svg"),
+  circleHelp: Music.sharedSvg("circle-help.svg"),
+  listMusic: Music.sharedSvg("list-music.svg"),
+  moon: Music.sharedSvg("moon.svg"),
+  minus: Music.sharedSvg("minus.svg"),
+  panelLeftClose: Music.sharedSvg("panel-left-close.svg"),
+  panelLeftOpen: Music.sharedSvg("panel-left-open.svg"),
+  pause: Music.sharedSvg("pause.svg"),
+  play: Music.sharedSvg("play.svg"),
+  repeat: Music.sharedSvg("repeat.svg"),
+  repeat2: Music.sharedSvg("repeat-2.svg"),
+  search: Music.sharedSvg("search.svg"),
+  settings: Music.sharedSvg("settings.svg"),
+  shuffle: Music.sharedSvg("shuffle.svg"),
+  skipBack: Music.sharedSvg("skip-back.svg"),
+  skipForward: Music.sharedSvg("skip-forward.svg"),
+  square: Music.sharedSvg("square.svg"),
+  sun: Music.sharedSvg("sun.svg"),
+  volume2: Music.sharedSvg("volume-2.svg"),
+  x: Music.sharedSvg("x.svg"),
+};
 
 export type LucideName = keyof typeof icons;
 

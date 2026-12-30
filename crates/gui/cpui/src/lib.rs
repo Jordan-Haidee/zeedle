@@ -48,10 +48,7 @@ pub fn run() -> Result<(), cpui::Error> {
     } else {
         Appearance::Dark
     };
-    // The window stays hidden until the first library scan has finished; the
-    // app shows it from `update` once the songs are in.
     let mut options = Options::new("Zeedle CPUI")
-        .visible(false)
         .size(900, 510)
         .min_size(850, 500)
         .centered()

@@ -52,6 +52,7 @@ component TitleBarItem inherits Rectangle {
 }
 
 component SortColumn inherits Rectangle {
+    in property <bool> loading;
     in property <string> label;
     in property <SortKey> sort-key;
     in property <SortKey> current-key;
@@ -61,6 +62,7 @@ component SortColumn inherits Rectangle {
     width: 33%;
 
     touch-area := TouchArea {
+        enabled: !root.loading;
         clicked => {
             root.clicked(root.sort-key, root.ascending);
         }
@@ -77,6 +79,7 @@ component SortColumn inherits Rectangle {
 }
 
 component SortBar inherits Rectangle {
+    in property <bool> loading;
     height: 30px;
     in-out property <SortKey> key;
     in-out property <bool> ascending;
@@ -87,6 +90,7 @@ component SortBar inherits Rectangle {
         alignment: space-between;
 
         SortColumn {
+            loading: root.loading;
             label: @tr("Title");
             sort-key: SortKey.BySongName;
             current-key: root.key;
@@ -97,6 +101,7 @@ component SortBar inherits Rectangle {
         }
 
         SortColumn {
+            loading: root.loading;
             label: @tr("Artist");
             sort-key: SortKey.BySinger;
             current-key: root.key;
@@ -107,6 +112,7 @@ component SortBar inherits Rectangle {
         }
 
         SortColumn {
+            loading: root.loading;
             label: @tr("Duration");
             sort-key: SortKey.ByDuration;
             current-key: root.key;
@@ -666,6 +672,7 @@ export component DeleteConfirmPopup inherits Rectangle {
 }
 
 export component SongListView inherits Rectangle {
+    in property <bool> loading;
     in-out property <bool> ascending;
     in-out property <SortKey> sort-key;
     in-out property <SortKey> last-sort-key;
@@ -683,6 +690,8 @@ export component SongListView inherits Rectangle {
         height: 100%;
 
         SortBar {
+            loading: root.loading;
+            opacity: root.loading ? 0.55 : 1;
             ascending: root.ascending;
             key: root.sort-key;
             sort-items(key, ascending) => {
@@ -694,7 +703,18 @@ export component SongListView inherits Rectangle {
             }
         }
 
-        ListView {
+        if root.loading: Rectangle {
+            vertical-stretch: 1;
+
+            Image {
+                source: @image-url("../../assets/icons/list-music.svg");
+                colorize: Theme.accent;
+                width: 30px + 4px * Math.sin(animation-tick() / 1200ms * 360deg);
+                height: self.width;
+            }
+        }
+
+        if !root.loading: ListView {
             content-y <=> root.scroll-y;
             for item in root.song-list: SongItem {
                 info: item;

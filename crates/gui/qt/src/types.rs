@@ -1,14 +1,5 @@
 use serde::{Deserialize, Serialize};
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct SongInfo {
-    pub id: i32,
-    pub song_name: String,
-    pub singer: String,
-    pub duration: String,
-    pub duration_secs: f32,
-    pub song_path: String,
-}
+pub use zeedle_core::library::SongInfo;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LyricItem {

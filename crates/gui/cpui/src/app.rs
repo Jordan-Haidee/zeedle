@@ -95,9 +95,8 @@ pub struct App {
     pub scan_path: Option<PathBuf>,
     /// A scan asked for while another was running.
     pub pending_scan: Option<PathBuf>,
-    /// When the app started, for the first-screen log.
+    /// Time origin for the library loading animation.
     pub startup: Instant,
-    pub first_scan_logged: bool,
     /// Whether the rodio backend runs; off in offscreen tests, which must not open an
     /// audio device.
     pub audio_enabled: bool,
@@ -115,9 +114,8 @@ pub struct App {
     /// even if the player was paused when it did.
     pub needs_repaint: bool,
     /// The first scan is started from `update`, where a waker can wake the
-    /// app when it finishes; the window stays hidden until it has.
+    /// app when it finishes.
     pub scan_started: bool,
-    pub window_shown: bool,
     /// A close asked to keep the window in the tray.
     pub hide_after_close: bool,
     /// The tray's Exit was chosen.
@@ -195,7 +193,6 @@ impl App {
             scan_path: None,
             pending_scan: None,
             startup: Instant::now(),
-            first_scan_logged: false,
             audio_enabled: true,
             persist_config: true,
             config_path: Config::path(),
@@ -204,7 +201,6 @@ impl App {
             sidebar_width,
             needs_repaint: false,
             scan_started: false,
-            window_shown: false,
             hide_after_close: false,
             quit_requested: false,
             tray: None,
@@ -214,7 +210,7 @@ impl App {
         audio::set_volume(app.volume);
         audio::set_spectrum_enabled(app.show_spectrum);
         // The scan itself starts in `update`, so its thread can wake the app
-        // when it finishes and the window can be shown then.
+        // when the list is ready.
         app.loading = true;
         app
     }
@@ -242,10 +238,19 @@ impl App {
             return;
         }
         self.config_dirty = false;
+        let pending = self.loading && self.current.is_none();
         self.config = Config {
             song_dir: self.directory.clone(),
-            current_song_path: self.current.as_ref().map(|song| PathBuf::from(&song.song_path)),
-            progress: self.position(),
+            current_song_path: if pending {
+                self.config.current_song_path.clone()
+            } else {
+                self.current.as_ref().map(|song| PathBuf::from(&song.song_path))
+            },
+            progress: if pending {
+                self.config.progress
+            } else {
+                self.position()
+            },
             play_mode: self.mode,
             sort_key: self.sort_field.to_key(),
             sort_ascending: self.ascending,
@@ -301,21 +306,15 @@ impl App {
         {
             let field = self.sort_field;
             let ascending = self.ascending;
-            let songs = &self.songs;
-            let mut order: Vec<u32> = (0..songs.len() as u32).collect();
-            order.sort_by(|&a, &b| {
-                let (a, b) = (&songs[a as usize], &songs[b as usize]);
-                let order = match field {
-                    SortField::DurationSecs => a.sort_value(field).total_cmp(&b.sort_value(field)),
-                    _ => crate::components::collate(a.sort_text(field), b.sort_text(field)),
-                };
-                if ascending {
-                    order
-                } else {
-                    order.reverse()
-                }
-            });
-            self.order_cache = order;
+            let column = match field {
+                SortField::SongName => zeedle_core::library::SortField::Title,
+                SortField::Singer => zeedle_core::library::SortField::Artist,
+                SortField::DurationSecs => zeedle_core::library::SortField::Duration,
+            };
+            self.order_cache = zeedle_core::library::sorted_indices(&self.songs, column, ascending)
+                .into_iter()
+                .map(|i| i as u32)
+                .collect();
             self.order_version = self.songs_version;
             self.order_field = field;
             self.order_ascending = ascending;
@@ -391,8 +390,14 @@ impl App {
     }
 
     fn apply_scan(&mut self, songs: Vec<SongInfo>, path: PathBuf) {
+        log::info!("applying library scan: {} songs", songs.len());
         self.songs_version = self.songs_version.wrapping_add(1);
         self.songs = songs;
+        // The shared scanner already returned title order.
+        self.order_cache = (0..self.songs.len() as u32).collect();
+        self.order_field = SortField::SongName;
+        self.order_ascending = true;
+        self.order_version = self.songs_version;
         self.directory = path;
         let current_path = self.current.as_ref().map(|song| song.song_path.clone());
         let updated_current = current_path
@@ -773,22 +778,12 @@ impl cpui::App for App {
             let waker = app.waker();
             audio::set_waker(std::sync::Arc::new(move || waker.wake()));
         }
-        // The first scan runs here, where its thread can be handed a waker:
-        // the window stays hidden until the library is in.
+        // The first scan runs here, where its thread can be handed a waker.
         if !self.scan_started {
             self.scan_started = true;
             self.start_scan(self.directory.clone(), Some(app.waker()));
         }
         self.poll_scan();
-        if !self.window_shown && !self.loading {
-            self.window_shown = true;
-            app.show_window(Window::MAIN);
-            if !self.first_scan_logged {
-                self.first_scan_logged = true;
-                log::info!("first screen appeared in {} ms", self.startup.elapsed().as_millis());
-            }
-        }
-
         self.ensure_tray(app.waker());
         self.poll_tray(app);
 
@@ -881,38 +876,7 @@ pub fn same_song_path(left: &str, right: &str) -> bool {
 
 /// The indices of the search scoring of the reference app, in result order.
 pub fn search_indices(songs: &[SongInfo], raw_query: &str) -> Vec<u32> {
-    let term = raw_query.trim().to_lowercase();
-    if term.is_empty() {
-        return Vec::new();
-    }
-    let mut scored: Vec<(i32, u32)> = songs
-        .iter()
-        .enumerate()
-        .filter_map(|(index, song)| {
-            let title = song.song_name.to_lowercase();
-            let artist = song.singer.to_lowercase();
-            let score = (if title == term {
-                100
-            } else if title.starts_with(&term) {
-                80
-            } else if title.contains(&term) {
-                60
-            } else {
-                0
-            }) + (if artist == term {
-                50
-            } else if artist.starts_with(&term) {
-                40
-            } else if artist.contains(&term) {
-                20
-            } else {
-                0
-            });
-            (score > 0).then_some((score, index as u32))
-        })
-        .collect();
-    scored.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
-    scored.into_iter().map(|(_, index)| index).collect()
+    zeedle_core::library::search_indices(songs, raw_query).into_iter().map(|i| i as u32).collect()
 }
 
 /// A random value in `0..1`; the reference uses `Math.random`.
@@ -1083,7 +1047,6 @@ impl App {
             scan_path: None,
             pending_scan: None,
             startup: std::time::Instant::now(),
-            first_scan_logged: true,
             audio_enabled: false,
             persist_config: false,
             config_path: Config::path(),
@@ -1092,7 +1055,6 @@ impl App {
             sidebar_width: crate::theme::SIDEBAR_EXPANDED,
             needs_repaint: false,
             scan_started: true,
-            window_shown: true,
             hide_after_close: false,
             quit_requested: false,
             tray: None,
@@ -1152,6 +1114,21 @@ mod tests {
         assert!(app.close_requested(Window::MAIN));
         assert!(!path.exists(), "config must only be written when the app exits");
         let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn exit_during_initial_scan_retains_resume_point() {
+        let path = temporary_config_path();
+        let mut app = persistable_app(path.clone());
+        app.loading = true;
+        app.current = None;
+        app.config.current_song_path = Some(PathBuf::from("saved.mp3"));
+        app.config.progress = 42.;
+        app.save_config_on_exit();
+        let saved = Config::load_at(&path).unwrap();
+        assert_eq!(saved.current_song_path, Some(PathBuf::from("saved.mp3")));
+        assert_eq!(saved.progress, 42.);
+        let _ = std::fs::remove_file(path);
     }
 
     #[test]

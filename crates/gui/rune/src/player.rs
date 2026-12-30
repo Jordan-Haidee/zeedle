@@ -1,80 +1,19 @@
-use std::fmt::Write as _;
+use zeedle_core::library::{self as shared, SortField};
 
 use super::*;
 
-fn score(field: &str, q: &str, weights: [i32; 3]) -> i32 {
-    let value = field.to_lowercase();
-    if value == q {
-        weights[0]
-    } else if value.starts_with(q) {
-        weights[1]
-    } else if value.contains(q) {
-        weights[2]
-    } else {
-        0
-    }
-}
-
-fn sort_text(value: &str) -> String {
-    let mut key = String::new();
-    let mut chars = value.chars().peekable();
-    while let Some(c) = chars.next() {
-        if c.is_ascii_digit() {
-            let mut digits = String::from(c);
-            while let Some(d) = chars.next_if(char::is_ascii_digit) {
-                digits.push(d)
-            }
-            let n = digits.trim_start_matches('0');
-            let _ = write!(key, "0{:08}{n}", n.len());
-        } else {
-            key.extend(c.to_lowercase())
-        }
-    }
-    key
-}
 impl State {
     pub fn sort(&mut self) {
-        self.order = (0..self.songs.len()).collect();
-        let songs = &self.songs;
-        // Reverse twice for descending order so equal keys keep their scan order.
-        if !self.cfg.sort_ascending {
-            self.order.reverse()
-        }
-        match self.cfg.sort_key {
-            SortKey::ByDuration => self
-                .order
-                .sort_by(|&a, &b| songs[a].duration_secs.total_cmp(&songs[b].duration_secs)),
-            key => self.order.sort_by_cached_key(|&i| {
-                sort_text(if key == SortKey::BySinger {
-                    &songs[i].singer
-                } else {
-                    &songs[i].song_name
-                })
-            }),
-        }
-        if !self.cfg.sort_ascending {
-            self.order.reverse()
-        }
+        let field = match self.cfg.sort_key {
+            SortKey::BySongName => SortField::Title,
+            SortKey::BySinger => SortField::Artist,
+            SortKey::ByDuration => SortField::Duration,
+        };
+        self.order = shared::sorted_indices(&self.songs, field, self.cfg.sort_ascending);
         self.search()
     }
     pub fn search(&mut self) {
-        let q = self.query.text.trim().to_lowercase();
-        self.results.clear();
-        if q.is_empty() {
-            return;
-        }
-        let mut scores: Vec<_> = self
-            .songs
-            .iter()
-            .enumerate()
-            .filter_map(|(i, s)| {
-                let rank =
-                    score(&s.song_name, &q, [100, 80, 60]) + score(&s.singer, &q, [50, 40, 20]);
-                (rank > 0).then_some((-rank, i))
-            })
-            .collect();
-        scores.sort_unstable();
-        self.results.extend(scores.into_iter().map(|(_, i)| i))
+        self.results = shared::search_indices(&self.songs, &self.query.text);
     }
     pub fn song(&self) -> Option<&SongInfo> {
         self.current.and_then(|i| self.songs.get(i))
@@ -266,6 +205,14 @@ impl State {
         if now < self.next_sample {
             return false;
         }
+        if self.loading {
+            self.next_sample = now + 0.04;
+            self.pulse = (now * std::f64::consts::TAU / 1.2).sin() as f32;
+            tx.wake_at(self.next_sample);
+            if !self.loaded {
+                return true;
+            }
+        }
         let p = audio::snapshot();
         let before = (self.playing, self.position(), self.loaded);
         if p.completed != self.completed {
@@ -294,6 +241,9 @@ impl State {
         }
         if self.playing {
             self.follow(tx)
+        }
+        if self.loading {
+            return true;
         }
         if self.playing || now < self.poll_until {
             self.next_sample = now + 0.1;

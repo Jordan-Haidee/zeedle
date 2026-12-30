@@ -6,54 +6,13 @@ use std::{
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use lofty::{
     config::WriteOptions,
-    file::{AudioFile, TaggedFileExt},
+    file::TaggedFileExt,
     picture::{MimeType, Picture, PictureType},
     tag::{Accessor, ItemKey, Tag, TagExt},
 };
+pub(crate) use zeedle_core::library::scan;
 
-use crate::{LyricItem, SongInfo};
-
-fn meta(path: &Path) -> Option<SongInfo> {
-    let tagged = lofty::read_from_path(path).ok()?;
-    let file_stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("Unknown");
-    let tag = tagged.primary_tag();
-    let title = tag
-        .and_then(lofty::tag::Accessor::title)
-        .map_or_else(|| file_stem.to_owned(), std::borrow::Cow::into_owned);
-    let artist = tag
-        .and_then(lofty::tag::Accessor::artist)
-        .map_or_else(|| "Unknown artist".to_owned(), std::borrow::Cow::into_owned);
-    let duration_secs = tagged.properties().duration().as_secs_f32();
-    Some(SongInfo {
-        id: 0,
-        song_name: title,
-        singer: artist,
-        duration: format!("{:02}:{:02}", duration_secs as u32 / 60, duration_secs as u32 % 60),
-        duration_secs,
-        song_path: path.to_string_lossy().into_owned(),
-    })
-}
-
-pub(crate) fn scan(path: &Path) -> Vec<SongInfo> {
-    let Ok(entries) = std::fs::read_dir(path) else {
-        return Vec::new();
-    };
-    let mut songs: Vec<_> = entries
-        .flatten()
-        .map(|entry| entry.path())
-        .filter(|path| {
-            path.extension().and_then(|ext| ext.to_str()).is_some_and(|ext| {
-                matches!(ext.to_ascii_lowercase().as_str(), "mp3" | "flac" | "wav" | "ogg")
-            })
-        })
-        .filter_map(|path| meta(&path))
-        .collect();
-    songs.sort_by_cached_key(|song| song.song_name.to_lowercase());
-    for (index, song) in songs.iter_mut().enumerate() {
-        song.id = index as i32;
-    }
-    songs
-}
+use crate::LyricItem;
 
 pub(crate) fn read_lyrics(path: &Path) -> Vec<LyricItem> {
     let embedded = lofty::read_from_path(path)

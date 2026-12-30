@@ -30,7 +30,6 @@ import { Text } from "./components/Text";
 import { Application, currentWindow, FileDialog, Menu, Tray, Window } from "nsh/desktop";
 import { AppConfig, Music } from "zeedle-nsh/native";
 import { LucideIcon, type LucideName } from "./icons";
-import cover from "../../assets/cover.svg";
 import { languageName, parseLanguage, translate, type Language } from "./translations";
 import type { TranslationKey } from "nsh/i18n";
 import { createTrayOptions } from "./tray";
@@ -48,9 +47,8 @@ const contentCornerStyle = {
   borderBottomLeftRadius: 0,
 };
 
-const songCollator = new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
-
 const startupStartedAt = Date.now();
+const cover = Music.sharedSvg("cover.svg");
 const config = AppConfig.load();
 setColorScheme(config.followSystemTheme ? "system" : config.lightUi ? "light" : "dark");
 
@@ -78,7 +76,17 @@ function AppWindow() {
   const lyrics = () => details()?.lyrics ?? [];
   const art = () => details()?.cover || cover;
   const query = signal("");
-  const loading = signal(false);
+  const loading = signal(true);
+  const pulse = signal(30);
+  effect(() => {
+    if (!loading()) return;
+    function animate() {
+      pulse.set(30 + 4 * Math.sin((Date.now() * Math.PI) / 600));
+      timer = setTimeout(animate, 40);
+    }
+    let timer = setTimeout(animate, 40);
+    return () => clearTimeout(timer);
+  });
   const sortField = signal<SortField>(
     config.sortKey === "bySinger"
       ? "singer"
@@ -121,7 +129,7 @@ function AppWindow() {
   const editArtist = signal("");
   const editAlbum = signal("");
   const editCoverPath = signal("");
-  const editCoverPreview = signal<string | typeof cover>(cover);
+  const editCoverPreview = signal<string>(cover);
   const editLyricsPath = signal("");
   const editLyricsPreview = signal("");
   const editError = signal("");
@@ -158,36 +166,24 @@ function AppWindow() {
     }
   }
 
+  const sortKey = (): AppSettings["sortKey"] =>
+    sortField() === "singer"
+      ? "bySinger"
+      : sortField() === "durationSecs"
+        ? "byDuration"
+        : "bySongName";
   const displayedSongs = computed(() => {
-    const items = [...songs()];
-    const field = sortField();
-    const dir = ascending() ? 1 : -1;
-    return items.sort((a, b) => {
-      const left = a[field];
-      const right = b[field];
-      return (
-        (typeof left === "number" && typeof right === "number"
-          ? left - right
-          : songCollator.compare(String(left), String(right))) * dir
-      );
-    });
+    const items = songs();
+    const key = sortKey();
+    if (!items.length || (key === "bySongName" && ascending())) return items;
+    return Music.songOrder(key, ascending()).map((i) => items[i]);
   });
 
   const searchResults = computed(() => {
-    const term = query().trim().toLocaleLowerCase();
-    if (!term) return [];
-    return songs()
-      .map((song, index) => {
-        const title = song.songName.toLocaleLowerCase();
-        const artist = song.singer.toLocaleLowerCase();
-        const score =
-          (title === term ? 100 : title.startsWith(term) ? 80 : title.includes(term) ? 60 : 0) +
-          (artist === term ? 50 : artist.startsWith(term) ? 40 : artist.includes(term) ? 20 : 0);
-        return { song, score, index };
-      })
-      .filter((entry) => entry.score > 0)
-      .sort((a, b) => b.score - a.score || a.index - b.index)
-      .map((entry) => entry.song);
+    const items = songs();
+    const term = query().trim();
+    if (!items.length || !term) return [];
+    return Music.matchingSongs(term).map((i) => items[i]);
   });
 
   let scanId = 0;
@@ -516,7 +512,7 @@ function AppWindow() {
   }
 
   void (async () => {
-    await Promise.all(
+    void Promise.all(
       [
         "zeedle.music-directory",
         "zeedle.volume",
@@ -525,16 +521,16 @@ function AppWindow() {
         "zeedle.language",
         "zeedle.light-theme",
       ].map((key) => Storage.removeItem(key)),
-    );
-    Music.setVolume(volume());
-    Music.setSpectrumEnabled(showSpectrum());
-    await refreshSongs(directory());
-  })()
-    .catch((error) => pageError.set(String(error)))
-    .finally(() => {
-      win.show();
-      Music.logFirstScreenReady(Math.max(0, Date.now() - startupStartedAt));
-    });
+    ).catch((error) => console.error(error));
+    Music.setVolume(config.volume);
+    Music.setSpectrumEnabled(config.showSpectrum);
+    await refreshSongs(config.songDir || Music.defaultDirectory());
+  })().catch((error) => {
+    loading.set(false);
+    pageError.set(String(error));
+  });
+  win.show();
+  Music.logFirstScreenReady(Math.max(0, Date.now() - startupStartedAt));
 
   // Progress is sampled only on save. Subscribing to it would reset the debounce every tick.
   const settings = computed<AppSettings>(() => ({
@@ -542,12 +538,7 @@ function AppWindow() {
     songDir: directory(),
     currentSongPath: selectedPath(),
     playMode: mode(),
-    sortKey:
-      sortField() === "singer"
-        ? "bySinger"
-        : sortField() === "durationSecs"
-          ? "byDuration"
-          : "bySongName",
+    sortKey: sortKey(),
     sortAscending: ascending(),
     lang: language() === "en" ? "" : language(),
     lightUi: light(),
@@ -561,7 +552,10 @@ function AppWindow() {
   }));
 
   function saveConfig() {
-    const error = AppConfig.save({ ...settings(), progress: position() });
+    const error = AppConfig.save({
+      ...settings(),
+      progress: loading() && !current() ? config.progress : position(),
+    });
     if (error) console.error(`failed to save config: ${error}`);
   }
 
@@ -682,7 +676,7 @@ function AppWindow() {
   function SongRows(props: { items: SongInfo[]; gallery?: boolean }) {
     return (
       <List
-        each={props.items}
+        each={loading() ? [] : props.items}
         keyExtractor={(song) => song.songPath}
         estimatedItemSize={30}
         fadingEdgeLength={12}
@@ -694,7 +688,13 @@ function AppWindow() {
         contentStyle={{ paddingBottom: 0 }}
         empty={
           <View class="flex-1 min-h-55 items-center justify-center gap-2">
-            <LucideIcon name="search" size={24} color={mutedColor()} />
+            <View class="size-9 items-center justify-center">
+              <LucideIcon
+                name={loading() ? "listMusic" : "search"}
+                size={loading() ? pulse() : 24}
+                color={mutedColor()}
+              />
+            </View>
             <Text style={textStyle(13, mutedColor())}>
               {loading() ? t("Reading your music library…") : t("No songs found in this folder")}
             </Text>
@@ -763,6 +763,8 @@ function AppWindow() {
         <View class="h-7.5 flex-row items-center justify-between">
           {songColumns.map((column) => (
             <View
+              disabled={loading()}
+              disabledStyle={{ opacity: 0.55 }}
               onPress={() => {
                 if (sortField() === column.field) ascending.set(!ascending());
                 else {

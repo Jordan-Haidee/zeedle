@@ -8,6 +8,7 @@ publish = false
 [workspace]
 
 [dependencies]
+zeedle-assets = { path = "../assets" }
 zeedle-core = { path = "../../core" }
 nsh-core = "0.11.1"
 base64 = "0.22"

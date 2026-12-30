@@ -58,6 +58,7 @@ struct AppView {
     _appearance_observer: Subscription,
     sort: Sort,
     songs: Vec<Song>,
+    rows: library::Rows,
     lyrics: Vec<LyricLine>,
     current_path: Option<PathBuf>,
     duration_seconds: f32,
@@ -67,6 +68,7 @@ struct AppView {
     play_mode: config::PlayMode,
     show_spectrum: bool,
     loading: bool,
+    scan_started: Instant,
     playback_started: bool,
     audio_loaded: bool,
     playback_poll_running: bool,
@@ -193,6 +195,7 @@ impl AppView {
             _appearance_observer: appearance_observer,
             sort: Sort::default(),
             songs: Vec::new(),
+            rows: library::Rows::default(),
             lyrics: Vec::new(),
             current_path: None,
             duration_seconds: 0.0,
@@ -202,6 +205,7 @@ impl AppView {
             play_mode: config::PlayMode::InOrder,
             show_spectrum: true,
             loading: false,
+            scan_started: Instant::now(),
             playback_started: false,
             audio_loaded: false,
             playback_poll_running: false,
@@ -327,7 +331,9 @@ impl AppView {
         self.config.sort_ascending = self.sort.ascending;
         self.language.config_value().clone_into(&mut self.config.lang);
         self.config.current_song_path = self.current_path.clone();
-        self.config.progress = self.position_seconds;
+        if !self.loading || self.audio_loaded {
+            self.config.progress = self.position_seconds;
+        }
         self.config.play_mode = self.play_mode;
         self.config.volume = self.volume;
         self.config.show_spectrum = self.show_spectrum;
@@ -448,11 +454,18 @@ impl AppView {
         let restore_path = self.config.current_song_path.clone();
         let restore_progress = self.config.progress;
         self.loading = true;
+        self.scan_started = Instant::now();
+        let started = self.scan_started;
         cx.spawn_in(window, async move |this, cx| {
             let songs =
                 cx.background_executor().spawn(async move { library::scan(&directory) }).await;
             if this
                 .update_in(cx, |view, window, cx| {
+                    if view.scan_started != started {
+                        return;
+                    }
+                    log::info!("applying library scan: {} songs", songs.len());
+                    view.rows = library::Rows::for_scan(songs.len());
                     view.songs = songs;
                     view.loading = false;
                     view.restore_selection(restore_path, restore_progress, window, cx);
@@ -621,9 +634,9 @@ impl AppView {
         cx.notify();
     }
     fn play_first_visible(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let first = library::sorted(&self.songs, &self.sort).first().copied();
-        if let Some(song) = first {
-            self.play_song(song.clone(), true, window, cx);
+        let order = self.rows.gallery(&self.songs, &self.sort);
+        if let Some(&first) = order.first() {
+            self.play_song(self.songs[first].clone(), true, window, cx);
         }
     }
     fn play_next(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -963,6 +976,7 @@ impl AppView {
                 {
                     title.trim().clone_into(&mut row.title);
                     artist.trim().clone_into(&mut row.artist);
+                    self.rows = library::Rows::default();
                 }
                 if self
                     .current_path
@@ -996,6 +1010,7 @@ impl AppView {
             cx.notify();
             return;
         }
+        self.rows = library::Rows::default();
         self.songs.retain(|row| !Self::same_song_path(&row.path, &song.path));
         if self.current_path.as_ref().is_some_and(|path| Self::same_song_path(path, &song.path)) {
             self.stop_playback(window, cx);
@@ -1166,7 +1181,7 @@ impl AppView {
     }
     fn render_rows(
         &self,
-        rows: Vec<&Song>,
+        rows: Rc<Vec<usize>>,
         gallery: bool,
         _window: &mut Window,
         cx: &mut Context<Self>,
@@ -1178,21 +1193,19 @@ impl AppView {
         } else {
             self.search_scroll.clone()
         };
-        let songs: Rc<Vec<Song>> = Rc::new(rows.into_iter().cloned().collect());
-        let item_count = songs.len();
+        let item_count = rows.len();
         let list_id = if gallery {
             "gallery-song-list"
         } else {
             "search-song-list"
         };
         let render = {
-            let songs = Rc::clone(&songs);
             let edit_label = edit_label.clone();
             let delete_label = delete_label.clone();
             cx.processor(move |this: &mut AppView, range: std::ops::Range<usize>, window, cx| {
                 range
                     .map(|index| {
-                        let song = &songs[index];
+                        let song = &this.songs[rows[index]];
                         let duration = format!("{:02}:{:02}", song.seconds / 60, song.seconds % 60);
                         let playing = this
                             .current_path
@@ -2637,8 +2650,12 @@ impl AppView {
                 .h_full()
                 .flex()
                 .items_center()
-                .hover(move |style| style.bg(hover))
+                .when(!self.loading, |cell| cell.hover(move |style| style.bg(hover)))
+                .when(self.loading, |cell| cell.opacity(0.55))
                 .on_click(cx.listener(move |this, _, _, cx| {
+                    if this.loading {
+                        return;
+                    }
                     this.sort.select(field);
                     this.persist_config();
                     cx.notify();
@@ -2822,9 +2839,12 @@ impl Render for AppView {
         if !self.gallery_scroll_restored {
             self.restore_gallery_scroll();
         }
-        let gallery_rows =
-            self.render_rows(library::sorted(&self.songs, &self.sort), true, window, cx);
-        let matches = library::search(&self.songs, self.search.read(cx).value().as_ref());
+        if self.loading && self.page == Page::Gallery {
+            window.request_animation_frame();
+        }
+        let order = self.rows.gallery(&self.songs, &self.sort);
+        let gallery_rows = self.render_rows(order, true, window, cx);
+        let matches = self.rows.search(&self.songs, self.search.read(cx).value().as_ref());
         let no_results = matches.is_empty();
         let result_count =
             self.t("{count} results found").replace("{count}", &matches.len().to_string());
@@ -2836,8 +2856,8 @@ impl Render for AppView {
                 .flex_1()
                 .min_h_0()
                 .child(headers)
-                .when(!self.songs.is_empty(), |d| d.child(gallery_rows))
-                .when(self.songs.is_empty(), |d| {
+                .when(!self.loading && !self.songs.is_empty(), |d| d.child(gallery_rows))
+                .when(self.loading || self.songs.is_empty(), |d| {
                     d.child(
                         div()
                             .flex()
@@ -2852,9 +2872,22 @@ impl Render for AppView {
                                     window.focus(&this.focus, cx);
                                 }),
                             )
-                            .child(
-                                SharedIcon::Search.icon().size(rems(24.0 / 16.0)).text_color(muted),
-                            )
+                            .child(div().flex().items_center().justify_center().h(px(36.)).child(
+                                if self.loading {
+                                    let phase = self.scan_started.elapsed().as_secs_f32()
+                                        * std::f32::consts::TAU
+                                        / 1.2;
+                                    SharedIcon::ListMusic
+                                        .icon()
+                                        .size(px(30.0 + 4.0 * phase.sin()))
+                                        .text_color(muted)
+                                } else {
+                                    SharedIcon::Search
+                                        .icon()
+                                        .size(rems(24.0 / 16.0))
+                                        .text_color(muted)
+                                },
+                            ))
                             .child(div().text_size(rems(13.0 / 16.0)).text_color(muted).child(
                                 if self.loading {
                                     self.t("Reading your music library…")
@@ -2862,11 +2895,11 @@ impl Render for AppView {
                                     self.t("No songs found in this folder")
                                 },
                             ))
-                            .child(
-                                div().text_size(rems(12.0 / 16.0)).text_color(muted).child(
+                            .when(!self.loading, |d| {
+                                d.child(div().text_size(rems(12.0 / 16.0)).text_color(muted).child(
                                     self.t("Choose a folder with MP3, FLAC, WAV or OGG files"),
-                                ),
-                            ),
+                                ))
+                            }),
                     )
                 }),
             Page::Search => div()
@@ -3286,7 +3319,7 @@ pub fn run() {
         #[cfg(not(feature = "offscreen"))]
         let capture_size = size(px(900.), px(510.));
         let hidden = std::env::var("ZEEDLE_HIDDEN").as_deref() == Ok("1");
-        let preloaded_songs = if capture.is_none() || capture_library {
+        let preloaded_songs = if capture.is_some() && capture_library {
             let started_at = Instant::now();
             let directory = startup_config.song_dir.clone();
             log::info!(
@@ -4868,6 +4901,24 @@ mod ui_tests {
             })
             .await
             .expect("open test window");
+        cx.update(|cx| {
+            view.update(cx, |view, cx| {
+                view.loading = true;
+                cx.notify();
+            });
+        });
+        cx.update_window(handle, |_, window, cx| {
+            window.render_frame(cx);
+            window.click("sort-artist", cx);
+        })
+        .unwrap();
+        cx.update(|cx| {
+            view.update(cx, |view, cx| {
+                assert_eq!(view.sort.field, super::SortField::Title);
+                view.loading = false;
+                cx.notify();
+            });
+        });
         cx.update_window(handle, |_, window, cx| {
             window.render_frame(cx);
             window.click("sort-artist", cx);

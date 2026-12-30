@@ -112,14 +112,15 @@ pub fn gallery(s: &State, t: Theme) -> El {
             .h_full()
             .key(format!("sort-{name}"))
             .items_center()
-            .hover_fill(t.raised)
-            .on_press(move |s: &mut State| {
+            .child(el().w_frac(0.4))
+            .child(label(s.t(name), 14., t.muted));
+        if !s.loading {
+            item = item.hover_fill(t.raised).on_press(move |s: &mut State| {
                 s.cfg.sort_ascending = s.cfg.sort_key != k || !s.cfg.sort_ascending;
                 s.cfg.sort_key = k;
                 s.sort()
-            })
-            .child(el().w_frac(0.4))
-            .child(label(s.t(name), 14., t.muted));
+            });
+        }
         if k == s.cfg.sort_key {
             item = item.child(el().w(5.)).child(
                 icon(
@@ -140,7 +141,14 @@ pub fn gallery(s: &State, t: Theme) -> El {
         .w_full()
         .center()
         .gap(8.)
-        .child(icon(glyph!("search"), 24.).color(t.muted))
+        .child(if s.loading {
+            el().w(36.)
+                .h(36.)
+                .center()
+                .child(icon(glyph!("list-music"), 30. + 4. * s.pulse).color(t.accent))
+        } else {
+            icon(glyph!("search"), 24.).color(t.muted)
+        })
         .child(label(
             s.t(if s.loading {
                 "Reading your music library…"
@@ -157,7 +165,7 @@ pub fn gallery(s: &State, t: Theme) -> El {
             t.muted,
         ))
     }
-    col().w_full().grow(1.).min_h(0.).child(header).child(if s.songs.is_empty() {
+    col().w_full().grow(1.).min_h(0.).child(header).child(if s.loading || s.songs.is_empty() {
         empty
     } else {
         list(s, t, false)

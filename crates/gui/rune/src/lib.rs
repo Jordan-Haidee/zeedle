@@ -65,6 +65,7 @@ struct State {
     attempts: rune::machine::Seq,
     scan_id: rune::machine::Attempt,
     loading: bool,
+    pulse: f32,
     query: TextEdit,
     history: Vec<String>,
     cursor: usize,
@@ -111,6 +112,7 @@ impl State {
             attempts: rune::machine::Seq::default(),
             scan_id: rune::machine::Attempt::default(),
             loading: false,
+            pulse: 0.,
             query: TextEdit::new(""),
             history: vec![],
             cursor: 0,
@@ -187,6 +189,7 @@ impl State {
         let id = self.scan_id;
         let path = self.cfg.song_dir.clone();
         self.loading = true;
+        self.next_sample = 0.;
         self.error.clear();
         self.background(
             move || library::scan(&path),
@@ -195,6 +198,7 @@ impl State {
                     return;
                 }
                 tx.instant();
+                log::info!("applying library scan: {} songs", songs.len());
                 s.loading = false;
                 let path = s
                     .cfg
@@ -208,7 +212,12 @@ impl State {
                     s.stop()
                 }
                 s.songs = songs;
-                s.sort();
+                if s.cfg.sort_key == SortKey::BySongName && s.cfg.sort_ascending {
+                    s.order = (0..s.songs.len()).collect();
+                    s.search();
+                } else {
+                    s.sort();
+                }
                 s.current = found.or_else(|| s.songs.first().map(|_| 0));
                 if let Some(i) = s.current {
                     if keep {

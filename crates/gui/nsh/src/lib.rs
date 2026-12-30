@@ -1,10 +1,7 @@
-use std::{
-    path::Path,
-    time::{Duration, Instant},
-};
+use std::{path::Path, time::Duration};
 
 use nsh_core::prelude::*;
-use zeedle_core::audio;
+use zeedle_core::{audio, library as shared};
 
 mod config;
 mod library;
@@ -232,32 +229,90 @@ pub struct PlaybackState {
     pub completed: u32,
 }
 
+// Per-engine state keeps the row indices scoped to the accepted scan.
+#[derive(Clone, Default)]
+struct LibraryState {
+    generation: u64,
+    songs: std::sync::Arc<Vec<shared::SongInfo>>,
+}
+
+impl From<&shared::SongInfo> for SongInfo {
+    fn from(song: &shared::SongInfo) -> Self {
+        Self {
+            id: song.id,
+            song_name: song.song_name.clone(),
+            singer: song.singer.clone(),
+            duration: song.duration.clone(),
+            duration_secs: song.duration_secs,
+            song_path: song.song_path.clone(),
+        }
+    }
+}
+
 /// Rust-backed music library, tag reader and rodio audio engine.
 #[module]
 pub struct Music;
 
 #[module]
 impl Music {
+    /// NSH bundles only imports inside its app directory. Embed shared SVGs via Rust.
+    #[must_use]
+    #[expect(clippy::needless_pass_by_value, reason = "NSH module arguments are owned")]
+    pub fn shared_svg(file: String) -> String {
+        use base64::{Engine as _, engine::general_purpose::STANDARD};
+
+        let bytes = if file == "cover.svg" {
+            zeedle_assets::COVER_SVG
+        } else {
+            zeedle_assets::icon_svg(&file).unwrap_or_default().as_bytes()
+        };
+        format!("data:image/svg+xml;base64,{}", STANDARD.encode(bytes))
+    }
+
     /// Queue a transport command. The status signal reports the worker's actual state.
     pub fn set_paused(paused: bool) {
         let _ = audio::set_paused(paused);
     }
     /// Scan one directory for supported music files and read their Lofty tags.
     pub async fn scan(directory: String) -> Vec<SongInfo> {
-        let started_at = Instant::now();
-        log::info!("scanning music directory: {directory}");
-        let songs = library::scan(Path::new(&directory));
-        log::info!(
-            "music directory scan completed in {} ms: {} songs in {directory}",
-            started_at.elapsed().as_millis(),
-            songs.len()
-        );
-        if songs.is_empty() {
-            log::warn!("no supported songs found in {directory}");
-        } else {
-            log::info!("found {} songs in {directory}", songs.len());
+        let state = global::<LibraryState>();
+        state.update(|s| s.generation = s.generation.wrapping_add(1));
+        let generation = state.get_untracked().generation;
+        // Native async functions are polled on the NSH engine thread.
+        let songs =
+            blocking(move || shared::scan(Path::new(&directory))).await.unwrap_or_else(|error| {
+                log::error!("library scan worker failed: {error}");
+                Vec::new()
+            });
+        if state.get_untracked().generation != generation {
+            return Vec::new();
         }
-        songs
+        let rows = songs.iter().map(SongInfo::from).collect();
+        state.update(move |s| s.songs = std::sync::Arc::new(songs));
+        rows
+    }
+
+    /// Row indices into the latest scan, ordered without changing the playback queue.
+    #[must_use]
+    pub fn song_order(key: config::SortKey, ascending: bool) -> Vec<i32> {
+        let field = match key {
+            config::SortKey::BySongName => shared::SortField::Title,
+            config::SortKey::BySinger => shared::SortField::Artist,
+            config::SortKey::ByDuration => shared::SortField::Duration,
+        };
+        let library = global::<LibraryState>().get_untracked();
+        shared::sorted_indices(&library.songs, field, ascending)
+            .into_iter()
+            .map(|i| i as i32)
+            .collect()
+    }
+
+    /// Matching row indices in descending relevance order.
+    #[must_use]
+    #[expect(clippy::needless_pass_by_value, reason = "NSH module arguments are owned")]
+    pub fn matching_songs(query: String) -> Vec<i32> {
+        let library = global::<LibraryState>().get_untracked();
+        shared::search_indices(&library.songs, &query).into_iter().map(|i| i as i32).collect()
     }
 
     /// Record how long it took the initial window to become visible.

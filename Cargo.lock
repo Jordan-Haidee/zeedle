@@ -12825,7 +12825,10 @@ dependencies = [
  "chrono",
  "env_logger",
  "home",
+ "lofty",
  "log",
+ "pinyin",
+ "rayon",
  "rodio",
  "rustfft",
  "serde",
@@ -12890,6 +12893,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "serde",
  "single-instance",
+ "zeedle-assets",
  "zeedle-core",
 ]
 
@@ -12942,9 +12946,7 @@ dependencies = [
  "lofty",
  "log",
  "open",
- "pinyin",
  "rand 0.9.2",
- "rayon",
  "rfd 0.15.4",
  "serde",
  "single-instance",

@@ -568,6 +568,23 @@ fn dragging_the_seek_bar_previews_and_seeks() {
 }
 
 #[test]
+fn sorting_waits_for_library() {
+    use crate::types::SortField;
+
+    let mut app = App::fixture();
+    let mut target = Offscreen::new(900.0, 510.0, 1.0).unwrap();
+    let mut context = Context::new(cpui_theme(Palette::light(), false));
+    for (loading, expected) in [(true, SortField::SongName), (false, SortField::Singer)] {
+        app.loading = loading;
+        for _ in 0..3 {
+            context.frame(&mut target, &mut app);
+        }
+        click(&mut context, &mut target, &mut app, (480.0, 55.0));
+        assert_eq!(app.sort_field, expected);
+    }
+}
+
+#[test]
 fn single_clicking_a_song_does_not_play_it() {
     // A double click plays the row, but the click count comes from the window
     // layer, which an offscreen target has not: only the single click is

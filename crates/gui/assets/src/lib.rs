@@ -8,8 +8,8 @@
 //!   rasterisations of that SVG (regenerate them from `cover.svg` with
 //!   Inkscape at 1024x1024, then pack the ICO/ICNS size sets; see `README.md`).
 //! - The [`icon_svg`] table holds the Lucide icons formerly duplicated under
-//!   each frontend (`crates/gui/nsh/ui/icons/` and its copies). NSH and Slint
-//!   reference the same `icons/*.svg` files by relative path instead.
+//!   each frontend (`crates/gui/nsh/ui/icons/` and its copies). Slint
+//!   references the same `icons/*.svg` files by relative path instead.
 //!
 //! The `*_PATH` constants point at the files on disk for build scripts
 //! (Windows icon embedding) and packagers that need a filesystem path.

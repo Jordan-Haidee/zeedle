@@ -6,7 +6,7 @@ use std::{
 
 use qtbridge::{QmlObject, qobject};
 use serde_json::{Value, json};
-use zeedle_core::audio;
+use zeedle_core::{audio, library as shared};
 
 use crate::{config, icons, library, tray};
 
@@ -15,6 +15,8 @@ use crate::{config, icons, library, tray};
 pub struct Backend {
     tray: RefCell<Option<tray::Tray>>,
     tray_failed: Cell<bool>,
+    songs: RefCell<Vec<shared::SongInfo>>,
+    scan_id: Cell<u64>,
 }
 
 #[qobject(Singleton, ConvertToCamelCase)]
@@ -55,17 +57,42 @@ impl Backend {
     #[qslot]
     fn scan(&self, directory: String) {
         let handle = self.get_thread_handle();
+        let id = self.scan_id.get().wrapping_add(1);
+        self.scan_id.set(id);
         std::thread::spawn(move || {
-            let started = std::time::Instant::now();
             let songs = library::scan(Path::new(&directory));
-            log::info!(
-                "scan of {directory} finished in {} ms ({} songs)",
-                started.elapsed().as_millis(),
-                songs.len()
-            );
-            let value = serde_json::to_value(songs).unwrap_or_else(|_| json!([]));
-            handle.invoke_mut(move |backend| backend.songs_ready(value, directory));
+            let value = serde_json::to_value(&songs).unwrap_or_else(|_| json!([]));
+            handle.invoke_mut(move |backend| {
+                if backend.scan_id.get() == id {
+                    backend.songs.replace(songs);
+                    backend.songs_ready(value, directory);
+                }
+            });
         });
+    }
+
+    // Offscreen fixtures use the same ordering and search as a real scan.
+    #[qslot]
+    fn preview_songs(&self, data: String) -> Value {
+        let songs: Vec<shared::SongInfo> = serde_json::from_str(&data).unwrap_or_default();
+        let value = json!(&songs);
+        self.songs.replace(songs);
+        value
+    }
+
+    #[qslot]
+    fn song_order(&self, field: String, ascending: bool) -> Value {
+        let column = match field.as_str() {
+            "singer" => shared::SortField::Artist,
+            "duration_secs" => shared::SortField::Duration,
+            _ => shared::SortField::Title,
+        };
+        json!(shared::sorted_indices(&self.songs.borrow(), column, ascending))
+    }
+
+    #[qslot]
+    fn matching_songs(&self, query: String) -> Value {
+        json!(shared::search_indices(&self.songs.borrow(), &query))
     }
 
     #[qslot]

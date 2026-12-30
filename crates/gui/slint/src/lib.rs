@@ -122,6 +122,7 @@ fn clear_song_state(ui: &MainWindow) {
         song_name: "No song".into(),
         singer: "unknown".into(),
         duration: "00:00".into(),
+        duration_secs: 0.,
     });
     display.set_lyrics(Vec::new().as_slice().into());
     display.set_lyric_viewport_y(0.);
@@ -134,109 +135,76 @@ fn rgba_to_slint_image(rgba: &[u8], width: u32, height: u32) -> slint::Image {
     slint::Image::from_rgba8(buffer)
 }
 
-/// Set UI state according to saved config
-fn set_start_ui_state(ui: &MainWindow, cfg: &Config) -> Option<SongInfo> {
+fn publish_library(ui: &MainWindow, songs: &[SongInfo]) {
+    log::info!("applying library scan: {} songs", songs.len());
     let display = ui.global::<DisplayGlobal>();
-    let app_font = utils::get_default_font_family();
-    display.set_app_font_family(app_font.into());
-    let song_list = utils::read_song_list(&cfg.song_dir, cfg.sort_key, cfg.sort_ascending);
-    if song_list.is_empty() {
-        log::warn!(
-            "song list is empty in directory: {}, keeping saved config ...",
-            cfg.song_dir.display()
-        );
-        apply_config_to_ui(ui, cfg);
-        return None;
-    }
-    log::info!("loaded {} songs from directory: {}", song_list.len(), cfg.song_dir.display());
-    apply_config_to_ui(ui, cfg);
+    let results = utils::search_songs(display.get_search_query().as_str(), songs);
+    display.set_search_results(results.as_slice().into());
+    display.set_song_list(songs.into());
+    display.set_loading(false);
+}
 
-    let playback = ui.global::<PlaybackGlobal>();
-    playback.set_progress(cfg.progress);
-
-    display.set_song_list(song_list.as_slice().into());
-    // Restore the Gallery scroll offset after the list is in place, otherwise the
-    // empty-model layout pass would reset the viewport to 0.
-    display.set_gallery_viewport_y(cfg.gallery_viewport_y);
-    // Use saved song path if valid, otherwise fall back to first song in list
-    let saved_path =
-        cfg.current_song_path.as_ref().filter(|p| !p.as_os_str().is_empty() && p.exists());
-
-    // Try saved path first, then iterate through songs as fallback
-    let cur_song_info = saved_path
-        .and_then(|p| {
-            utils::read_meta_info(p).map_or_else(
-                |e| {
-                    log::warn!("{e}");
-                    None
-                },
-                Some,
-            )
-        })
-        .or_else(|| {
-            utils::read_meta_info(song_list[0].song_path.as_str()).map_or_else(
-                |e| {
-                    log::warn!("{e}");
-                    None
-                },
-                Some,
-            )
-        })
-        .or_else(|| {
-            song_list.iter().find_map(|s| {
-                utils::read_meta_info(&s.song_path).map_or_else(
-                    |e| {
-                        log::warn!("{e}");
-                        None
-                    },
-                    Some,
-                )
-            })
-        });
-
-    let Some(mut cur_song_info) = cur_song_info else {
-        log::error!("all songs failed to load, clearing song state");
-        clear_song_state(ui);
-        return None;
-    };
-    cur_song_info.id =
-        song_list.iter().find(|x| x.song_path == cur_song_info.song_path).map_or(0, |x| x.id);
-    let dura = cur_song_info
-        .clone()
-        .duration
-        .split(':')
-        .map(|x| x.parse::<f32>().unwrap_or(0.))
-        .rev()
-        .reduce(|acc, x| acc + x * 60.)
-        .unwrap_or(0.);
-    playback.set_duration(dura);
-    display.set_current_song(cur_song_info.clone());
-    let cover = utils::read_album_cover(&cur_song_info.song_path);
-    let cover = match cover {
-        Some((buffer, width, height)) => {
-            let mut pixel_buffer = slint::SharedPixelBuffer::new(width, height);
-            let pixel_buffer_data = pixel_buffer.make_mut_bytes();
-            pixel_buffer_data.copy_from_slice(&buffer);
-            slint::Image::from_rgba8(pixel_buffer)
+fn load_initial_library(cfg: &Config, ui_weak: slint::Weak<MainWindow>) {
+    let songs = utils::read_song_list(&cfg.song_dir, cfg.sort_key, cfg.sort_ascending);
+    let saved = cfg.current_song_path.as_deref().and_then(|path| {
+        songs.iter().position(|song| std::path::Path::new(song.song_path.as_str()) == path)
+    });
+    let progress = saved.map_or(0., |_| cfg.progress);
+    let viewport = cfg.gallery_viewport_y;
+    let directory = cfg.song_dir.clone();
+    let selection = songs.get(saved.unwrap_or(0)).map(|song| {
+        (
+            song.clone(),
+            utils::read_album_cover(&song.song_path),
+            utils::read_lyrics(&song.song_path),
+        )
+    });
+    let _ = slint::invoke_from_event_loop(move || {
+        let Some(ui) = ui_weak.upgrade() else {
+            return;
+        };
+        let display = ui.global::<DisplayGlobal>();
+        if std::path::Path::new(display.get_song_dir().as_str()) != directory {
+            return;
         }
-        None => utils::get_default_album_cover(),
-    };
-    display.set_album_image(cover);
-    display.set_lyrics(utils::read_lyrics(&cur_song_info.song_path).as_slice().into());
-    playback.set_spectrum(default_spectrum().as_slice().into());
-    let mut history = display.get_play_history().iter().collect::<Vec<_>>();
-    history.push(cur_song_info.clone());
-    display.set_play_history(history.as_slice().into());
-    display.set_history_index(0);
-    Some(cur_song_info)
+        publish_library(&ui, &songs);
+        let Some((cur_song_info, cover, lyrics)) = selection else {
+            return;
+        };
+        display.set_gallery_viewport_y(viewport);
+        let playback = ui.global::<PlaybackGlobal>();
+        playback.set_progress(progress);
+        playback.set_duration(cur_song_info.duration_secs);
+        display.set_current_song(cur_song_info.clone());
+        let cover = match cover {
+            Some((buffer, width, height)) => {
+                let mut pixel_buffer = slint::SharedPixelBuffer::new(width, height);
+                let pixel_buffer_data = pixel_buffer.make_mut_bytes();
+                pixel_buffer_data.copy_from_slice(&buffer);
+                slint::Image::from_rgba8(pixel_buffer)
+            }
+            None => utils::get_default_album_cover(),
+        };
+        display.set_album_image(cover);
+        display.set_lyrics(lyrics.as_slice().into());
+        playback.set_spectrum(default_spectrum().as_slice().into());
+        let mut history = display.get_play_history().iter().collect::<Vec<_>>();
+        history.push(cur_song_info.clone());
+        display.set_play_history(history.as_slice().into());
+        display.set_history_index(0);
+        audio::play(cur_song_info.song_path.to_string(), false);
+        audio::seek(progress);
+    });
 }
 
 fn start_player_backend_thread(
+    cfg: Config,
     rx: mpsc::Receiver<PlayerCommand>,
     ui_weak: slint::Weak<MainWindow>,
 ) {
     thread::spawn(move || {
         log::info!("player thread running...");
+        load_initial_library(&cfg, ui_weak.clone());
         while let Ok(cmd) = rx.recv() {
             match cmd {
                 PlayerCommand::Play(song_info, trigger) => {
@@ -452,7 +420,10 @@ fn start_player_backend_thread(
                     slint::invoke_from_event_loop(move || {
                         if let Some(ui) = ui_weak.upgrade() {
                             let display = ui.global::<DisplayGlobal>();
-                            display.set_song_list(new_list.as_slice().into());
+                            if std::path::Path::new(display.get_song_dir().as_str()) != path {
+                                return;
+                            }
+                            publish_library(&ui, &new_list);
                             display.set_sort_key(SortKey::BySongName);
                             display.set_sort_ascending(true);
                             if let Some(first_song) = new_list.first() {
@@ -807,7 +778,11 @@ fn register_ui_callbacks(ui: &MainWindow, tx: &mpsc::Sender<PlayerCommand>, tray
     }
     {
         let tx = tx.clone();
+        let weak = ui.as_weak();
         ui.on_refresh_song_list(move |path| {
+            if let Some(ui) = weak.upgrade() {
+                ui.global::<DisplayGlobal>().set_loading(true);
+            }
             log::info!("request to refresh song list from: {path:?}");
             tx.send(PlayerCommand::RefreshSongList(path.as_str().into()))
                 .expect("failed to send refresh song list command");
@@ -973,6 +948,7 @@ fn register_ui_callbacks(ui: &MainWindow, tx: &mpsc::Sender<PlayerCommand>, tray
                 let path_str = path.display().to_string();
                 log::info!("music directory selected: {path_str}");
                 if let Some(ui) = ui_weak.upgrade() {
+                    ui.global::<DisplayGlobal>().set_loading(true);
                     ui.global::<DisplayGlobal>().set_song_dir(path_str.as_str().into());
                 }
                 tx.send(PlayerCommand::RefreshSongList(path))
@@ -1121,10 +1097,15 @@ fn build_spectrum_timer(ui_weak: slint::Weak<MainWindow>) -> slint::Timer {
 fn save_ui_state(ui: &MainWindow) {
     let display = ui.global::<DisplayGlobal>();
     let playback = ui.global::<PlaybackGlobal>();
+    let pending = (display.get_loading() && display.get_current_song().song_path.is_empty())
+        .then(Config::load);
     if let Err(error) = Config::save(&Config {
         song_dir: display.get_song_dir().as_str().into(),
-        current_song_path: Some(display.get_current_song().song_path.as_str().into()),
-        progress: playback.get_progress(),
+        current_song_path: pending.as_ref().map_or_else(
+            || Some(display.get_current_song().song_path.as_str().into()),
+            |cfg| cfg.current_song_path.clone(),
+        ),
+        progress: pending.as_ref().map_or_else(|| playback.get_progress(), |cfg| cfg.progress),
         play_mode: playback.get_play_mode(),
         sort_key: display.get_sort_key(),
         sort_ascending: display.get_sort_ascending(),
@@ -1139,7 +1120,9 @@ fn save_ui_state(ui: &MainWindow) {
         close_to_tray: display.get_close_to_tray(),
         current_page: ui.get_current_page(),
         sidebar_expanded: ui.get_sidebar_expanded(),
-        gallery_viewport_y: display.get_gallery_viewport_y(),
+        gallery_viewport_y: pending
+            .as_ref()
+            .map_or_else(|| display.get_gallery_viewport_y(), |cfg| cfg.gallery_viewport_y),
     }) {
         log::error!("save failed: {error}");
     }
@@ -1159,6 +1142,7 @@ fn register_tray_callbacks(ui: &MainWindow, tray: &AppTray, tx: mpsc::Sender<Pla
     let ui_weak = ui.as_weak();
     tray.on_rescan_songs(move || {
         if let Some(ui) = ui_weak.upgrade() {
+            ui.global::<DisplayGlobal>().set_loading(true);
             let song_dir = ui.global::<DisplayGlobal>().get_song_dir();
             log::info!("request to rescan songs from tray: {song_dir}");
             if let Err(error) = tx.send(PlayerCommand::RefreshSongList(song_dir.as_str().into())) {
@@ -1261,16 +1245,13 @@ pub fn run() {
             None
         }
     };
-    let start_state = set_start_ui_state(&ui, &cfg);
+    ui.global::<DisplayGlobal>().set_app_font_family(utils::get_default_font_family().into());
+    apply_config_to_ui(&ui, &cfg);
 
     // 初始化播放器状态
     audio::set_volume(cfg.volume);
     audio::set_spectrum_enabled(cfg.show_spectrum);
-    if let Some(song) = start_state {
-        audio::play(song.song_path.to_string(), false);
-        audio::seek(cfg.progress);
-    }
-    start_player_backend_thread(rx, ui.as_weak());
+    start_player_backend_thread(cfg, rx, ui.as_weak());
 
     // UI 回调函数定义
     register_ui_callbacks(&ui, &tx, tray.is_some());

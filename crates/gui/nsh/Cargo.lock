@@ -1901,6 +1901,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd"
 
 [[package]]
+name = "pinyin"
+version = "0.10.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "16f2611cd06a1ac239a0cea4521de9eb068a6ca110324ee00631aa68daa74fc0"
+
+[[package]]
 name = "pkg-config"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3599,13 +3605,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "zeedle-assets"
+version = "0.8.0"
+
+[[package]]
 name = "zeedle-core"
 version = "0.1.0"
 dependencies = [
  "chrono",
  "env_logger",
  "home",
+ "lofty",
  "log",
+ "pinyin",
+ "rayon",
  "rodio",
  "rustfft",
  "serde",
@@ -3627,6 +3640,7 @@ dependencies = [
  "objc2-foundation",
  "serde",
  "single-instance",
+ "zeedle-assets",
  "zeedle-core",
 ]
 

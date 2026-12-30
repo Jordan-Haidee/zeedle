@@ -82,34 +82,7 @@ impl SortField {
     }
 }
 
-/// One track of the library.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct SongInfo {
-    pub id: i32,
-    pub song_name: String,
-    pub singer: String,
-    pub duration: String,
-    pub duration_secs: f32,
-    pub song_path: String,
-}
-
-impl SongInfo {
-    /// The text of `field`, for sorting.
-    pub fn sort_text(&self, field: SortField) -> &str {
-        match field {
-            SortField::SongName => &self.song_name,
-            SortField::Singer => &self.singer,
-            SortField::DurationSecs => &self.duration,
-        }
-    }
-
-    pub fn sort_value(&self, field: SortField) -> f32 {
-        match field {
-            SortField::DurationSecs => self.duration_secs,
-            _ => 0.0,
-        }
-    }
-}
+pub use zeedle_core::library::SongInfo;
 
 /// One timed line of lyrics.
 #[derive(Clone, Debug, Default, PartialEq)]

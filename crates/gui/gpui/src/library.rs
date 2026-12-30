@@ -1,15 +1,17 @@
 use std::{
     path::{Path, PathBuf},
+    rc::Rc,
     sync::Arc,
 };
 
 use gpui_kit::{Image, ImageFormat};
 use lofty::{
     config::WriteOptions,
-    file::{AudioFile, TaggedFileExt},
+    file::TaggedFileExt,
     picture::{MimeType, Picture, PictureType},
     tag::{Accessor, ItemKey, Tag, TagExt},
 };
+use zeedle_core::library as shared;
 
 use crate::sort::{Sort, SortField};
 
@@ -32,45 +34,30 @@ pub(crate) struct Metadata {
     pub(crate) has_cover: bool,
 }
 
-fn meta(path: &Path) -> Option<Song> {
-    let tagged = lofty::read_from_path(path).ok()?;
-    let file_stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("Unknown");
-    let tag = tagged.primary_tag();
-    let title = tag
-        .and_then(lofty::tag::Accessor::title)
-        .map_or_else(|| file_stem.to_owned(), std::borrow::Cow::into_owned);
-    let artist = tag
-        .and_then(lofty::tag::Accessor::artist)
-        .map_or_else(|| "Unknown artist".to_owned(), std::borrow::Cow::into_owned);
-    let duration_secs = tagged.properties().duration().as_secs_f32();
-    let path = path.to_path_buf();
-    Some(Song {
-        id: path.to_string_lossy().into_owned(),
-        title,
-        artist,
-        seconds: duration_secs as u32,
-        duration_secs,
-        path,
-    })
+impl shared::Track for Song {
+    fn title(&self) -> &str {
+        &self.title
+    }
+    fn artist(&self) -> &str {
+        &self.artist
+    }
+    fn seconds(&self) -> f32 {
+        self.duration_secs
+    }
 }
 
 pub(crate) fn scan(path: &Path) -> Vec<Song> {
-    let Ok(entries) = std::fs::read_dir(path) else {
-        log::warn!("music directory is unavailable: {}", path.display());
-        return Vec::new();
-    };
-    let mut songs: Vec<_> = entries
-        .flatten()
-        .map(|entry| entry.path())
-        .filter(|path| {
-            path.extension().and_then(|ext| ext.to_str()).is_some_and(|ext| {
-                matches!(ext.to_ascii_lowercase().as_str(), "mp3" | "flac" | "wav" | "ogg")
-            })
+    shared::scan(path)
+        .into_iter()
+        .map(|song| Song {
+            path: PathBuf::from(&song.song_path),
+            id: song.song_path,
+            title: song.song_name,
+            artist: song.singer,
+            seconds: song.duration_secs as u32,
+            duration_secs: song.duration_secs,
         })
-        .filter_map(|path| meta(&path))
-        .collect();
-    songs.sort_by_cached_key(|song| song.title.to_lowercase());
-    songs
+        .collect()
 }
 
 pub(crate) fn metadata(path: &Path) -> Option<Metadata> {
@@ -200,52 +187,45 @@ pub(crate) fn read_external_lyrics(path: &Path) -> Result<String, String> {
     Ok(lyrics.to_owned())
 }
 
-pub(crate) fn sorted<'a>(songs: &'a [Song], sort: &Sort) -> Vec<&'a Song> {
-    let mut rows: Vec<_> = songs.iter().collect();
-    rows.sort_by(|a, b| {
-        let order = match sort.field {
-            SortField::Title => a.title.to_lowercase().cmp(&b.title.to_lowercase()),
-            SortField::Artist => a.artist.to_lowercase().cmp(&b.artist.to_lowercase()),
-            SortField::Duration => a.seconds.cmp(&b.seconds),
-        };
-        if sort.ascending {
-            order
-        } else {
-            order.reverse()
+/// Keep virtual lists cheap during playback and animation. The owner resets
+/// both orders when it replaces the library, edits a tag or removes a song.
+#[derive(Default)]
+pub(crate) struct Rows {
+    gallery: Option<(SortField, bool, Rc<Vec<usize>>)>,
+    query: String,
+    matches: Rc<Vec<usize>>,
+}
+impl Rows {
+    pub fn for_scan(count: usize) -> Self {
+        Self {
+            gallery: Some((SortField::Title, true, Rc::new((0..count).collect()))),
+            ..Self::default()
         }
-    });
-    rows
-}
-
-fn score(value: &str, term: &str, exact: u32, prefix: u32, contains: u32) -> u32 {
-    let value = value.to_lowercase();
-    if value == term {
-        exact
-    } else if value.starts_with(term) {
-        prefix
-    } else if value.contains(term) {
-        contains
-    } else {
-        0
     }
-}
 
-pub(crate) fn search<'a>(songs: &'a [Song], query: &str) -> Vec<&'a Song> {
-    let term = query.trim().to_lowercase();
-    if term.is_empty() {
-        return Vec::new();
+    pub fn gallery(&mut self, songs: &[Song], sort: &Sort) -> Rc<Vec<usize>> {
+        if let Some((field, ascending, rows)) = &self.gallery
+            && (*field, *ascending) == (sort.field, sort.ascending)
+            && rows.len() == songs.len()
+        {
+            return Rc::clone(rows);
+        }
+        let rows = Rc::new(shared::sorted_indices(songs, sort.field, sort.ascending));
+        self.gallery = Some((sort.field, sort.ascending, Rc::clone(&rows)));
+        rows
     }
-    let mut rows: Vec<_> = songs
-        .iter()
-        .map(|s| (s, score(&s.title, &term, 100, 80, 60) + score(&s.artist, &term, 50, 40, 20)))
-        .filter(|(_, score)| *score > 0)
-        .collect();
-    rows.sort_by_key(|a| std::cmp::Reverse(a.1));
-    rows.into_iter().map(|(song, _)| song).collect()
+    pub fn search(&mut self, songs: &[Song], query: &str) -> Rc<Vec<usize>> {
+        if self.query != query {
+            query.clone_into(&mut self.query);
+            self.matches = Rc::new(shared::search_indices(songs, query));
+        }
+        Rc::clone(&self.matches)
+    }
 }
 
 #[cfg(test)]
 mod tests {
+
     use std::sync::atomic::{AtomicU64, Ordering};
 
     use super::*;
@@ -279,9 +259,10 @@ mod tests {
             song("2", "Moon", "B", 120),
             song("3", "Other", "Moon", 60),
         ];
-        assert!(search(&songs, "  ").is_empty());
+        let mut rows = Rows::default();
+        assert!(rows.search(&songs, "  ").is_empty());
         assert_eq!(
-            search(&songs, " moon ").iter().map(|s| s.id.as_str()).collect::<Vec<_>>(),
+            rows.search(&songs, " moon ").iter().map(|&i| songs[i].id.as_str()).collect::<Vec<_>>(),
             vec!["2", "1", "3"]
         );
     }
@@ -293,7 +274,11 @@ mod tests {
             ascending: false,
         };
         assert_eq!(
-            sorted(&songs, &sort).iter().map(|s| s.id.as_str()).collect::<Vec<_>>(),
+            Rows::default()
+                .gallery(&songs, &sort)
+                .iter()
+                .map(|&i| songs[i].id.as_str())
+                .collect::<Vec<_>>(),
             vec!["1", "2"]
         );
     }

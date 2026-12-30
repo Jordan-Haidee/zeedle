@@ -27,7 +27,7 @@ impl App {
                     .w(Sizing::Percent(1.0 / 3.0))
                     .h_fill()
                     .items_center()
-                    .hover(|s| s.bg(p.hover))
+                    .when(!self.loading, |row| row.hover(|s| s.bg(p.hover)))
                     .children_with_response(|ui| {
                         ui.container(Style::default().w(Sizing::Percent(0.4)));
                         ui.text(self.t(label))
@@ -50,7 +50,7 @@ impl App {
                         }
                     })
                     .1;
-                if response.clicked() {
+                if !self.loading && response.clicked() {
                     if self.sort_field == field {
                         self.ascending = !self.ascending;
                     } else {
@@ -68,7 +68,7 @@ impl App {
     /// the saved scroll position.
     pub fn song_rows(&mut self, ui: &mut Ui<'_>, order: &[u32], gallery: bool) {
         let p = Self::palette(ui);
-        if order.is_empty() {
+        if self.loading || order.is_empty() {
             self.empty_library(ui);
             return;
         }
@@ -170,7 +170,20 @@ impl App {
         let loading = self.loading;
         ui.container(Style::column().fill().items_center().justify_center().gap(8)).children(
             |ui| {
-                lucide(ui, Lucide::Search, 24.0, p.text_tertiary);
+                if loading {
+                    let phase = self.startup.elapsed().as_secs_f32() * std::f32::consts::TAU / 1.2;
+                    ui.container(Style::row().w(36).h(36).justify_center().items_center())
+                        .children(|ui| {
+                            lucide(
+                                ui,
+                                Lucide::ListMusic,
+                                30.0 + 4.0 * phase.sin(),
+                                p.text_tertiary,
+                            );
+                        });
+                } else {
+                    lucide(ui, Lucide::Search, 24.0, p.text_tertiary);
+                }
                 ui.text(if loading {
                     self.t("Reading your music library…")
                 } else {
@@ -178,6 +191,9 @@ impl App {
                 })
                 .text_size(13.0)
                 .text_color(p.text_tertiary);
+                if loading {
+                    return;
+                }
                 ui.text(self.t("Choose a folder with MP3, FLAC, WAV or OGG files"))
                     .text_size(12.0)
                     .text_color(p.text_tertiary);
