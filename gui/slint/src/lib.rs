@@ -43,6 +43,24 @@ enum PlayerCommand {
     SetShowSpectrum(bool), // 设置是否显示频谱
 }
 
+fn apply_language(ui: &MainWindow, lang: &str) {
+    let requested = match lang {
+        "zh" | "zh-CN" => "zh_CN",
+        "en" => "",
+        other => other,
+    };
+    let selected = if let Err(error) = slint::select_bundled_translation(requested) {
+        log::warn!("Could not load language {lang:?}: {error}. Falling back to English.");
+        if let Err(error) = slint::select_bundled_translation("") {
+            log::warn!("Could not select the source language: {error}");
+        }
+        ""
+    } else {
+        requested
+    };
+    ui.global::<DisplayGlobal>().set_lang(selected.into());
+}
+
 /// Apply config values that don't depend on a current song.
 /// Used for both empty-list startup and normal startup.
 fn apply_config_to_ui(ui: &MainWindow, cfg: &Config) {
@@ -54,7 +72,7 @@ fn apply_config_to_ui(ui: &MainWindow, cfg: &Config) {
     display.set_sort_key(cfg.sort_key);
     display.set_sort_ascending(cfg.sort_ascending);
     display.set_last_sort_key(cfg.sort_key);
-    display.set_lang(cfg.lang.clone().into());
+    apply_language(ui, &cfg.lang);
     display.set_song_dir(cfg.song_dir.to_str().expect("failed to convert Path to String").into());
     display.set_about_info(utils::get_about_info());
     display.set_follow_system_theme(cfg.follow_system_theme);
@@ -66,8 +84,6 @@ fn apply_config_to_ui(ui: &MainWindow, cfg: &Config) {
     playback.set_volume(cfg.volume);
     playback.set_show_spectrum(cfg.show_spectrum);
 
-    slint::select_bundled_translation(&cfg.lang)
-        .unwrap_or_else(|_| panic!("failed to set language: {}", cfg.lang));
     if cfg.follow_system_theme {
         let is_light = is_system_light();
         ui.invoke_set_light_theme(is_light);
@@ -680,9 +696,7 @@ fn start_player_backend_thread(
                     let ui_weak = ui_weak.clone();
                     slint::invoke_from_event_loop(move || {
                         if let Some(ui) = ui_weak.upgrade() {
-                            slint::select_bundled_translation(&lang)
-                                .expect("failed to set language");
-                            ui.global::<DisplayGlobal>().set_lang(lang.into());
+                            apply_language(&ui, &lang);
                         }
                     })
                     .unwrap()
@@ -1117,7 +1131,10 @@ fn save_ui_state(ui: &MainWindow) {
         play_mode: playback.get_play_mode(),
         sort_key: display.get_sort_key(),
         sort_ascending: display.get_sort_ascending(),
-        lang: display.get_lang().into(),
+        lang: match display.get_lang().as_str() {
+            "zh_CN" => "zh".into(),
+            lang => lang.into(),
+        },
         light_ui: display.get_light_ui(),
         follow_system_theme: display.get_follow_system_theme(),
         volume: playback.get_volume(),

@@ -84,7 +84,12 @@ impl<M: Setting, S: Setting> Settings<M, S> {
     }
 
     pub fn from_toml(text: &str) -> Result<Self, toml::de::Error> {
-        toml::from_str(text)
+        let mut config: Self = toml::from_str(text)?;
+        // Older players persisted a regional locale instead of the shared language code.
+        if matches!(config.lang.as_str(), "zh_CN" | "zh-CN") {
+            config.lang.truncate(2);
+        }
+        Ok(config)
     }
 
     pub fn to_toml(&self) -> Result<String, toml::ser::Error> {
@@ -208,6 +213,13 @@ volume = 1.0
         assert!(!config.sidebar_expanded);
         assert_eq!(config.gallery_viewport_y, 0.0);
         assert!(!config.close_to_tray);
+
+        for locale in ["zh", "zh_CN", "zh-CN"] {
+            let translated = text.replace("lang = \"\"", &format!("lang = \"{locale}\""));
+            let loaded = Config::from_toml(&translated).unwrap();
+            assert_eq!(loaded.lang, "zh");
+            assert_eq!(loaded.progress, config.progress);
+        }
     }
 
     #[test]
