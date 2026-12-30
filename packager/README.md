@@ -26,4 +26,8 @@ Edit `gui/slint/Cargo.toml` and run `python packager/package.py --sync-version`.
 
 Run **Native packages** manually in GitHub Actions to test a GUI or the full matrix. Each job uploads its installer only after testing the installed application. Windows tests check the native window and uninstall. Linux tests install with apt in an Ubuntu container and open the application in Xvfb. macOS tests copy the app from the DMG, eject it and check the window with Core Graphics.
 
-A matching version tag such as `v0.8.0` publishes a release after the complete matrix passes and all filenames have been verified. Manual runs only upload workflow artifacts. Windows installers have no Authenticode signature. macOS apps use ad hoc signing without notarization.
+Windows installers end in `-windows-x64-setup.exe` or `-windows-arm64-setup.exe`. Debian packages use `zeedle-<gui>_<version>_<amd64|arm64>.deb`. Mac images end in `-macos-x64.dmg` or `-macos-arm64.dmg`.
+
+Leave `mac_worker` unchecked for normal dispatches. Each Mac build runs separately. The monitor cancels only builds still waiting for a Mac runner after 15 minutes. Once a runner starts, the usual build timeout applies. A macOS build or launch failure blocks normal publication.
+
+A matching version tag such as `v0.8.0` publishes a release after the required jobs pass and filenames have been verified. Manual runs only upload workflow artifacts. Windows installers have no Authenticode signature. macOS apps use ad hoc signing without notarization.

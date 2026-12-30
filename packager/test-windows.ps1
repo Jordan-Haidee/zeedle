@@ -1,6 +1,6 @@
 param([Parameter(Mandatory)][string]$Gui)
 $ErrorActionPreference = 'Stop'
-$installer = @(Get-ChildItem "target/dist/zeedle-$Gui-*-windows-*.exe")
+$installer = @(Get-ChildItem "target/dist/zeedle-$Gui-*-windows-*-setup.exe")
 if ($installer.Count -ne 1) { throw "Expected one installer" }
 $dir = Join-Path $env:RUNNER_TEMP "Install test $Gui"
 $exe = if ($Gui -eq 'slint') { 'zeedle.exe' } else { "zeedle-$Gui.exe" }

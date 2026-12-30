@@ -5,6 +5,10 @@ on:
     tags: ["v[0-9]*", "[0-9]*"]
   workflow_dispatch:
     inputs:
+      mac_worker:
+        description: Internal single macOS build dispatched by the queue monitor
+        type: boolean
+        default: false
       gui:
         type: choice
         options: [all, slint, cpui, gpui, qt, rune, nsh]
@@ -22,6 +26,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
+      mac: ${{ steps.plan.outputs.mac }}
       version: ${{ steps.plan.outputs.version }}
     steps:
       - uses: actions/checkout@v4
@@ -29,10 +34,45 @@ jobs:
         env:
           GUI: ${{ inputs.gui || 'all' }}
           TARGET: ${{ inputs.target || 'all' }}
-        run: python3 packager/matrix.py --gui "$GUI" --target "$TARGET" >> "$GITHUB_OUTPUT"
+          WORKER: ${{ inputs.mac_worker }}
+        run: |
+          args=(--gui "$GUI" --target "$TARGET")
+          if [[ "$WORKER" == true ]]; then
+            [[ "$TARGET" == macos-* && "$GUI" != all ]]
+          else
+            args+=(--split)
+          fi
+          python3 packager/matrix.py "${args[@]}" >> "$GITHUB_OUTPUT"
+
+  mac:
+    needs: plan
+    if: needs.plan.outputs.mac != ''
+    name: Monitor ${{ matrix.gui }} / ${{ matrix.target }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 125
+    permissions:
+      actions: write
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.mac) }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: monitor
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 packager/mac_queue.py ${{ matrix.gui }} ${{ matrix.target }}
+      - uses: actions/upload-artifact@v4
+        if: steps.monitor.outputs.skipped != 'true'
+        with:
+          name: zeedle-${{ matrix.gui }}-${{ matrix.target }}
+          path: target/dist/${{ matrix.file }}
+          if-no-files-found: error
+          compression-level: 0
 
   package:
     needs: plan
+    if: needs.plan.outputs.matrix != ''
     name: ${{ matrix.gui }} / ${{ matrix.target }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 100
@@ -133,13 +173,13 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: zeedle-${{ matrix.gui }}-${{ matrix.target }}
-          path: target/dist/zeedle-${{ matrix.gui }}-${{ env.VERSION }}-${{ matrix.target }}.*
+          path: target/dist/${{ matrix.file }}
           if-no-files-found: error
           compression-level: 0
 
   publish:
     if: github.event_name == 'push' && github.ref_type == 'tag'
-    needs: package
+    needs: [package, mac]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -150,7 +190,7 @@ jobs:
           pattern: zeedle-*
           path: target/dist
           merge-multiple: true
-      - run: python3 packager/matrix.py --verify
+      - run: python3 packager/matrix.py --verify --allow-missing-macos
       - env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "$GITHUB_REF_NAME" target/dist/* --verify-tag --generate-notes

@@ -7,7 +7,7 @@ exe=$id
 if [[ "$gui" == slint ]]; then exe=zeedle; fi
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
-apt-get install -y --no-install-recommends /dist/"$id"-*.deb \
+apt-get install -y --no-install-recommends /dist/"${id}_${2}_$(dpkg --print-architecture).deb" \
     xvfb xauth xdotool x11-utils dbus-x11 fonts-dejavu-core mesa-vulkan-drivers libgl1-mesa-dri
 test "$(dpkg-query -W -f='${Version}' "$id")" = "$2"
 desktop=/usr/share/applications/$id.desktop

@@ -3,7 +3,7 @@ import argparse
 import json
 import os
 
-from package import DIST, NAMES, VERSION, versions
+from package import DIST, NAMES, VERSION, filename, versions
 
 RUNNERS = {
     "windows-x64": "windows-latest",
@@ -17,7 +17,7 @@ RUNNERS = {
 
 def matrix(gui, target):
     return [
-        dict(gui=name, target=platform, runner=runner)
+        dict(gui=name, target=platform, runner=runner, file=filename(name, platform))
         for name in NAMES
         for platform, runner in RUNNERS.items()
         if gui in ("all", name) and target in ("all", platform)
@@ -29,6 +29,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--gui", default="all")
     parser.add_argument("--target", default="all")
+    parser.add_argument("--split", action="store_true")
     parser.add_argument("--verify", action="store_true")
     parser.add_argument("--allow-missing-macos", action="store_true")
     args = parser.parse_args()
@@ -41,11 +42,7 @@ if __name__ == "__main__":
     if not rows:
         raise SystemExit("Unsupported GUI/target combination")
     if args.verify:
-        extensions = {"windows": "exe", "linux": "deb", "macos": "dmg"}
-        expected = set()
-        for row in rows:
-            ext = extensions[row["target"].split("-")[0]]
-            expected.add(f"zeedle-{row['gui']}-{VERSION}-{row['target']}.{ext}")
+        expected = {row["file"] for row in rows}
         found = {p.name for p in DIST.iterdir() if p.is_file() and p.stat().st_size}
         missing = expected - found
         if args.allow_missing_macos:
@@ -53,5 +50,12 @@ if __name__ == "__main__":
         if missing or found - expected:
             raise SystemExit(f"Missing: {missing}. Unexpected: {found - expected}")
     else:
-        print("matrix=" + json.dumps({"include": rows}, separators=(",", ":")))
+        if args.split:
+            mac = [row for row in rows if row["target"].startswith("macos-")]
+            rows = [row for row in rows if row not in mac]
+            if mac:
+                print("mac=" + json.dumps({"include": mac}, separators=(",", ":")))
         print("version=" + VERSION)
+        if not rows:
+            raise SystemExit(0)
+        print("matrix=" + json.dumps({"include": rows}, separators=(",", ":")))

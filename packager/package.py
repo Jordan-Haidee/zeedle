@@ -21,6 +21,15 @@ ARCH = {"aarch64": "arm64", "arm64": "arm64", "amd64": "x64", "x86_64": "x64"}[
 ]
 
 
+def filename(gui, target):
+    system, arch = target.split("-")
+    if system == "linux":
+        deb_arch = {"x64": "amd64", "arm64": "arm64"}[arch]
+        return f"zeedle-{gui}_{VERSION}_{deb_arch}.deb"
+    suffix = "-setup.exe" if system == "windows" else ".dmg"
+    return f"zeedle-{gui}-{VERSION}-{target}{suffix}"
+
+
 def versions(sync):
     """Keep env!(CARGO_PKG_VERSION), NSH appInfo and the lockfiles in sync."""
     if not re.fullmatch(r"\d+\.\d+\.\d+", VERSION):
@@ -92,7 +101,7 @@ def main():
     title = "Zeedle " + NAMES[gui]
     exe = ("zeedle" if gui == "slint" else f"zeedle-{gui}") + (".exe" if OS == "windows" else "")
     suffix = {"windows": "exe", "linux": "deb", "macos": "dmg"}[OS]
-    output = DIST / f"zeedle-{gui}-{VERSION}-{OS}-{ARCH}.{suffix}"
+    output = DIST / filename(gui, f"{OS}-{ARCH}")
     DIST.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=DIST) as temp:
         stage = Path(temp) / "payload"
