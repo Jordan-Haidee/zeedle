@@ -1,4 +1,4 @@
-name: Linux CI
+name: Zeedle CI
 
 on:
   push:
@@ -69,3 +69,24 @@ jobs:
           rustc -C linker=clang -C link-arg=-fuse-ld=/usr/local/bin/mold \
             /tmp/mold-link-check.rs -o /tmp/mold-link-check
           readelf -p .comment /tmp/mold-link-check | grep -q mold
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: nightly-2026-12-08
+          components: rustc-codegen-cranelift-preview
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: 6.12.1
+          arch: win64_msvc2022_64
+      - name: Test core and Slint
+        run: cargo test --locked --workspace
+      - name: Check all feature combinations together
+        run: cargo check --locked --all-features --all-targets
+      - name: Test Qt
+        run: cargo test --locked --manifest-path gui/qt/Cargo.toml
+      - name: Test Rune
+        run: cargo test --locked --manifest-path gui/rune/Cargo.toml

@@ -1,0 +1,480 @@
+name: CPUI Release
+
+# cargo-packager release pipeline. Runs on every pushed version tag (v*):
+# builds the release binary for x64 and arm64 on Windows, macOS and Linux and
+# packages each with cargo-packager, then publishes a GitHub Release whose
+# assets are the packages plus SHA256SUMS:
+#
+#   Windows  .exe (nsis) + .msi (wix)
+#   macOS    .app (app, shipped zipped) + .dmg (dmg)
+#   Linux    .deb (deb) + .AppImage (appimage)
+#
+# `workflow_dispatch` runs the full packaging matrix as a dry run (artifacts
+# only, no release is created) — use it to test this workflow without a tag.
+#
+# Toolchain note: same pinned nightly as ci.yml, installed with a minimal
+# profile via `rustup override` so the cranelift-preview component listed in
+# rust-toolchain.toml (unavailable for some ARM hosts, and unused by the
+# release profile) is not required on CI runners.
+on:
+  push:
+    tags: ["cpui-v*"]
+  workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  PACKAGER_VERSION: "0.11.8"
+
+jobs:
+  package:
+    name: package · ${{ matrix.label }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: windows-x64
+            runner: windows-latest
+            target: x86_64-pc-windows-msvc
+            formats: nsis,wix
+          # windows-arm64 is a dedicated job below (package-windows-arm64):
+          # its NSIS build + native smoke launch must pass before the
+          # wix-arm64 job may package the MSI, which a matrix leg cannot
+          # express (needs cannot target a single matrix leg).
+          # No Intel Mac runner exists anymore; macos-latest (Apple Silicon)
+          # cross-builds the x86_64 binary, which cargo-packager then bundles.
+          - label: macos-x64
+            runner: macos-latest
+            target: x86_64-apple-darwin
+            formats: app,dmg
+          - label: macos-arm64
+            runner: macos-latest
+            target: aarch64-apple-darwin
+            formats: app,dmg
+          - label: linux-x64
+            runner: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            formats: deb,appimage
+          - label: linux-arm64
+            runner: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            formats: deb,appimage
+    defaults:
+      run:
+        working-directory: gui/cpui
+    steps:
+      - uses: actions/checkout@v4
+
+      # Linking: Linux uses mold and Windows uses rust-lld (bundled with
+      # rustc) via .cargo/config.toml — no extra install needed here.
+      - name: Install pinned Rust toolchain
+        run: |
+          rustup toolchain install nightly-2026-12-08 --profile minimal
+          rustup override set nightly-2026-12-08
+          rustup target add ${{ matrix.target }}
+
+      # CPUI links ALSA (rodio/cpal) and queries fontconfig at build time;
+      # xvfb gives the smoke-launch step a virtual display to open a window
+      # on, and libxkbcommon-x11-0 is a hard runtime dependency of the X11
+      # backend (dlopened; the app panics at startup without it).
+      - name: Install Linux deps
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update || true
+          sudo apt-get install -y --no-install-recommends \
+            libasound2-dev libfontconfig-dev libxkbcommon-x11-0 pkg-config xvfb mold
+          mold --version
+
+      # cache-bin caches ~/.cargo/bin, which includes the cargo-packager
+      # binary installed below: after the first build, installs are a cache
+      # restore (seconds) instead of a source compile. The packager version
+      # is part of the key so bumping PACKAGER_VERSION never restores stale.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: release-${{ matrix.label }}-packager-${{ env.PACKAGER_VERSION }}
+          cache-bin: "true"
+
+      # Install cargo-packager from a prebuilt binary wherever possible:
+      # the cargo-binstall action downloads the prebuilt binstall binary
+      # (never compile binstall from source — that alone took minutes), and
+      # binstall then fetches the prebuilt cargo-packager when upstream
+      # provides one. Upstream 0.11.x publishes no CLI binary assets yet, so
+      # the first run on a cold cache quick-builds it once per arch; the
+      # cache-bin restore above makes every later run a download-speed
+      # install. `cargo install` remains only as a last-resort fallback.
+      # cargo-packager itself fetches the WiX / NSIS / linuxdeploy toolchains
+      # at packaging time, so no per-platform tool installs are needed here.
+      - uses: cargo-bins/cargo-binstall@main
+        continue-on-error: true
+
+      - name: Install cargo-packager (prebuilt)
+        shell: bash
+        run: |
+          if cargo packager --version 2>/dev/null | grep -q "cargo-packager ${PACKAGER_VERSION}"; then
+            echo "cargo-packager ${PACKAGER_VERSION} restored from cache"
+          elif command -v cargo-binstall >/dev/null 2>&1; then
+            cargo binstall --no-confirm --locked "cargo-packager@${PACKAGER_VERSION}" \
+              || cargo install cargo-packager --locked --version "${PACKAGER_VERSION}"
+          else
+            cargo install cargo-packager --locked --version "${PACKAGER_VERSION}"
+          fi
+          cargo packager --version
+
+      - name: Build release binary
+        run: cargo build --locked --release --target ${{ matrix.target }}
+
+      # The macOS x86_64 binary is built on an Apple Silicon runner; Rosetta
+      # lets the smoke-launch step execute it natively enough to prove it runs.
+      - name: Install Rosetta (macOS x86_64 smoke launch)
+        if: matrix.target == 'x86_64-apple-darwin'
+        run: softwareupdate --install-rosetta --agree-to-license
+
+      # Gate packaging on a real launch: start the freshly built binary on
+      # this platform/arch, require it to stay alive for 15s (the GUI event
+      # loop never exits on its own), then stop it. An early exit — missing
+      # DLL, bad CPU type, display/audio init crash — fails the job here,
+      # before cargo-packager ever sees the binary.
+      - name: Smoke launch (Linux / macOS)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          BIN="target/${{ matrix.target }}/release/zeedle-cpui"
+          [ -x "$BIN" ] || { echo "::error::binary missing: $BIN"; ls -la target/${{ matrix.target }}/release/ | head -20; exit 1; }
+          file "$BIN" || true
+          rm -f smoke.log
+          if [ "${{ runner.os }}" = "Linux" ]; then
+            xvfb-run -a --server-args="-screen 0 1280x720x24" "$BIN" >smoke.log 2>&1 &
+          elif [ "${{ matrix.target }}" = "x86_64-apple-darwin" ]; then
+            arch -x86_64 "$BIN" >smoke.log 2>&1 &
+          else
+            "$BIN" >smoke.log 2>&1 &
+          fi
+          PID=$!
+          for i in $(seq 1 15); do
+            kill -0 $PID 2>/dev/null || { echo "::error::app exited during startup smoke test"; cat smoke.log; exit 1; }
+            sleep 1
+          done
+          echo "smoke ok: app still running after 15s"
+          kill $PID 2>/dev/null || true
+          sleep 1
+          pkill -f zeedle-cpui 2>/dev/null || true
+          wait $PID 2>/dev/null || true
+          echo "--- app output ---"; cat smoke.log || true
+
+      - name: Smoke launch (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $bin = "target/${{ matrix.target }}/release/zeedle-cpui.exe"
+          if (-not (Test-Path $bin)) { Write-Error "binary missing: $bin"; exit 1 }
+          $p = Start-Process -FilePath $bin -PassThru `
+            -RedirectStandardOutput smoke.log -RedirectStandardError smoke.err.log
+          Start-Sleep -Seconds 15
+          if ($p.HasExited) {
+            Write-Error "app exited during startup smoke test (exit code $($p.ExitCode))"
+            if (Test-Path smoke.log) { Get-Content smoke.log }
+            if (Test-Path smoke.err.log) { Get-Content smoke.err.log }
+            exit 1
+          }
+          Write-Output "smoke ok: app still running after 15s"
+          Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+
+      # cargo-packager bundles WiX 3.11.2, whose candle rejects
+      # `-arch arm64` (CNDL0264: only x86/x64/ia64). WiX 3.14.1 accepts it,
+      # and cargo-packager reuses an existing complete WixTools cache
+      # instead of downloading 3.11 — so seed 3.14.1 into its cache dir
+      # (%LOCALAPPDATA%\.cargo-packager\WixTools) before packaging. This
+      # keeps the arm64 MSI fully parallel in this matrix: native build,
+      # native smoke launch, then NSIS + WiX on the ARM runner itself.
+      - name: Seed WiX 3.14.1 (arm64-capable candle)
+        if: runner.os == 'Windows' && contains(matrix.formats, 'wix')
+        shell: pwsh
+        run: |
+          $wixTools = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) ".cargo-packager\WixTools"
+          if (Test-Path (Join-Path $wixTools 'candle.exe')) { Write-Output "WiX tools already present"; exit 0 }
+          New-Item -ItemType Directory -Force $wixTools | Out-Null
+          $zip = Join-Path $env:RUNNER_TEMP 'wix314-binaries.zip'
+          Invoke-WebRequest -Uri 'https://github.com/wixtoolset/wix3/releases/download/wix3141rtm/wix314-binaries.zip' -OutFile $zip
+          Expand-Archive -Path $zip -DestinationPath $wixTools -Force
+          & (Join-Path $wixTools 'candle.exe') -? | Select-Object -First 2
+
+      - name: Package (${{ matrix.formats }})
+        shell: bash
+        env:
+          # linuxdeploy (AppImage) cannot mount FUSE on CI runners; extracting
+          # the AppImage tools instead is the supported workaround.
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        run: |
+          if [ "${{ runner.os }}" = "Linux" ]; then
+            # cargo-packager stages its cached AppRun with mode 0744 on
+            # ubuntu-latest, which appimagetool rejects ("group and/or others
+            # cannot execute it"). A first pass populates the tool cache;
+            # chmod the cached AppRun a+rx and pass again (idempotent).
+            cargo packager --release --target ${{ matrix.target }} \
+              --formats ${{ matrix.formats }} --out-dir dist || true
+            find "$HOME/.cache/.cargo-packager" -name 'AppRun-*' -exec chmod a+rx {} + 2>/dev/null || true
+          fi
+          cargo packager --release --target ${{ matrix.target }} \
+            --formats ${{ matrix.formats }} --out-dir dist
+          ls -la dist
+
+      # GitHub Release assets must be files; ship the .app bundle zipped with
+      # ditto so bundle structure/metadata survive the round trip.
+      - name: Zip macOS .app bundle
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          shopt -s nullglob
+          # Uniform asset naming across platforms: zeedle-cpui_<ver>_<arch>.*
+          # (the packager names dmg/zip after the "Zeedle CPUI" product name,
+          # spaces included, which also breaks SHA256SUMS name matching).
+          VER=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          for dmg in dist/*.dmg; do
+            mv "$dmg" "dist/zeedle-cpui_${VER}_$(basename "$dmg" | sed 's/.*_//')"
+          done
+          for app in dist/*.app; do
+            # Arch in the name: both mac jobs would otherwise ship an
+            # identically named .app zip and collide on merge.
+            ditto -c -k --keepParent "$app" "dist/zeedle-cpui_${VER}_${{ matrix.target }}.zip"
+            rm -rf "$app"
+          done
+          ls -la dist
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: zeedle-cpui-${{ matrix.label }}
+          path: |
+            gui/cpui/dist/*.exe
+            gui/cpui/dist/*.msi
+            gui/cpui/dist/*.dmg
+            gui/cpui/dist/*.zip
+            gui/cpui/dist/*.deb
+            gui/cpui/dist/*.AppImage
+          if-no-files-found: error
+
+  # Windows arm64, native leg: build + smoke launch + NSIS on a real
+  # windows-11-arm runner. Split out of the matrix above so that wix-arm64
+  # can need exactly this job (and nothing else) — the other five platforms
+  # keep running in parallel in the matrix meanwhile.
+  package-windows-arm64:
+    name: package · windows-arm64
+    runs-on: windows-11-arm
+    timeout-minutes: 60
+    env:
+      TARGET: aarch64-pc-windows-msvc
+    defaults:
+      run:
+        working-directory: gui/cpui
+    steps:
+      - uses: actions/checkout@v4
+
+      # Linking: Windows uses rust-lld (bundled with rustc) via
+      # .cargo/config.toml — no extra install needed here.
+      - name: Install pinned Rust toolchain
+        run: |
+          rustup toolchain install nightly-2026-12-08 --profile minimal
+          rustup override set nightly-2026-12-08
+          rustup target add ${{ env.TARGET }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: release-windows-arm64-packager-${{ env.PACKAGER_VERSION }}
+          cache-bin: "true"
+
+      - uses: cargo-bins/cargo-binstall@main
+        continue-on-error: true
+
+      - name: Install cargo-packager (prebuilt)
+        shell: bash
+        run: |
+          if cargo packager --version 2>/dev/null | grep -q "cargo-packager ${PACKAGER_VERSION}"; then
+            echo "cargo-packager ${PACKAGER_VERSION} restored from cache"
+          elif command -v cargo-binstall >/dev/null 2>&1; then
+            cargo binstall --no-confirm --locked "cargo-packager@${PACKAGER_VERSION}" \
+              || cargo install cargo-packager --locked --version "${PACKAGER_VERSION}"
+          else
+            cargo install cargo-packager --locked --version "${PACKAGER_VERSION}"
+          fi
+          cargo packager --version
+
+      - name: Build release binary
+        run: cargo build --locked --release --target ${{ env.TARGET }}
+
+      - name: Smoke launch (Windows)
+        shell: pwsh
+        run: |
+          $bin = "target/${{ env.TARGET }}/release/zeedle-cpui.exe"
+          if (-not (Test-Path $bin)) { Write-Error "binary missing: $bin"; exit 1 }
+          $p = Start-Process -FilePath $bin -PassThru `
+            -RedirectStandardOutput smoke.log -RedirectStandardError smoke.err.log
+          Start-Sleep -Seconds 15
+          if ($p.HasExited) {
+            Write-Error "app exited during startup smoke test (exit code $($p.ExitCode))"
+            if (Test-Path smoke.log) { Get-Content smoke.log }
+            if (Test-Path smoke.err.log) { Get-Content smoke.err.log }
+            exit 1
+          }
+          Write-Output "smoke ok: app still running after 15s"
+          Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+
+      - name: Package (nsis)
+        shell: bash
+        run: |
+          cargo packager --release --target ${{ env.TARGET }} \
+            --formats nsis --out-dir dist
+          ls -la dist
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: zeedle-cpui-windows-arm64
+          path: gui/cpui/dist/*.exe
+          if-no-files-found: error
+
+      # Hand the exact smoke-tested binary to wix-arm64: jobs run on
+      # separate VMs, so without this the MSI job would rebuild the same
+      # arm64 binary from scratch (and package a different, untested twin).
+      - name: Upload smoke-tested binary for the MSI job
+        uses: actions/upload-artifact@v4
+        with:
+          name: zeedle-cpui-windows-arm64-bin
+          path: gui/cpui/target/${{ env.TARGET }}/release/zeedle-cpui.exe
+          if-no-files-found: error
+
+  # The arm64 .msi: packaged on an x64 runner from the binary artifact the
+  # native job built and smoke-launched (no rebuild). cargo-packager spawns
+  # WiX's candle.exe with a cleared environment, which fails under x86
+  # emulation on windows-11-arm even though candle runs there in a shell
+  # (and its bundled WiX 3.11 candle rejects `-arch arm64` outright — hence
+  # the 3.14.1 seed, same as the matrix job). This job needs
+  # package-windows-arm64, so the native smoke launch is its gate; it runs
+  # in parallel with the rest of the matrix — it only waits for that one job.
+  wix-arm64:
+    name: package · windows-arm64 (msi)
+    needs: package-windows-arm64
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      TARGET: aarch64-pc-windows-msvc
+    defaults:
+      run:
+        working-directory: gui/cpui
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install pinned Rust toolchain
+        run: |
+          rustup toolchain install nightly-2026-12-08 --profile minimal
+          rustup override set nightly-2026-12-08
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: release-windows-arm64msi-packager-${{ env.PACKAGER_VERSION }}
+          cache-bin: "true"
+
+      - uses: cargo-bins/cargo-binstall@main
+        continue-on-error: true
+
+      - name: Install cargo-packager (prebuilt)
+        shell: bash
+        run: |
+          if cargo packager --version 2>/dev/null | grep -q "cargo-packager ${PACKAGER_VERSION}"; then
+            echo "cargo-packager ${PACKAGER_VERSION} restored from cache"
+          elif command -v cargo-binstall >/dev/null 2>&1; then
+            cargo binstall --no-confirm --locked "cargo-packager@${PACKAGER_VERSION}" \
+              || cargo install cargo-packager --locked --version "${PACKAGER_VERSION}"
+          else
+            cargo install cargo-packager --locked --version "${PACKAGER_VERSION}"
+          fi
+          cargo packager --version
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: zeedle-cpui-windows-arm64-bin
+          path: gui/cpui/staged-bin
+
+      - name: Stage smoke-tested binary for packaging
+        shell: bash
+        run: |
+          mkdir -p target/${{ env.TARGET }}/release
+          cp staged-bin/zeedle-cpui.exe target/${{ env.TARGET }}/release/zeedle-cpui.exe
+          ls -la target/${{ env.TARGET }}/release/
+
+      - name: Seed WiX 3.14.1 (arm64-capable candle)
+        shell: pwsh
+        run: |
+          $wixTools = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) ".cargo-packager\WixTools"
+          if (Test-Path (Join-Path $wixTools 'candle.exe')) { Write-Output "WiX tools already present"; exit 0 }
+          New-Item -ItemType Directory -Force $wixTools | Out-Null
+          $zip = Join-Path $env:RUNNER_TEMP 'wix314-binaries.zip'
+          Invoke-WebRequest -Uri 'https://github.com/wixtoolset/wix3/releases/download/wix3141rtm/wix314-binaries.zip' -OutFile $zip
+          Expand-Archive -Path $zip -DestinationPath $wixTools -Force
+          & (Join-Path $wixTools 'candle.exe') -? | Select-Object -First 2
+
+      - name: Package (wix)
+        shell: bash
+        run: |
+          cargo packager --release --target ${{ env.TARGET }} \
+            --formats wix --out-dir dist
+          ls -la dist
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: zeedle-cpui-windows-arm64-msi
+          path: gui/cpui/dist/*.msi
+          if-no-files-found: error
+
+  release:
+    name: publish GitHub Release
+    needs: [package, package-windows-arm64, wix-arm64]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    # Only a real version tag publishes; workflow_dispatch stops at artifacts.
+    if: startsWith(github.ref, 'refs/tags/cpui-v')
+    steps:
+      - uses: actions/checkout@v4
+
+      # Fail loudly if the tag and the crate version disagree (v0.1.0 ⇔ 0.1.0).
+      - name: Check tag matches crate version
+        id: version
+        run: |
+          TAG="${GITHUB_REF_NAME#cpui-v}"
+          VER=$(cargo metadata --manifest-path gui/cpui/Cargo.toml --no-deps --format-version 1 \
+            | jq -r '.packages[] | select(.name=="zeedle-cpui") | .version')
+          echo "tag=$TAG crate=$VER"
+          echo "version=$TAG" >> "$GITHUB_OUTPUT"
+          [ "$TAG" = "$VER" ] || { echo "::error::tag $TAG != crate version $VER"; exit 1; }
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS
+        run: |
+          # The raw arm64 exe is an internal hand-off artifact for the MSI
+          # job, not a release asset (the NSIS installer supersedes it).
+          rm -f artifacts/zeedle-cpui.exe
+          cd artifacts
+          sha256sum -- * > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: artifacts/*
+          fail_on_unmatched_files: true
+          generate_release_notes: true
+          prerelease: ${{ contains(steps.version.outputs.version, '-') }}

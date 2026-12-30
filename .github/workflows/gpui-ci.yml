@@ -1,0 +1,111 @@
+name: GPUI CI
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  # Bypass rust-toolchain.toml component resolution: the pinned nightly has no
+  # Cranelift backend for aarch64-pc-windows-msvc, while other runners install
+  # that component explicitly below.
+  RUSTUP_TOOLCHAIN: nightly-2026-12-08
+
+jobs:
+  test:
+    name: Test (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows x64
+            os: windows-latest
+          - name: Windows arm64
+            os: windows-11-arm
+          - name: Linux x64
+            os: ubuntu-24.04
+          - name: Linux arm64
+            os: ubuntu-24.04-arm
+          - name: macOS arm64
+            os: macos-15
+          - name: macOS x64
+            os: macos-15-intel
+
+    defaults:
+      run:
+        working-directory: gui/gpui
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        if: matrix.os != 'windows-11-arm'
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: nightly-2026-12-08
+          components: rustfmt, clippy, rustc-codegen-cranelift-preview
+
+      - name: Install Rust toolchain (no Cranelift on Windows arm64)
+        if: matrix.os == 'windows-11-arm'
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: nightly-2026-12-08
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends \
+            build-essential \
+            file \
+            pkg-config \
+            libasound2-dev \
+            libfontconfig-dev \
+            libfreetype-dev \
+            libwayland-dev \
+            libx11-xcb-dev \
+            libxcb1-dev \
+            libxcb-render0-dev \
+            libxcb-shape0-dev \
+            libxcb-xfixes0-dev \
+            libxkbcommon-dev \
+            libxkbcommon-x11-dev \
+            libvulkan1 \
+            mold
+
+      - name: Verify mold linker (Linux)
+        if: runner.os == 'Linux'
+        run: mold --version
+
+      - name: Check formatting
+        if: runner.os == 'Linux'
+        run: cargo fmt --check
+
+      - name: Clippy
+        if: runner.os == 'Linux'
+        run: cargo clippy --all-targets --features offscreen --locked -- -D warnings
+
+      - name: Run tests
+        if: runner.os != 'macOS' && matrix.os != 'windows-11-arm'
+        run: cargo test --locked --features offscreen
+
+      - name: Run tests (LLVM on Windows arm64)
+        if: matrix.os == 'windows-11-arm'
+        # rustc-codegen-cranelift-preview is not published for
+        # aarch64-pc-windows-msvc, so use the default LLVM backend there.
+        run: cargo test --locked --features offscreen --config 'profile.dev.codegen-backend="llvm"'
+
+      - name: Run tests (LLVM on macOS)
+        if: runner.os == 'macOS'
+        # Cranelift on macOS cannot compile the ctor `global_asm! sym` used by
+        # gpui_platform_macos, so run dev-profile tests with LLVM there.
+        run: cargo test --locked --features offscreen --config 'profile.dev.codegen-backend="llvm"'

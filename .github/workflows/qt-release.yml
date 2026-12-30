@@ -1,0 +1,334 @@
+name: QT Release
+
+on:
+  push:
+    tags: ["qt-v*"]
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Platform to build for manual verification
+        required: true
+        type: choice
+        options:
+          - all
+          - windows
+          - linux
+          - macos
+          - publish
+        default: all
+      target_tag:
+        description: Release tag to publish when platform is publish
+        required: false
+        type: string
+      artifact_run_id:
+        description: Successful workflow run containing the release packages
+        required: false
+        type: string
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  windows-release:
+    name: Build Windows x64 Inno Setup installer
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.platform == 'all' || inputs.platform == 'windows' }}
+    runs-on: windows-2022
+    defaults:
+      run:
+        working-directory: gui/qt
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Enable MSVC 2022 x64 tools
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+          toolset: 14.44
+          vsversion: "2022"
+
+      - name: Install matching Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: nightly-2026-12-08
+
+      - name: Override the repository toolchain pin
+        run: rustup override set nightly-2026-12-08
+
+      - name: Install Qt 6.12.1 for MSVC 2022
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: 6.12.1
+          host: windows
+          target: desktop
+          arch: win64_msvc2022_64
+          aqtsource: git+https://github.com/miurahr/aqtinstall.git@076e1659807d0b362a3ed684d54c2e9c775eb9c7
+
+      - name: Verify build toolchain
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $qtBin = Join-Path $env:QT_ROOT_DIR 'bin'
+          $env:PATH = "$qtBin;$env:PATH"
+          $qtVersion = (& qmake -query QT_VERSION).Trim()
+          if ($qtVersion -ne '6.12.1') {
+            throw "Expected Qt 6.12.1, found $qtVersion"
+          }
+          if ($env:VCToolsVersion -notlike '14.44.*') {
+            throw "Expected the local MSVC 14.44 toolset, found $env:VCToolsVersion"
+          }
+          $rustcInfo = rustc --version --verbose | Out-String
+          Write-Output $rustcInfo
+          if ($rustcInfo -notmatch 'commit-hash: 0d885462f476c44cfe99dc52f7f32d10210c6d97') {
+            throw 'Rust compiler does not match the local nightly toolchain'
+          }
+          cargo --version
+          qmake -query QT_VERSION
+          Write-Output "MSVC toolset: $env:VCToolsVersion"
+
+      - name: Build and deploy release package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $qtBin = Join-Path $env:QT_ROOT_DIR 'bin'
+          & .\scripts\package-release.ps1 -QtBin $qtBin -OutputDirectory 'target\dist\release'
+          if ($LASTEXITCODE -ne 0) {
+            throw "Release packaging failed with exit code $LASTEXITCODE"
+          }
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup --no-progress --yes
+
+      - name: Build Windows installer
+        id: installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $package = Join-Path $env:GITHUB_WORKSPACE 'gui/qt/target\dist\release'
+          $output = Join-Path $env:GITHUB_WORKSPACE 'gui/qt/target\dist\windows'
+          New-Item -ItemType Directory -Force -Path $output | Out-Null
+          $version = [regex]::Match((Get-Content Cargo.toml -Raw), '(?m)^version\s*=\s*"([^"]+)"').Groups[1].Value
+          if (-not $version) { throw 'Could not read package version from Cargo.toml' }
+          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          if (-not (Test-Path -LiteralPath $iscc)) { throw "ISCC.exe not found: $iscc" }
+          $tag = $env:GITHUB_REF_NAME -replace '[^A-Za-z0-9._-]', '-'
+          $installer = Join-Path $output "zeedle-qt-$tag-windows-x64-setup.exe"
+          & $iscc "/DAppVersion=$version" "/DSourceDir=$package" "/DOutputDir=$output" "/DOutputName=zeedle-qt-$tag-windows-x64-setup" scripts\windows-installer.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed with exit code $LASTEXITCODE" }
+          if (-not (Test-Path -LiteralPath $installer)) { throw "Installer was not created: $installer" }
+          "path=$installer" >> $env:GITHUB_OUTPUT
+
+      - name: Install and smoke test Windows installer window
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $installDirectory = Join-Path $env:GITHUB_WORKSPACE 'gui/qt/target\dist\windows-smoke-install'
+          $installer = '${{ steps.installer.outputs.path }}'
+          $arguments = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /DIR=`"$installDirectory`""
+          $setup = Start-Process -FilePath $installer -ArgumentList $arguments -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "Installer exited with code $($setup.ExitCode)" }
+          try {
+            & .\scripts\smoke-release-windows.ps1 -ExecutablePath (Join-Path $installDirectory 'zeedle-qt.exe')
+          }
+          finally {
+            $uninstaller = Join-Path $installDirectory 'unins000.exe'
+            if (Test-Path -LiteralPath $uninstaller) {
+              $uninstall = Start-Process -FilePath $uninstaller -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
+              if ($uninstall.ExitCode -ne 0) { throw "Uninstaller exited with code $($uninstall.ExitCode)" }
+            }
+          }
+
+      - name: Upload package for workflow inspection
+        uses: actions/upload-artifact@v4
+        with:
+          name: zeedle-qt-${{ github.ref_name }}-windows-x64-installer
+          path: ${{ steps.installer.outputs.path }}
+          if-no-files-found: error
+          retention-days: 14
+
+  linux-release:
+    name: Build Linux x64 AppImage
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.platform == 'all' || inputs.platform == 'linux' }}
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: gui/qt
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install Linux audio build dependencies
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libwayland-dev pkg-config xvfb xdotool mold
+
+      - name: Install matching Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: nightly-2026-12-08
+          targets: x86_64-unknown-linux-gnu
+
+      - name: Override the repository toolchain pin
+        run: rustup override set nightly-2026-12-08
+
+      - name: Install Qt 6.12.1 for Linux x64
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: 6.12.1
+          host: linux
+          target: desktop
+          arch: linux_gcc_64
+          archives: qtbase qtdeclarative
+          aqtsource: git+https://github.com/miurahr/aqtinstall.git@076e1659807d0b362a3ed684d54c2e9c775eb9c7
+
+      - name: Install ICU 73 runtime required by Qt 6.12.1
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/icu4c-73_2-Ubuntu22.04-x64.tgz"
+          curl --fail --location --retry 3 \
+            https://github.com/unicode-org/icu/releases/download/release-73-2/icu4c-73_2-Ubuntu22.04-x64.tgz \
+            --output "$archive"
+          echo 'CE669C2A36D735DFC36375E8536E030B0B79C5F0BC67025A6413FC1404B07E8B  '"$archive" | sha256sum --check --status
+          tar -xzf "$archive" -C "$RUNNER_TEMP"
+          icu_library_dir="$RUNNER_TEMP/icu/usr/local/lib"
+          sudo cp -a "$icu_library_dir"/libicu*.so.73* /usr/local/lib/
+          sudo ldconfig
+          echo "ICU73_LIBRARY_DIR=$icu_library_dir" >> "$GITHUB_ENV"
+          echo "ICU73_LICENSE_PATH=$RUNNER_TEMP/icu/usr/local/share/icu/73.2/LICENSE" >> "$GITHUB_ENV"
+
+      - name: Verify build toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="$QT_ROOT_DIR/bin:$PATH"
+          export QMAKE="$QT_ROOT_DIR/bin/qmake"
+          export LD_LIBRARY_PATH="$ICU73_LIBRARY_DIR:$QT_ROOT_DIR/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          test "$(uname -m)" = "x86_64"
+          test "$(qmake -query QT_VERSION)" = "6.12.1"
+          test "$(env -i "$QMAKE" -query QT_VERSION)" = "6.12.1"
+          rustc_info="$(rustc --version --verbose)"
+          printf '%s\n' "$rustc_info"
+          grep -q 'commit-hash: 0d885462f476c44cfe99dc52f7f32d10210c6d97' <<<"$rustc_info"
+          cargo --version
+          qmake -query QT_VERSION
+          pkg-config --modversion alsa
+
+      - name: Build Linux AppImage
+        shell: bash
+        run: bash scripts/package-release-linux.sh
+
+      - name: Smoke test Linux AppImage window
+        shell: bash
+        run: xvfb-run -a -s "-screen 0 1280x800x24" bash scripts/smoke-release-linux.sh "$(find target/dist/linux -maxdepth 1 -type f -name '*.AppImage' -print -quit)"
+
+      - name: Upload Linux package
+        uses: actions/upload-artifact@v4
+        with:
+          name: zeedle-qt-${{ github.ref_name }}-linux-x64
+          path: gui/qt/target/dist/linux/*.AppImage
+          if-no-files-found: error
+          retention-days: 14
+
+  macos-release:
+    name: Build macOS arm64 DMG installer
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.platform == 'all' || inputs.platform == 'macos' }}
+    runs-on: macos-15
+    defaults:
+      run:
+        working-directory: gui/qt
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install matching Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: nightly-2026-12-08
+          targets: aarch64-apple-darwin
+
+      - name: Override the repository toolchain pin
+        run: rustup override set nightly-2026-12-08
+
+      - name: Install Qt 6.12.1 for macOS arm64
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: 6.12.1
+          host: mac
+          target: desktop
+          arch: clang_64
+          archives: qtbase qtdeclarative
+          aqtsource: git+https://github.com/miurahr/aqtinstall.git@076e1659807d0b362a3ed684d54c2e9c775eb9c7
+
+      - name: Verify build toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="$QT_ROOT_DIR/bin:$PATH"
+          test "$(uname -m)" = "arm64"
+          test "$(qmake -query QT_VERSION)" = "6.12.1"
+          rustc_info="$(rustc --version --verbose)"
+          printf '%s\n' "$rustc_info"
+          grep -q 'commit-hash: 0d885462f476c44cfe99dc52f7f32d10210c6d97' <<<"$rustc_info"
+          cargo --version
+          qmake -query QT_VERSION
+
+      - name: Build macOS app bundle
+        shell: bash
+        run: bash scripts/package-release-macos.sh
+
+      - name: Smoke test macOS release window
+        shell: bash
+        run: bash scripts/smoke-release-macos.sh "$GITHUB_WORKSPACE/gui/qt/target/dist/macos/Zeedle.app"
+
+      - name: Upload macOS package
+        uses: actions/upload-artifact@v4
+        with:
+          name: zeedle-qt-${{ github.ref_name }}-macos-aarch64
+          path: gui/qt/target/dist/macos/*.dmg
+          if-no-files-found: error
+          retention-days: 14
+
+  publish-release:
+    name: Publish all platform packages
+    needs: [windows-release, linux-release, macos-release]
+    if: >-
+      ${{ always() && (
+        (github.event_name == 'push' && !endsWith(github.ref_name, 'test') &&
+          needs.windows-release.result == 'success' &&
+          needs.linux-release.result == 'success' &&
+          needs.macos-release.result == 'success') ||
+        (github.event_name == 'workflow_dispatch' && inputs.platform == 'publish')
+      ) }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Validate manual publish inputs
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.platform == 'publish' }}
+        env:
+          TARGET_TAG: ${{ inputs.target_tag }}
+          ARTIFACT_RUN_ID: ${{ inputs.artifact_run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$TARGET_TAG" =~ ^qt-v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$ARTIFACT_RUN_ID" =~ ^[0-9]+$ ]]
+
+      - name: Download platform packages
+        uses: actions/download-artifact@v4
+        with:
+          pattern: zeedle-qt-${{ inputs.target_tag || github.ref_name }}-*
+          path: artifacts
+          merge-multiple: true
+          run-id: ${{ inputs.artifact_run_id || github.run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ inputs.target_tag || github.ref_name }}
+        run: |
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" artifacts/* --clobber
+          else
+            gh release create "$RELEASE_TAG" artifacts/* --title "$RELEASE_TAG" --generate-notes
+          fi

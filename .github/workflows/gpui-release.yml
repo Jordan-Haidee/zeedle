@@ -1,0 +1,372 @@
+name: GPUI Release
+
+on:
+  push:
+    tags: ["gpui-v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  # Bypass rust-toolchain.toml component resolution: the pinned nightly has no
+  # Cranelift backend for aarch64-pc-windows-msvc, while other runners install
+  # that component explicitly below.
+  RUSTUP_TOOLCHAIN: nightly-2026-12-08
+
+jobs:
+  validate:
+    name: Validate release tag
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: gui/gpui
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check tag matches Cargo.toml version
+        shell: bash
+        run: |
+          tag_version="${GITHUB_REF_NAME#gpui-v}"
+          crate_version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)"
+          if [[ -z "$crate_version" || "$tag_version" != "$crate_version" ]]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match Cargo.toml version ${crate_version:-<missing>}"
+            exit 1
+          fi
+          echo "Releasing Zeedle ${crate_version} from tag ${GITHUB_REF_NAME}"
+
+  package:
+    name: Package (${{ matrix.name }})
+    needs: validate
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows x64 (NSIS + WiX)
+            os: windows-latest
+            arch: x86_64
+            formats: nsis,wix
+            artifacts: |
+              gui/gpui/dist/*.exe
+              gui/gpui/dist/*.msi
+          - name: Windows arm64 (NSIS)
+            os: windows-11-arm
+            arch: aarch64
+            formats: nsis
+            artifacts: |
+              gui/gpui/dist/*.exe
+          - name: Linux x64 (Debian + AppImage)
+            os: ubuntu-24.04
+            arch: x86_64
+            formats: deb,appimage
+            artifacts: |
+              gui/gpui/dist/*.deb
+              gui/gpui/dist/*.AppImage
+          - name: Linux arm64 (Debian + AppImage)
+            os: ubuntu-24.04-arm
+            arch: aarch64
+            formats: deb,appimage
+            artifacts: |
+              gui/gpui/dist/*.deb
+              gui/gpui/dist/*.AppImage
+          - name: macOS arm64 (App Bundle + DMG)
+            os: macos-15
+            arch: aarch64
+            formats: app,dmg
+            artifacts: |
+              gui/gpui/dist/Zeedle GPUI.app
+              gui/gpui/dist/*.dmg
+              gui/gpui/dist/*.app.zip
+          - name: macOS x64 (App Bundle + DMG)
+            os: macos-15-intel
+            arch: x86_64
+            formats: app,dmg
+            artifacts: |
+              gui/gpui/dist/Zeedle GPUI.app
+              gui/gpui/dist/*.dmg
+              gui/gpui/dist/*.app.zip
+
+    defaults:
+      run:
+        working-directory: gui/gpui
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        if: matrix.os != 'windows-11-arm'
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: nightly-2026-12-08
+          components: rustfmt, clippy, rustc-codegen-cranelift-preview
+
+      - name: Install Rust toolchain (no Cranelift on Windows arm64)
+        if: matrix.os == 'windows-11-arm'
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: nightly-2026-12-08
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends \
+            build-essential \
+            file \
+            pkg-config \
+            libasound2-dev \
+            libfontconfig-dev \
+            libfreetype-dev \
+            libfuse2t64 \
+            libwayland-dev \
+            libx11-xcb-dev \
+            libxcb1-dev \
+            libxcb-render0-dev \
+            libxcb-shape0-dev \
+            libxcb-xfixes0-dev \
+            libxkbcommon-dev \
+            libxkbcommon-x11-dev \
+            libvulkan1 \
+            mold
+
+      - name: Verify mold linker (Linux)
+        if: runner.os == 'Linux'
+        run: mold --version
+
+      - name: Pre-seed AppImage runtime permissions
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          # cargo-packager caches AppRun with mode 0764, which newer
+          # appimagetool versions reject; pre-seed it as world-executable.
+          runtime_dir="${XDG_CACHE_HOME:-$HOME/.cache}/.cargo-packager/AppImage"
+          mkdir -p "$runtime_dir"
+          runtime_name="AppRun-$(uname -m)"
+          runtime="$runtime_dir/$runtime_name"
+          curl -fsSL --retry 3 -o "$runtime" \
+            "https://github.com/tauri-apps/binary-releases/releases/download/apprun-old/$runtime_name"
+          chmod 0755 "$runtime"
+
+      - name: Install cargo-packager
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-packager@0.11.8
+
+      - name: Disable Spotlight indexing (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          # Spotlight indexing a freshly mounted image can keep hdiutil from
+          # detaching it while create-dmg builds the DMG.
+          sudo mdutil -a -i off || true
+
+      - name: Package application
+        shell: bash
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        run: |
+          for attempt in 1 2 3; do
+            if cargo packager --release --formats "${{ matrix.formats }}" --out-dir dist; then
+              break
+            fi
+            if [[ "${{ runner.os }}" != "macOS" || "$attempt" -eq 3 ]]; then
+              exit 1
+            fi
+            # create-dmg can leave the mounted volume behind when hdiutil
+            # temporarily reports "Resource busy"; detach and retry.
+            hdiutil detach -force "/Volumes/Zeedle GPUI" >/dev/null 2>&1 || true
+            rm -rf dist
+            sleep 5
+          done
+          ls -la dist
+
+      - name: Archive macOS app bundle
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          app="dist/Zeedle GPUI.app"
+          if [[ ! -d "$app" ]]; then
+            echo "::error::cargo-packager did not produce $app"
+            find dist -maxdepth 2 -print
+            exit 1
+          fi
+          ditto -c -k --sequesterRsrc --keepParent "$app" \
+            "dist/Zeedle-${GITHUB_REF_NAME}-macos-${{ matrix.arch }}.app.zip"
+
+      - name: Normalize package names
+        shell: bash
+        run: |
+          # Every published installer uses the zeedle-gpui-<version>-<os>-<arch>
+          # prefix regardless of the product name cargo-packager embeds.
+          version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)"
+          case "${{ runner.os }}" in
+            Windows) os="windows" ;;
+            Linux) os="linux" ;;
+            macOS) os="macos" ;;
+          esac
+          arch="${{ matrix.arch }}"
+          case "$arch" in
+            x86_64) arch="x64" ;;
+            aarch64) arch="arm64" ;;
+          esac
+          rename() {
+            local pattern="$1" suffix="$2" file
+            file="$(find dist -maxdepth 1 -type f -name "$pattern" -print -quit)"
+            if [[ -z "$file" ]]; then
+              echo "::error::No file matching $pattern in dist"
+              find dist -maxdepth 2 -print
+              exit 1
+            fi
+            mv "$file" "dist/zeedle-gpui-${version}-${os}-${arch}${suffix}"
+          }
+          case "$os" in
+            windows)
+              rename '*.exe' '-setup.exe'
+              if [[ "${{ matrix.formats }}" == *wix* ]]; then
+                rename '*.msi' '.msi'
+              fi
+              ;;
+            linux)
+              rename '*.deb' '.deb'
+              rename '*.AppImage' '.AppImage'
+              ;;
+            macos)
+              rename '*.dmg' '.dmg'
+              rename '*.app.zip' '.app.zip'
+              ;;
+          esac
+          ls -la dist
+
+      - name: Verify packaged formats
+        shell: bash
+        run: |
+          case "${{ runner.os }}" in
+            Windows)
+              count="$(find dist -maxdepth 1 -type f -name '*.exe' | wc -l)"
+              if [[ "$count" -ne 1 ]]; then
+                echo "::error::Expected one *.exe, found $count"
+                find dist -maxdepth 2 -type f -print
+                exit 1
+              fi
+              # WiX 3.11 in cargo-packager 0.11.8 cannot target arm64.
+              if [[ "${{ matrix.formats }}" == *wix* ]]; then
+                count="$(find dist -maxdepth 1 -type f -name '*.msi' | wc -l)"
+                if [[ "$count" -ne 1 ]]; then
+                  echo "::error::Expected one *.msi, found $count"
+                  find dist -maxdepth 2 -type f -print
+                  exit 1
+                fi
+              fi
+              ;;
+            Linux)
+              for pattern in '*.deb' '*.AppImage'; do
+                count="$(find dist -maxdepth 1 -type f -name "$pattern" | wc -l)"
+                if [[ "$count" -ne 1 ]]; then
+                  echo "::error::Expected one $pattern, found $count"
+                  find dist -maxdepth 2 -type f -print
+                  exit 1
+                fi
+              done
+              ;;
+            macOS)
+              for pattern in '*.dmg' '*.app.zip'; do
+                count="$(find dist -maxdepth 1 -type f -name "$pattern" | wc -l)"
+                if [[ "$count" -ne 1 ]]; then
+                  echo "::error::Expected one $pattern, found $count"
+                  find dist -maxdepth 2 -type f -print
+                  exit 1
+                fi
+              done
+              if [[ ! -d "dist/Zeedle GPUI.app" ]]; then
+                echo "::error::Missing dist/Zeedle GPUI.app"
+                exit 1
+              fi
+              ;;
+          esac
+
+      - name: Upload package artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: zeedle-gpui-${{ github.ref_name }}-${{ runner.os }}-${{ matrix.arch }}
+          path: ${{ matrix.artifacts }}
+          if-no-files-found: error
+
+  publish:
+    name: Publish GitHub Release
+    needs: package
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          pattern: zeedle-gpui-${{ github.ref_name }}-*
+          merge-multiple: false
+
+      - name: Verify six release assets
+        shell: bash
+        run: |
+          mapfile -t files < <(find dist -type f \( \
+            -name '*.exe' -o -name '*.msi' -o -name '*.deb' -o \
+            -name '*.AppImage' -o -name '*.dmg' -o -name '*.app.zip' \
+            \) | sort)
+          if [[ "${#files[@]}" -ne 11 ]]; then
+            echo "::error::Expected 11 release assets, found ${#files[@]}"
+            printf '%s\n' "${files[@]}"
+            find dist -type f -print
+            exit 1
+          fi
+          for pattern in '*.exe' '*.msi' '*.deb' '*.AppImage' '*.dmg' '*.app.zip'; do
+            expected=2
+            if [[ "$pattern" == '*.msi' ]]; then
+              expected=1
+            fi
+            count="$(find dist -type f -name "$pattern" | wc -l)"
+            if [[ "$count" -ne "$expected" ]]; then
+              echo "::error::Expected $expected $pattern assets, found $count"
+              find dist -type f -print
+              exit 1
+            fi
+          done
+          for file in "${files[@]}"; do
+            if [[ "$(basename "$file")" != zeedle-gpui-* ]]; then
+              echo "::error::Release asset does not use the zeedle-gpui- prefix: $file"
+              exit 1
+            fi
+          done
+          printf '%s\n' "${files[@]}"
+          printf '%s\0' "${files[@]}" > release-assets.list
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          mapfile -d '' -t assets < release-assets.list
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "${assets[@]}" \
+              --repo "$GITHUB_REPOSITORY" \
+              --clobber
+            # Re-pushing a deleted tag can leave the existing release unattached
+            # as a draft; make sure it stays published against the tag.
+            gh release edit "$GITHUB_REF_NAME" \
+              --repo "$GITHUB_REPOSITORY" \
+              --draft=false \
+              --tag "$GITHUB_REF_NAME" \
+              --title "$GITHUB_REF_NAME"
+          else
+            gh release create "$GITHUB_REF_NAME" "${assets[@]}" \
+              --repo "$GITHUB_REPOSITORY" \
+              --verify-tag \
+              --title "$GITHUB_REF_NAME" \
+              --generate-notes
+          fi
