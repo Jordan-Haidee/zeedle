@@ -19,6 +19,8 @@ Zeedle GPUI is a compact desktop music player focused on your local library. It
 recreates the Zeedle desktop experience with a Rust interface built on GPUI Kit
 and a native audio, metadata and spectrum backend powered by Rodio and Rust.
 
+[Zeedle](../../README.md) · Run frontend commands in `gui/gpui/`. Playback, settings and logging live in [the shared core](../../core/src/).
+
 ## Features
 
 - Browse, sort and search local MP3, FLAC, WAV and OGG files.
@@ -52,38 +54,6 @@ and a native audio, metadata and spectrum backend powered by Rodio and Rust.
 
 Playback shortcuts are suppressed while a text field is being edited.
 
-## Screenshots
-
-The captures below show the Windows application in English with the dark theme,
-collapsed sidebar, spectrum enabled and the same track as the reference
-project's screenshots: "Love Story" by Taylor Swift playing at 01:09 / 03:56.
-They are rendered offscreen from the local music library at the default
-900×510 window size (1078×611 exported pixels), matching the reference
-project's README captures.
-
-### Music library
-
-![Zeedle GPUI music library](docs/screenshots/gallery.png)
-
-### Search
-
-![Search results in Zeedle GPUI](docs/screenshots/search.png)
-
-### Synchronized lyrics
-
-![Zeedle GPUI lyrics view](docs/screenshots/lyrics.png)
-
-### Settings
-
-![Zeedle GPUI settings](docs/screenshots/settings.png)
-
-### About
-
-![About Zeedle GPUI](docs/screenshots/about.png)
-
-### Edit song metadata
-
-![Edit song metadata dialog](docs/screenshots/metadata-editor.png)
 
 ## Requirements
 
@@ -131,8 +101,7 @@ cargo fmt --check
 ```
 
 The `offscreen` feature runs the UI against GPUI Kit's test support so pages and
-interactions can be verified without touching the desktop. It also provides the
-capture used for the screenshots above:
+interactions can be verified without touching the desktop. To capture a screenshot, run the following commands.
 
 ```powershell
 $env:ZEEDLE_LIBRARY = "1"   # render the real configured song library
@@ -144,25 +113,15 @@ cargo run --features offscreen
 
 Use `ZEEDLE_QUERY=<text>` to search, `ZEEDLE_POSITION=<seconds>` to override the
 restored playback position, and `ZEEDLE_EDITOR=1` to open the metadata editor.
-The README screenshots were captured with `ZEEDLE_LIBRARY=1` and a temporary
-config pointing at "Love Story" by Taylor Swift, using `ZEEDLE_POSITION=25`
-(73 for the lyrics page, so the highlighted line matches the reference). The
-spectrum band is analyzed from the real audio at that position with the same
-FFT pipeline as playback, not synthetic data. Additional
-capture switches include `ZEEDLE_FIXTURE=1` for synthetic fixture data,
-`ZEEDLE_ROWS=<n>`, `ZEEDLE_EXPANDED=1`, `ZEEDLE_LANG=de|ru|fr|es|zh`,
-`ZEEDLE_SPECTRUM=0`, `ZEEDLE_FOLLOW_SYSTEM=1`, `ZEEDLE_HIDDEN=1` and
-`ZEEDLE_SIZE=minimum|fullscreen`. To avoid loading an
-existing user configuration during captures, set `ZEEDLE_CONFIG_PATH` to an
-empty or temporary file.
+The capture uses the selected track at the requested position for spectrum analysis.
 
 ## CI and release
 
-- `.github/workflows/ci.yml` runs formatting, Clippy and
+- `../../.github/workflows/gpui-ci.yml` runs formatting, Clippy and
   `cargo test --locked --features offscreen` on Windows, Linux and macOS for
   every push, on both x64 and arm64 GitHub-hosted runners.
-- `.github/workflows/release.yml` runs for a pushed version tag (for example
-  `v0.1.3` or `0.1.3`). It validates the tag against `Cargo.toml`, produces the
+- `../../.github/workflows/gpui-release.yml` runs for a pushed version tag (for example
+  `gpui-vX.Y.Z`). It validates the tag against `Cargo.toml`, produces the
   six cargo-packager formats on their native runners — macOS `.app` and `.dmg`,
   Windows NSIS `.exe` and WiX `.msi`, Linux `.deb` and `.AppImage` — for both
   x64 and arm64 (WiX `.msi` is x64 only because WiX 3.11 cannot target arm64),
@@ -175,13 +134,13 @@ empty or temporary file.
 
 ## Project structure
 
-- `src/main.rs` — application shell, theme, navigation, pages, player and UI
+- `src/lib.rs` — application shell, theme, navigation, pages, player and UI
   tests.
-- `src/audio.rs` — Rodio playback worker, seeking, volume and spectrum sampling.
+- `src/audio.rs` — GPUI adapter for the shared playback worker.
 - `src/library.rs` — local library scanning, metadata, cover art and LRC
   loading.
 - `src/lyrics.rs` — lyric parsing and active-line lookup.
-- `src/spectrum.rs` — FFT spectrum analysis.
+- `src/spectrum.rs` — offline spectrum analysis for captures.
 - `src/config.rs` — shared TOML configuration and persistence.
 - `src/i18n.rs` and `locales/app.yml` — localized interface strings for six
   languages.
@@ -190,7 +149,6 @@ empty or temporary file.
 - `src/theme.rs`, `src/navigation.rs`, `src/sort.rs`, `src/playback.rs`,
   `src/logger.rs`, `src/assets.rs` — theme tokens, page model, sorting,
   playback state, logging and embedded assets.
-- `docs/screenshots/` — page screenshots used in this README.
 - `assets/` — application logo, generated cover artwork, tray icon, Windows
   icon and resources.
 

@@ -1,30 +1,18 @@
-<p align="center">
-  <picture align="center">
-    <img alt="logo" width="80px" src="gui/slint/ui/cover.svg">
-  </picture>
-</p>
-<p align="center"> 
-    <b>Zeedle</b></br>
-    Music at the speed of a blink, designed for pure simplicity</br>
-    Built by <a href="https://github.com/RustAudio/rodio">Rodio</a> and <a href="https://slint.dev">Slint UI</a></br>
-</p>
+<p align="center"><img alt="Zeedle" width="80" src="gui/slint/ui/cover.svg"></p>
 
-Enjoy your music in less than 0.5s:
-- ⚡ Instant startup — your music begins the moment you click.
-- 💾 Low memory usage — measured at approximately 10 MB on Windows 11.
-- 🎶 Local focus — lightweight and distraction-free.
-- ✨ Minimal Dark UI — nothing but your music, beautifully clear.
-- 🦜 Multiple language support — English/Chinese/Spanish/French/German/Russian.
-- ⌨️ Hotkey support — total freedom, no mouse needed.
-- 🎵 Spectrum visualization — real-time audio spectrum display.
-- 📃 Lyric seek — snap to previous/next/any lyric line.
-- 🖊️ Song metadata editing — right-click a song to edit its metadata.
+# Zeedle
 
-<a href="README-zh.md">中文介绍</a> can be seen here.
+[中文](README-zh.md)
 
-## GUI features and shared core
+Zeedle is a Rust desktop player for local MP3, FLAC, WAV and Ogg files. Choose from six interfaces. **Slint runs by default.**
 
-Slint runs by default. All six frontends live in `gui/` and share playback, spectrum analysis, logging and TOML settings in `core/`. Each native frontend has its own executable.
+## Start playing
+
+Download a package from [Releases](https://github.com/Jordan-Haidee/Zeedle/releases) or build from source. In Slint, press **F4** to choose your music folder, **F1** to browse tracks and **Space** to play or pause. **F2** opens search and **F3** shows lyrics. Left and Right seek 15 seconds or jump between timed lines on the lyrics page.
+
+## Run from source
+
+Install Rust with rustup. The [toolchain file](rust-toolchain.toml) selects the nightly compiler. See [Linux CI](.github/workflows/ci.yml) for system packages. Run one command from the repository root.
 
 ```sh
 cargo run
@@ -35,77 +23,64 @@ cargo run --no-default-features --features rune --bin zeedle-rune
 cargo run --no-default-features --features nsh --bin zeedle-nsh
 ```
 
-The NSH launcher requires [the NSH CLI and Bun](gui/nsh/README.md) and runs its TypeScript host from the source tree. Qt requires the Qt SDK. Run `cargo test --workspace` for the default packages and e.g. `cargo test --manifest-path gui/cpui/Cargo.toml` for individual frontends.
+Cargo features are additive. Use `--no-default-features` to exclude Slint and `--bin` to select an executable.
 
-Release tag patterns are `v*` (Slint), `cpui-v*`, `gpui-v*`, `nsh-v*`, `qt-v*`.
+| Frontend | Build notes | Release tag |
+| --- | --- | --- |
+| [Slint](gui/slint/) | Bundled translations | [vX.Y.Z](.github/workflows/release.yml) |
+| [CPUI](gui/cpui/README.md) | Includes render tests | [cpui-vX.Y.Z](.github/workflows/cpui-release.yml) |
+| [GPUI](gui/gpui/README.md) | Use `offscreen` for UI tests | [gpui-vX.Y.Z](.github/workflows/gpui-release.yml) |
+| [Qt](gui/qt/README.md) | Requires Qt SDK and qmake | [qt-vX.Y.Z](.github/workflows/qt-release.yml) |
+| [Rune](gui/rune/README.md) | Pinned Git dependency | Local build |
+| [NSH](gui/nsh/README.md) | Runs `nsh run` from source. Requires NSH CLI and Bun | [nsh-vX.Y.Z](.github/workflows/nsh-release.yml) |
 
+## Shared settings
 
-## Installation
+[Core](core/src/) owns Rodio playback, live FFT analysis, logging and TOML storage. Frontends share `~/.config/zeedle/config.toml` and `~/.zeedle.log`. The default library is `~/Music`. To isolate a test run, set `ZEEDLE_CONFIG_PATH` to a separate file before launching the player.
 
-### Windows, macOS, and Linux
+## Tests
 
-Download prebuilt releases for your platform:
-- Windows: NSIS installer, MSI installer (x64 & ARM64)
-- macOS: DMG
-- Linux: deb, AppImage (amd64 & arm64)
+The workspace covers the root package, core and Slint. The other five frontends have standalone manifests and lockfiles. The Rune command includes a test requiring an audio output device.
 
-### Build from source
-
-It's expected to work well on main platforms that Slint and Rodio support, such as Windows, Linux and MacOS.
-
-Tested in Windows 10/11:
-
-```shell
-./packager/pack-nsis.ps1
-./packager/pack-msi.ps1
+```sh
+cargo test --locked --workspace
+cargo test --locked --manifest-path gui/cpui/Cargo.toml
+cargo test --locked --manifest-path gui/gpui/Cargo.toml --features offscreen
+cargo test --locked --manifest-path gui/qt/Cargo.toml
+cargo test --locked --manifest-path gui/rune/Cargo.toml -- --include-ignored
+cargo test --locked --manifest-path gui/nsh/Cargo.toml
 ```
 
-On macOS, build the DMG package with:
+For NSH UI tests, run `nsh check` in `gui/nsh`, then follow the [Windows test guide](gui/nsh/README.md#supported-platforms-and-portable-builds).
 
-```shell
-./packager/pack-dmg.sh
-```
+## Package Slint
 
-Tested in Ubuntu 22.04 LTS:
+Run `cargo build --release` for the executable. For installers, install cargo-packager and run the matching script from the repository root. Output goes to `target/release/`.
 
-```shell
-# deb package
-./packager/pack-deb.sh
+| Platform | Scripts |
+| --- | --- |
+| Windows | `./packager/pack-nsis.ps1` · `./packager/pack-msi.ps1` |
+| macOS | `./packager/pack-dmg.sh` |
+| Linux | `./packager/pack-deb.sh` · `./packager/pack-appimage.sh` |
 
-# or appimage package
-./packager/pack-appimage.sh
-```
+## Slint screenshots
 
-On x64 and ARM64 Linux hosts, these scripts build packages for the current architecture.
+### Library
 
-The built installer packages can be found in `target/release`.
+![Library](assets/p1.png)
 
-## Config
-Select your music directory:
-![settings](assets/p3.png)
+### Lyrics
 
-## Enjoy
-![p1](assets/p1.png)
+![Lyrics](assets/p2.png)
 
-Lyrics Display:
+### Settings
 
-![p1](assets/p2.png)
+![Settings](assets/p3.png)
 
-Local search:
+### Search
 
-![p4](assets/p4.png)
+![Search](assets/p4.png)
 
-## Edit metadata
+### Metadata editor
 
-![p5](assets/p5.png)
-
-
-## Note
-Zeedle is also an ideal starter project for anyone new to Rust GUI development.
-It’s lightweight, practical, and simple enough to help beginners gain real hands-on experience while building something useful. 🤗🤗🤗
-
-After typing it, you can get: 
-- how to use Rodio playback library to play audios
-- how to communicate between UI and backend threads
-- how to add hotkey bindings in Slint UI
-- how to support multiple languages in Slint UI
+![Metadata editor](assets/p5.png)

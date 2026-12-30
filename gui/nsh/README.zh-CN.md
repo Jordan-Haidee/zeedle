@@ -19,6 +19,8 @@
 
 Zeedle 是一款轻量级桌面音乐播放器，专注于本地音乐库。本项目使用 TSX 界面和 Rust 音频、元数据后端，将 [原版 Zeedle](https://github.com/Jordan-Haidee/zeedle) 移植到 [Native Shell](https://nsh.dev)。
 
+[返回项目首页](../../README-zh.md) · 以下命令在 `gui/nsh/` 中运行。播放、配置和日志由[共享核心](../../core/src/)提供。
+
 ## 功能
 
 - 浏览和搜索本地 MP3、FLAC、WAV 与 OGG 文件。
@@ -68,15 +70,15 @@ export NSH_VERSION=v0.11.1
 curl -fsSL https://nsh.dev/install.sh | sh
 ```
 
-平台依赖请参阅 [NSH 安装指南](https://nsh.dev/docs/installation/)。macOS 开发需要 Xcode Command Line Tools。在 Ubuntu 24.04 上构建本项目还需要 GTK 4、WebKitGTK 6、GStreamer，以及 [CI workflow](.github/workflows/cross-platform.yml) 中列出的开发包。
+平台依赖请参阅 [NSH 安装指南](https://nsh.dev/docs/installation/)。macOS 开发需要 Xcode Command Line Tools。在 Ubuntu 24.04 上构建本项目还需要 GTK 4、WebKitGTK 6、GStreamer，以及 [CI workflow](../../.github/workflows/nsh-cross-platform.yml) 中列出的开发包。
 
 ### 克隆和配置
 
 在 PowerShell 或其他平台的终端中运行：
 
 ```sh
-git clone https://github.com/Jordan-Haidee/zeedle-nsh.git
-cd zeedle-nsh
+git clone https://github.com/Jordan-Haidee/Zeedle.git
+cd Zeedle/gui/nsh
 git config core.hooksPath .githooks
 ```
 
@@ -144,13 +146,30 @@ nsh package App.tsx --target windows
 
 每个 GitHub Release 包含一个 Windows 安装程序、一个 Linux 软件包和一个 macOS 应用压缩包，文件名分别为 `zeedle-nsh-<tag>-windows-x86_64-setup.exe`、`zeedle-nsh-<tag>-linux-x86_64.tar.gz` 和 `zeedle-nsh-<tag>-macos-aarch64.app.zip`。CI 也会上传未压缩的 `.app` bundle。Linux 需要 GTK 4.14 和 WebKitGTK 6.0；macOS 需要 14 或更新版本。macOS 软件包使用 ad hoc 签名。
 
-推送与 `nsh.json` 中版本号匹配的 tag，即可构建三个平台的软件包并发布 GitHub Release。也可以手动启动 Actions workflow 来验证打包和截图，而不发布版本。
+推送与 `nsh.json` 中版本号匹配的 `nsh-v<version>` 标签，即可构建三个平台的软件包并发布 GitHub Release。也可以手动启动 Actions workflow 来验证打包和截图，而不发布版本。
 
-Windows 渲染和启动检查：
+在 `gui/nsh` 下执行 Windows 测试。每个测试使用独立的临时配置，以免改动日常设置。原生模块测试直接运行，截图测试指定 Windows 宿主，图片写入 `target/`。
+
+```powershell
+$previous = $env:ZEEDLE_CONFIG_PATH
+try {
+    foreach ($file in "App.test.tsx", "tests/config-persistence.test.tsx", "ui/playback.test.ts", "tests/platform-render.test.tsx", "tests/windows-visual.test.tsx", "tests/readme-screenshots.test.tsx") {
+        $env:ZEEDLE_CONFIG_PATH = Join-Path $PWD "target/test-$([guid]::NewGuid()).toml"
+        if ($file -in "App.test.tsx", "tests/config-persistence.test.tsx") {
+            nsh test $file
+        } else {
+            nsh test $file --target windows --headless
+        }
+        if ($LASTEXITCODE) { throw "Failed $file" }
+    }
+} finally {
+    $env:ZEEDLE_CONFIG_PATH = $previous
+}
+```
+
+其他平台的渲染测试和 Windows 安装包启动检查如下。
 
 ```sh
-nsh test tests/windows-visual.test.tsx --target windows --headless
-nsh test tests/platform-render.test.tsx --target windows --headless
 nsh test tests/platform-render.test.tsx --target linux --headless
 nsh test tests/platform-render.test.tsx --target macos --headless
 powershell -File scripts/check-windows-startup.ps1
@@ -161,36 +180,8 @@ powershell -File scripts/check-windows-startup.ps1
 ## 项目结构
 
 - `App.tsx` — TSX 界面和 `nsh run` 的默认入口。
-- `src/lib.rs` 和 `src/spectrum.rs` — 音频播放、元数据、浏览器链接和频谱分析。
+- `src/lib.rs` 向 TSX 暴露 Rust 模块，`src/audio.rs` 负责转换共享核心的播放状态。
 - `ui/icons/` — Lucide SVG 界面图标。
 - `theme.json` — 亮色和暗色主题 token。
 
-原版 Zeedle 项目由 [Jordan-Haidee/zeedle](https://github.com/Jordan-Haidee/zeedle) 维护。本仓库是它的 NSH 移植版，不是原始 Slint 应用。
-
-## 界面截图
-
-以下截图使用 Windows 中文界面与暗色主题，开启频谱显示并收起侧栏。播放相关页面展示“Love Story”（Taylor Swift）正在播放及其进度。
-
-### 音乐曲库
-
-![Zeedle 音乐曲库](docs/screenshots/zh-CN/gallery.png)
-
-### 搜索
-
-![Love Story 搜索结果](docs/screenshots/zh-CN/search.png)
-
-### 同步歌词
-
-![同步歌词](docs/screenshots/zh-CN/lyrics.png)
-
-### 设置
-
-![Zeedle 设置](docs/screenshots/zh-CN/settings.png)
-
-### 关于
-
-![Zeedle 和 NSH](docs/screenshots/zh-CN/about.png)
-
-### 编辑歌曲信息
-
-![编辑 Love Story 的歌曲信息](docs/screenshots/zh-CN/metadata-editor.png)
+共享后端的实现见 [core](../../core/src/)。

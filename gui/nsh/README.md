@@ -19,6 +19,8 @@
 
 Zeedle is a lightweight desktop music player focused on your local library. This project brings the original Zeedle experience to [Native Shell](https://nsh.dev), with a TSX interface and a Rust audio and metadata backend.
 
+[Zeedle](../../README.md) · Run frontend commands in `gui/nsh/`. Playback, settings and logging live in [the shared core](../../core/src/).
+
 ## Features
 
 - Browse and search local MP3, FLAC, WAV and OGG files.
@@ -68,15 +70,15 @@ export NSH_VERSION=v0.11.1
 curl -fsSL https://nsh.dev/install.sh | sh
 ```
 
-For platform requirements, see the [NSH installation guide](https://nsh.dev/docs/installation/). macOS development requires Xcode Command Line Tools. On Ubuntu 24.04, this project's Linux build needs GTK 4, WebKitGTK 6, GStreamer and the development packages listed in [the CI workflow](.github/workflows/cross-platform.yml).
+For platform requirements, see the [NSH installation guide](https://nsh.dev/docs/installation/). macOS development requires Xcode Command Line Tools. On Ubuntu 24.04, this project's Linux build needs GTK 4, WebKitGTK 6, GStreamer and the development packages listed in [the CI workflow](../../.github/workflows/nsh-cross-platform.yml).
 
 ### Clone and configure
 
 From PowerShell, or the terminal for your platform:
 
 ```sh
-git clone https://github.com/Jordan-Haidee/zeedle-nsh.git
-cd zeedle-nsh
+git clone https://github.com/Jordan-Haidee/Zeedle.git
+cd Zeedle/gui/nsh
 git config core.hooksPath .githooks
 ```
 
@@ -178,36 +180,8 @@ The platform render test captures the library, settings and About screens from e
 ## Project structure
 
 - `App.tsx` — TSX interface and the default entry for `nsh run`.
-- `src/lib.rs` and `src/spectrum.rs` — audio playback, metadata, browser links and spectrum analysis.
+- `src/lib.rs` exposes Rust modules to TSX. `src/audio.rs` adapts playback state from the shared core.
 - `ui/icons/` — Lucide SVG interface icons.
 - `theme.json` — light and dark theme tokens.
 
-The original Zeedle project is maintained at [Jordan-Haidee/zeedle](https://github.com/Jordan-Haidee/zeedle). This repository is its NSH port; it is not the original Slint application.
-
-## Screenshots
-
-The following full-window captures show the Windows app in English with the dark theme and spectrum display enabled and the sidebar collapsed. Playback-related screens show “Love Story” by Taylor Swift playing with its progress visible.
-
-### Music library
-
-![Zeedle music library](docs/screenshots/gallery.png)
-
-### Search
-
-![Search results for Love Story](docs/screenshots/search.png)
-
-### Synchronized lyrics
-
-![Synchronized lyrics for Love Story](docs/screenshots/lyrics.png)
-
-### Settings
-
-![Zeedle settings](docs/screenshots/settings.png)
-
-### About
-
-![About Zeedle and NSH](docs/screenshots/about.png)
-
-### Edit song metadata
-
-![Edit metadata for Love Story](docs/screenshots/metadata-editor.png)
+See [core](../../core/src/) for the shared playback backend.

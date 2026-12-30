@@ -28,7 +28,7 @@ Instructions for AI coding agents working in this repository.
 - Slint paths below are relative to `gui/slint/`. The app entry is `src/lib.rs`. Its generated bridge is in `src/slint_types.rs`, media helpers in `src/utils.rs`, and UI entry in `ui/app.slint`.
 
 ## Slint Architecture Rules
-- UI → backend communication: `mpsc::channel<PlayerCommand>` [src/lib.rs](src/lib.rs#L42). Variants: `Play`, `Pause`, `ChangeProgress`, `PlayNext`, `PlayPrev`, `SwitchMode`, `RefreshSongList`, `SortSongList`, `SetLang`, `ChangeVolume`, `SetShowSpectrum`.
+- UI → backend communication: `mpsc::channel<PlayerCommand>` [src/lib.rs](gui/slint/src/lib.rs). Variants: `Play`, `Pause`, `ChangeProgress`, `PlayNext`, `PlayPrev`, `SwitchMode`, `RefreshSongList`, `SortSongList`, `SetLang`, `ChangeVolume`, `SetShowSpectrum`.
 - Backend → UI updates: must use `slint::invoke_from_event_loop` — never block the UI path.
 - Audio playback lives in the worker thread via `rodio::Player`.
 - Spectrum: `TapSource` taps audio samples in the playback thread, sends chunks to a separate FFT worker thread via `mpsc::sync_channel`, results polled by a Slint `Timer`.
@@ -51,7 +51,7 @@ Instructions for AI coding agents working in this repository.
 | `F5` | About (page 4) |
 
 ## Theme
-- Custom `Theme` global in [ui/theme.slint](ui/theme.slint) with 11 fully opaque color tokens (panel, surface, text, accent, etc.).
+- Custom `Theme` global in [ui/theme.slint](gui/slint/ui/theme.slint) with 11 fully opaque color tokens (panel, surface, text, accent, etc.).
 - Light/dark controlled by `Theme.is-dark`, set via `set_light_theme()` alongside `Palette.color-scheme` for std widgets.
 - `dark-light` crate polls system theme every 1s (timer); `dark_light::Mode::Light` checks if light.
 
@@ -82,4 +82,4 @@ Instructions for AI coding agents working in this repository.
 ## Existing Docs
 - [README.md](README.md) — English overview
 - [README-zh.md](README-zh.md) — Chinese overview
-- [.agents/skills/i18n-update/SKILL.md](.agents/skills/i18n-update/SKILL.md) — i18n workflow
+- Local skills live in the ignored `.agents/skills/` directory. Track external skill revisions in `skills-lock.json`.

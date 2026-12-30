@@ -1,28 +1,18 @@
-<p align="center">
-  <picture align="center">
-    <img alt="logo" width="80px" src="gui/slint/ui/cover.svg">
-  </picture>
-</p>
-<p align="center"> 
-    <b>Zeedle</b></br>
-    即刻的音乐体验，为纯粹的简约而设计</br>
-    基于 <a href="https://github.com/RustAudio/rodio">Rodio</a> 和 <a href="https://slint.dev">Slint UI</a> 构建
-</p>
+<p align="center"><img alt="Zeedle" width="80" src="gui/slint/ui/cover.svg"></p>
 
-在 0.5 秒内享受音乐：
-- ⚡ 即刻启动 — 点开就能听。
-- 💾 内存占用低 — Windows 11 实测约 10 MB。
-- 🎶 本地专注 — 轻量、无干扰。
-- ✨ 极简暗色界面 — 只留下音乐，清晰纯粹。
-- 🦜 多语言 — 英语/汉语/西班牙语/法语/德语/俄语支持。
-- ⌨️ 快捷键支持 — 随心所欲、无需鼠标。
-- 🎵 频谱可视化 — 实时音频频谱显示。
-- 📃 歌词跳转 — 一键跳转到上一句/下一句/任意一句歌词。
-- 🖊️ 歌曲元信息编辑 — 右键歌曲条目即可编辑元数据。
+# Zeedle
 
-## GUI 与共享核心
+[English](README.md)
 
-默认运行 Slint。六个前端都位于 `gui/`，共用 `core/` 中的播放线程、频谱分析、日志和 TOML 配置。可同时编译多个前端，每个原生前端有独立入口。
+Zeedle 是用 Rust 编写的桌面音乐播放器，支持本地 MP3、FLAC、WAV 和 Ogg 文件。六种界面可选，**默认启用 Slint**。
+
+## 开始播放
+
+从 [Releases](https://github.com/Jordan-Haidee/Zeedle/releases) 下载安装包，或从源码构建。在 Slint 中按 **F4** 选择音乐目录，按 **F1** 返回曲库，按**空格**播放或暂停。**F2** 打开搜索，**F3** 打开歌词。左右方向键可快退或快进 15 秒，在歌词页则跳转到上一行或下一行同步歌词。
+
+## 从源码运行
+
+通过 rustup 安装 Rust。[工具链文件](rust-toolchain.toml) 指定了 nightly 编译器。Linux 系统依赖见 [CI 配置](.github/workflows/ci.yml)。在仓库根目录执行下列任一命令。
 
 ```sh
 cargo run
@@ -33,77 +23,64 @@ cargo run --no-default-features --features rune --bin zeedle-rune
 cargo run --no-default-features --features nsh --bin zeedle-nsh
 ```
 
-NSH 启动器需要 [NSH CLI 和 Bun](gui/nsh/README.md)，从源码目录运行 TypeScript 宿主。Qt 需要 Qt SDK。默认测试运行 `cargo test --workspace`，其他前端用各自的清单，例如 `cargo test --manifest-path gui/cpui/Cargo.toml`。
+Cargo 的 feature 可以叠加。使用 `--no-default-features` 关闭默认的 Slint，再用 `--bin` 选择可执行文件。
 
-发布标签分别为 `v*` (Slint), `cpui-v*`, `gpui-v*`, `nsh-v*`, `qt-v*`.
+| 前端 | 构建说明 | 发布标签 |
+| --- | --- | --- |
+| [Slint](gui/slint/) | 内置多语言翻译 | [vX.Y.Z](.github/workflows/release.yml) |
+| [CPUI](gui/cpui/README.md) | 包含渲染测试 | [cpui-vX.Y.Z](.github/workflows/cpui-release.yml) |
+| [GPUI](gui/gpui/README.md) | 界面测试需启用 `offscreen` | [gpui-vX.Y.Z](.github/workflows/gpui-release.yml) |
+| [Qt](gui/qt/README.md) | 需要 Qt SDK 和 qmake | [qt-vX.Y.Z](.github/workflows/qt-release.yml) |
+| [Rune](gui/rune/README.md) | 使用固定版本的 Git 依赖 | 本地构建 |
+| [NSH](gui/nsh/README.zh-CN.md) | 从源码目录执行 `nsh run`，需要 NSH CLI 和 Bun | [nsh-vX.Y.Z](.github/workflows/nsh-release.yml) |
 
+## 共享配置
 
-## 安装
+[核心模块](core/src/) 管理 Rodio 播放线程、实时 FFT 分析、日志和 TOML 配置。六个前端共用配置文件 `~/.config/zeedle/config.toml` 和日志 `~/.zeedle.log`，默认音乐目录为 `~/Music`。测试时可将 `ZEEDLE_CONFIG_PATH` 指向单独的文件，避免改动日常配置。
 
-### Windows、macOS 和 Linux
+## 测试
 
-下载对应平台的预编译发行版：
-- Windows：NSIS 安装包、MSI 安装包（x64 与 ARM64）
-- macOS：DMG
-- Linux：deb、AppImage（amd64 与 arm64）
+工作区覆盖根包、核心和 Slint。其余五个前端各自保留独立清单和锁文件。下列 Rune 命令包含需要音频输出设备的播放测试。
 
-### 从源码构建
-
-应当支持 Slint 和 Rodio 支持的主流平台，如 Windows、Linux 和 MacOS。
-
-在 Windows 10/11 上测试通过：
-
-```shell
-./packager/pack-nsis.ps1
-./packager/pack-msi.ps1
+```sh
+cargo test --locked --workspace
+cargo test --locked --manifest-path gui/cpui/Cargo.toml
+cargo test --locked --manifest-path gui/gpui/Cargo.toml --features offscreen
+cargo test --locked --manifest-path gui/qt/Cargo.toml
+cargo test --locked --manifest-path gui/rune/Cargo.toml -- --include-ignored
+cargo test --locked --manifest-path gui/nsh/Cargo.toml
 ```
 
-在 macOS 上构建 DMG 安装包：
+NSH 界面测试需要先在 `gui/nsh` 内执行 `nsh check`，再按 [Windows 测试指南](gui/nsh/README.md#supported-platforms-and-portable-builds) 运行。
 
-```shell
-./packager/pack-dmg.sh
-```
+## 打包 Slint
 
-在 Ubuntu 24.04 LTS 上测试通过：
+运行 `cargo build --release` 构建可执行文件。制作安装包时，请先安装 cargo-packager，再从仓库根目录执行对应平台的脚本。输出目录为 `target/release/`。
 
-```shell
-# deb包
-./packager/pack-deb.sh
+| 平台 | 脚本 |
+| --- | --- |
+| Windows | `./packager/pack-nsis.ps1` · `./packager/pack-msi.ps1` |
+| macOS | `./packager/pack-dmg.sh` |
+| Linux | `./packager/pack-deb.sh` · `./packager/pack-appimage.sh` |
 
-# 或者appimage包
-./packager/pack-appimage.sh
-```
+## Slint 截图
 
-在 x64 或 ARM64 Linux 环境中运行时，会为当前架构生成对应安装包。
+### 曲库
 
-构建好的安装包可以在 `target/release` 目录中找到。
+![曲库](assets/p1-zh.png)
 
-## 配置
-选择你的音乐目录路径：
-![p3](assets/p3-zh.png)
+### 歌词
 
-## 享受
-![p1](assets/p1-zh.png)
+![歌词](assets/p2-zh.png)
 
-歌词显示：
+### 设置
 
-![p1](assets/p2-zh.png)
+![设置](assets/p3-zh.png)
 
-本地音乐库搜索：
+### 搜索
 
-![p4](assets/p4-zh.png)
+![搜索](assets/p4-zh.png)
 
-## 元信息编辑
+### 元数据编辑
 
-![p5](assets/p5-zh.png)
-
-
-## 备注
-Zeedle 也是 Rust GUI 初学者的理想入门项目。
-它轻量、实用、足够简单，可以帮助初学者在做出有用东西的同时获得真实的上手体验。🤗🤗🤗
-
-动手实践之后，可以学习到：
-- 如何使用 Rodio 播放库来播放音频
-- 如何在 UI 和后台线程之间通信
-- 如何在 Slint UI 中添加快捷键绑定
-- 如何在 Slint UI 中支持多语言
+![元数据编辑](assets/p5-zh.png)

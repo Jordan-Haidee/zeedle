@@ -23,6 +23,8 @@ The settings file (`~/.config/zeedle/config.toml`), log (`~/.zeedle.log`) and
 playback behavior are compatible with the NSH build, so an existing Zeedle
 installation carries over unchanged.
 
+[Zeedle](../../README.md) · Run frontend commands in `gui/cpui/`. Playback, settings and logging live in [the shared core](../../core/src/).
+
 ## Features
 
 - Browse and search local MP3, FLAC, WAV and OGG files.
@@ -49,41 +51,6 @@ While no text field is focused:
 | `↑` / `↓` | Previous / next track |
 | `F1`…`F5` | Gallery / Search / Lyrics / Settings / About |
 
-## Screenshots
-
-Full-window captures in the dark theme at the default 900×510 window size,
-with the sidebar collapsed and the same playing song as the
-[reference screenshots](https://github.com/Jordan-Haidee/zeedle-nsh/tree/main/docs/screenshots)
-— “Love Story” by Taylor Swift, shown playing at 00:25 (02:06 on the Lyrics
-page). The song-specific details are real: the cover is the artwork embedded
-in the recording's tags, the lyrics and their timestamps come from its LRC
-file, and the spectrum bars are computed from the decoded audio at the shown
-position. The captures are rendered offscreen; regenerate them with
-`cargo test renders_readme_screenshots`.
-
-### Music library
-
-![Zeedle CPUI music library](docs/screenshots/gallery.png)
-
-### Search
-
-![Search results in Zeedle CPUI](docs/screenshots/search.png)
-
-### Synchronized lyrics
-
-![Synchronized lyrics in Zeedle CPUI](docs/screenshots/lyrics.png)
-
-### Settings
-
-![Zeedle CPUI settings](docs/screenshots/settings.png)
-
-### About
-
-![About Zeedle CPUI](docs/screenshots/about.png)
-
-### Edit song metadata
-
-![Edit metadata in Zeedle CPUI](docs/screenshots/metadata-editor.png)
 
 ## Development setup
 
@@ -93,8 +60,8 @@ nightly toolchain in `rust-toolchain.toml`; rustup installs it on the first
 build:
 
 ```sh
-git clone https://github.com/Jordan-Haidee/zeedle-cpui.git
-cd zeedle-cpui
+git clone https://github.com/Jordan-Haidee/Zeedle.git
+cd Zeedle/gui/cpui
 rustc --version   # the pinned nightly, installed on first build
 ```
 
@@ -130,15 +97,14 @@ cargo clippy --all-targets -- -D warnings
 ```
 
 The render tests under `src/render_tests.rs` draw every page offscreen in
-both themes; writing the PNGs they produce is how the screenshots above were
-made.
+both themes.
 
 ## Releases and packaging
 
 Packages are built with [cargo-packager](https://docs.crabnebula.dev/packager/)
 (configuration in `Cargo.toml` under `[package.metadata.packager]`; the binary
 name is `zeedle-cpui` on every platform). Pushing a tag that matches the
-crate version (for example `v0.1.1`) runs `.github/workflows/release.yml` on
+crate version (for example `cpui-vX.Y.Z`) runs `../../.github/workflows/cpui-release.yml` on
 Windows, macOS and Linux (x64 and arm64) and publishes a GitHub Release with:
 
 - Windows: NSIS setup `.exe` and WiX `.msi` — both installers carry the app
@@ -159,23 +125,18 @@ uploads the packages as workflow artifacts without publishing a release.
 
 ## Project structure
 
-- `src/main.rs` — entry point; CPUI options (window, fonts, themes) and the
-  Windows GUI-subsystem attribute for release builds.
+- `src/main.rs` starts the app. `src/lib.rs` configures the window, fonts and themes.
 - `src/app.rs` — application state and the CPUI `App` implementation.
 - `src/theme.rs` — the reference `theme.json` tokens as the `Palette` type
   plus the CPUI `Theme` mapping.
 - `src/pages/` — Gallery, Search, Lyrics, Settings, About, and the metadata
   editor / delete dialogs.
 - `src/components/` — title bar, sidebar, transport controls, seek bar, icons.
-- `src/audio.rs`, `src/spectrum.rs`, `src/library.rs`, `src/config.rs`,
-  `src/logger.rs` — the Rust backend (rodio playback, FFT spectrum, lofty
-  tag/library handling, config, logging), ported from the NSH project with
-  the same file formats and behavior.
+- `src/library.rs` reads metadata. The audio, spectrum, config and logger modules adapt the shared core.
 - `build.rs` — embeds the Windows executable icon/version resources.
 - `packager/wix/main.wxs` — vendored WiX template (upstream's rejects arm64).
 
-Details of how each piece matches the reference — and the few places CPUI
-forced a deviation — are recorded in [`docs/FIDELITY.md`](docs/FIDELITY.md).
+
 
 ## Licensing
 

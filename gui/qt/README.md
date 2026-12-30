@@ -4,18 +4,19 @@ A local music player rebuilt from `zeedle-nsh` with **Rust + QtBridge 0.4 + QML*
 The Rust logging system, library scanner, lyric parser, FFT spectrum and rodio
 audio backend are reused directly from the original project.
 
+[Zeedle](../../README.md) · Run frontend commands in `gui/qt/`. Playback, settings and logging live in [the shared core](../../core/src/).
+
 ## Layout
 
 ```
 src/
-  main.rs        QApp bootstrap, embedded QML resource, demo fixtures
+  lib.rs         QApp bootstrap, embedded QML resource, demo fixtures
   backend.rs     single #[qobject(Singleton)] bridge exposed to QML
   types.rs       SongInfo / LyricItem / PlaybackState
-  logger.rs      rotated console+file logger (from zeedle-nsh)
-  audio.rs       rodio worker thread (from zeedle-nsh)
-  spectrum.rs    FFT bars (from zeedle-nsh)
+  logger.rs      shared logger export
+  audio.rs       Qt adapter for shared playback
   library.rs     Lofty tags, LRC, cover art (from zeedle-nsh)
-  config.rs      TOML config (from zeedle-nsh)
+  config.rs      shared settings with Qt enums
   tray.rs        system tray icon and menu (tray-icon + muda)
   icons.rs       tinted Lucide SVG data URLs
   qml/Main.qml   entire UI: title bar, sidebar, 5 pages, player, modals
@@ -24,8 +25,10 @@ src/
 
 ## Build & run
 
+Set `QT_ROOT_DIR` to your Qt MSVC kit directory (for example `C:\Qt\6.12.1\msvc2022_64`). Verify that `qmake -query QT_VERSION` reports the intended version after updating PATH.
+
 ```powershell
-$env:PATH += ";F:\Qt\6.12.1\msvc2022_64\bin"
+$env:PATH = "$env:QT_ROOT_DIR\bin;$env:PATH"
 cargo build
 cargo run
 ```
@@ -61,7 +64,7 @@ even though the live window is genuinely rounded.
 ## Verification (all offscreen — no window is shown)
 
 ```powershell
-cargo test                                     # 14 reused backend tests
+cargo test --locked
 powershell -File scripts\capture.ps1           # 5 page screenshots -> target/shots
 powershell -File scripts\interaction.ps1       # mouse click / double-click / shortcut checks
 powershell -File scripts\smoke.ps1             # real scan + rodio playback check
