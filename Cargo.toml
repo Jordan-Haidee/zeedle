@@ -1,7 +1,7 @@
 [workspace]
-members = ["core", "gui/slint"]
-default-members = [".", "core"]
-exclude = ["gui/cpui", "gui/gpui", "gui/nsh", "gui/qt", "gui/rune"]
+members = ["crates/core", "crates/gui/slint"]
+default-members = [".", "crates/core"]
+exclude = ["crates/gui/cpui", "crates/gui/gpui", "crates/gui/nsh", "crates/gui/qt", "crates/gui/rune"]
 resolver = "3"
 
 [package]
@@ -13,7 +13,7 @@ repository = "https://github.com/Jordan-Haidee/Zeedle"
 
 default-run = "zeedle"
 [dependencies]
-zeedle-core = { path = "core" }
+zeedle-core = { path = "crates/core" }
 [profile.release]
 lto = true
 codegen-units = 1
@@ -36,57 +36,57 @@ fontique = { version = "0.12", default-features = false, optional = true }
 zed-font-kit = { version = "0.14.1-zed", default-features = false, optional = true }
 
 [dependencies.zeedle-slint]
-path = "gui/slint"
+path = "crates/gui/slint"
 optional = true
 
 [[bin]]
 name = "zeedle"
-path = "gui/slint/src/main.rs"
+path = "crates/gui/slint/src/main.rs"
 required-features = ["slint"]
 
 [dependencies.zeedle-cpui]
-path = "gui/cpui"
+path = "crates/gui/cpui"
 optional = true
 
 [[bin]]
 name = "zeedle-cpui"
-path = "gui/cpui/src/main.rs"
+path = "crates/gui/cpui/src/main.rs"
 required-features = ["cpui"]
 
 [dependencies.zeedle-gpui]
-path = "gui/gpui"
+path = "crates/gui/gpui"
 optional = true
 
 [[bin]]
 name = "zeedle-gpui"
-path = "gui/gpui/src/main.rs"
+path = "crates/gui/gpui/src/main.rs"
 required-features = ["gpui"]
 
 [dependencies.zeedle-qt]
-path = "gui/qt"
+path = "crates/gui/qt"
 optional = true
 
 [[bin]]
 name = "zeedle-qt"
-path = "gui/qt/src/main.rs"
+path = "crates/gui/qt/src/main.rs"
 required-features = ["qt"]
 
 [dependencies.zeedle-rune]
-path = "gui/rune"
+path = "crates/gui/rune"
 optional = true
 
 [[bin]]
 name = "zeedle-rune"
-path = "gui/rune/src/main.rs"
+path = "crates/gui/rune/src/main.rs"
 required-features = ["rune"]
 
 [dependencies.zeedle-nsh]
-path = "gui/nsh"
+path = "crates/gui/nsh"
 optional = true
 
 [[bin]]
 name = "zeedle-nsh"
-path = "gui/nsh/launcher.rs"
+path = "crates/gui/nsh/launcher.rs"
 required-features = ["nsh"]
 
 [dev-dependencies]

@@ -1,4 +1,4 @@
-<p align="center"><img alt="Zeedle" width="80" src="gui/slint/ui/cover.svg"></p>
+<p align="center"><img alt="Zeedle" width="80" src="crates/gui/slint/ui/cover.svg"></p>
 
 # Zeedle
 
@@ -27,16 +27,16 @@ Cargo 的 feature 可以叠加。使用 `--no-default-features` 关闭默认的 
 
 | 前端 | 构建说明 | 打包参数 |
 | --- | --- | --- |
-| [Slint](gui/slint/) | 内置多语言翻译 | `slint` |
-| [CPUI](gui/cpui/README.md) | 包含渲染测试 | `cpui` |
-| [GPUI](gui/gpui/README.md) | 界面测试需启用 `offscreen` | `gpui` |
-| [Qt](gui/qt/README.md) | 需要 Qt SDK 和 qmake | `qt` |
-| [Rune](gui/rune/README.md) | 使用固定版本的 Git 依赖 | `rune` |
-| [NSH](gui/nsh/README.zh-CN.md) | 从源码目录执行 `nsh run`，需要 NSH CLI 和 Bun | `nsh` |
+| [Slint](crates/gui/slint/) | 内置多语言翻译 | `slint` |
+| [CPUI](crates/gui/cpui/README.md) | 包含渲染测试 | `cpui` |
+| [GPUI](crates/gui/gpui/README.md) | 界面测试需启用 `offscreen` | `gpui` |
+| [Qt](crates/gui/qt/README.md) | 需要 Qt SDK 和 qmake | `qt` |
+| [Rune](crates/gui/rune/README.md) | 使用固定版本的 Git 依赖 | `rune` |
+| [NSH](crates/gui/nsh/README.zh-CN.md) | 从源码目录执行 `nsh run`，需要 NSH CLI 和 Bun | `nsh` |
 
 ## 共享配置
 
-[核心模块](core/src/) 管理 Rodio 播放线程、实时 FFT 分析、日志和 TOML 配置。六个前端共用配置文件 `~/.config/zeedle/config.toml` 和日志 `~/.zeedle.log`，默认音乐目录为 `~/Music`。测试时可将 `ZEEDLE_CONFIG_PATH` 指向单独的文件，避免改动日常配置。
+[核心模块](crates/core/src/) 管理 Rodio 播放线程、实时 FFT 分析、日志和 TOML 配置。六个前端共用配置文件 `~/.config/zeedle/config.toml` 和日志 `~/.zeedle.log`，默认音乐目录为 `~/Music`。测试时可将 `ZEEDLE_CONFIG_PATH` 指向单独的文件，避免改动日常配置。
 
 ## 测试
 
@@ -44,20 +44,20 @@ Cargo 的 feature 可以叠加。使用 `--no-default-features` 关闭默认的 
 
 ```sh
 cargo test --locked --workspace
-cargo test --locked --manifest-path gui/cpui/Cargo.toml
-cargo test --locked --manifest-path gui/gpui/Cargo.toml --features offscreen
-cargo test --locked --manifest-path gui/qt/Cargo.toml
-cargo test --locked --manifest-path gui/rune/Cargo.toml -- --include-ignored
-cargo test --locked --manifest-path gui/nsh/Cargo.toml
+cargo test --locked --manifest-path crates/gui/cpui/Cargo.toml
+cargo test --locked --manifest-path crates/gui/gpui/Cargo.toml --features offscreen
+cargo test --locked --manifest-path crates/gui/qt/Cargo.toml
+cargo test --locked --manifest-path crates/gui/rune/Cargo.toml -- --include-ignored
+cargo test --locked --manifest-path crates/gui/nsh/Cargo.toml
 ```
 
-NSH 界面测试需要先在 `gui/nsh` 内执行 `nsh check`，再按 [Windows 测试指南](gui/nsh/README.md#supported-platforms-and-portable-builds) 运行。
+NSH 界面测试需要先在 `crates/gui/nsh` 内执行 `nsh check`，再按 [Windows 测试指南](crates/gui/nsh/README.md#supported-platforms-and-portable-builds) 运行。
 
 ## 统一打包
 
 在仓库根目录使用 Python 3.11 或更高版本运行 `python packager/package.py slint`，将 `slint` 替换为上表中的打包参数，即可构建对应前端。安装包输出至 `target/dist/`。Windows 使用 Inno Setup，Linux 使用 DEB，macOS 使用 DMG。
 
-六个前端共用 [Slint 版本号](gui/slint/Cargo.toml)。更新该版本后，执行 `python packager/package.py --sync-version` 同步清单和锁文件。参见[打包指南](packager/README.md)和[安装验证工作流](.github/workflows/release.yml)。
+六个前端共用 [Slint 版本号](crates/gui/slint/Cargo.toml)。更新该版本后，执行 `python packager/package.py --sync-version` 同步清单和锁文件。参见[打包指南](packager/README.md)和[安装验证工作流](.github/workflows/release.yml)。
 
 ## Slint 截图
 

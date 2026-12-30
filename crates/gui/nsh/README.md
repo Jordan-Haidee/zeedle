@@ -19,7 +19,7 @@
 
 Zeedle is a lightweight desktop music player focused on your local library. This project brings the original Zeedle experience to [Native Shell](https://nsh.dev), with a TSX interface and a Rust audio and metadata backend.
 
-[Zeedle](../../README.md) · Run frontend commands in `gui/nsh/`. Playback, settings and logging live in [the shared core](../../core/src/).
+[Zeedle](../../../README.md) · Run frontend commands in `crates/gui/nsh/`. Playback, settings and logging live in [the shared core](../../core/src/).
 
 ## Features
 
@@ -78,7 +78,7 @@ From PowerShell, or the terminal for your platform:
 
 ```sh
 git clone https://github.com/Jordan-Haidee/Zeedle.git
-cd Zeedle/gui/nsh
+cd Zeedle/crates/gui/nsh
 git config core.hooksPath .githooks
 ```
 
@@ -129,7 +129,7 @@ Playback integration tests use songs from the default Music folder, including **
 
 Run `python packager/package.py nsh` from the repository root. The [shared workflow](../../packager/README.md) packages NSH’s native host and TSX bundle for Windows x64, Linux x64 and macOS arm64.
 
-Run the Windows tests from `gui/nsh` with the music fixtures above. Use a fresh config per test so screenshots start on the gallery with the default theme and leave your own settings untouched. The platform host writes screenshots under `target/`.
+Run the Windows tests from `crates/gui/nsh` with the music fixtures above. Use a fresh config per test so screenshots start on the gallery with the default theme and leave your own settings untouched. The platform host writes screenshots under `target/`.
 
 ```powershell
 $previous = $env:ZEEDLE_CONFIG_PATH

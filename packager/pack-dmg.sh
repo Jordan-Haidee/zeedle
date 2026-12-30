@@ -14,13 +14,13 @@ else
     bin=$app/Contents/MacOS/$EXE
     install -m755 "$STAGE/$EXE" "$bin"
     case "$GUI" in
-        cpui) icon=gui/cpui/src/assets/icon.icns ;;
-        gpui) icon=gui/gpui/assets/icon.icns ;;
+        cpui) icon=crates/gui/cpui/src/assets/icon.icns ;;
+        gpui) icon=crates/gui/gpui/assets/icon.icns ;;
         *)
             case "$GUI" in
-                slint) png=gui/slint/ui/cover.png ;;
-                qt) png=gui/qt/src/qml/cover.png ;;
-                rune) png=gui/rune/assets/cover.png ;;
+                slint) png=crates/gui/slint/ui/cover.png ;;
+                qt) png=crates/gui/qt/src/qml/cover.png ;;
+                rune) png=crates/gui/rune/assets/cover.png ;;
             esac
             setdir=$work/Zeedle.iconset
             mkdir "$setdir"
@@ -49,7 +49,7 @@ else
 </dict></plist>
 EOF
     if [[ "$GUI" == qt ]]; then
-        "$QT_ROOT_DIR/bin/macdeployqt" "$app" "-qmldir=$PWD/gui/qt/src/qml"
+        "$QT_ROOT_DIR/bin/macdeployqt" "$app" "-qmldir=$PWD/crates/gui/qt/src/qml"
         if ! otool -l "$bin" | grep -F 'path @executable_path/../Frameworks' >/dev/null; then
             install_name_tool -add_rpath '@executable_path/../Frameworks' "$bin"
         fi

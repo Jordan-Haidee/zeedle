@@ -41,7 +41,7 @@ jobs:
 
     defaults:
       run:
-        working-directory: gui/gpui
+        working-directory: crates/gui/gpui
     steps:
       - uses: actions/checkout@v4
 

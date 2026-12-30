@@ -19,7 +19,7 @@
 
 Zeedle 是一款轻量级桌面音乐播放器，专注于本地音乐库。本项目使用 TSX 界面和 Rust 音频、元数据后端，将 [原版 Zeedle](https://github.com/Jordan-Haidee/zeedle) 移植到 [Native Shell](https://nsh.dev)。
 
-[返回项目首页](../../README-zh.md) · 以下命令在 `gui/nsh/` 中运行。播放、配置和日志由[共享核心](../../core/src/)提供。
+[返回项目首页](../../../README-zh.md) · 以下命令在 `crates/gui/nsh/` 中运行。播放、配置和日志由[共享核心](../../core/src/)提供。
 
 ## 功能
 
@@ -78,7 +78,7 @@ curl -fsSL https://nsh.dev/install.sh | sh
 
 ```sh
 git clone https://github.com/Jordan-Haidee/Zeedle.git
-cd Zeedle/gui/nsh
+cd Zeedle/crates/gui/nsh
 git config core.hooksPath .githooks
 ```
 
@@ -129,7 +129,7 @@ bun run scripts/check-tailwind-lsp.ts
 
 从仓库根目录执行 `python packager/package.py nsh`。[统一打包流程](../../packager/README.md)将 NSH 原生宿主和 TSX 资源一起打包，支持 Windows x64、Linux x64 和 macOS ARM64。
 
-在 `gui/nsh` 下执行 Windows 测试。每个测试使用独立的临时配置，以免改动日常设置。原生模块测试直接运行，截图测试指定 Windows 宿主，图片写入 `target/`。
+在 `crates/gui/nsh` 下执行 Windows 测试。每个测试使用独立的临时配置，以免改动日常设置。原生模块测试直接运行，截图测试指定 Windows 宿主，图片写入 `target/`。
 
 ```powershell
 $previous = $env:ZEEDLE_CONFIG_PATH

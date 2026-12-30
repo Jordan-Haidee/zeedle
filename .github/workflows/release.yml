@@ -94,7 +94,7 @@ jobs:
           toolchain: nightly-2026-12-08
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: ${{ matrix.gui == 'slint' && '.' || format('gui/{0}', matrix.gui) }}
+          workspaces: ${{ matrix.gui == 'slint' && '.' || format('crates/gui/{0}', matrix.gui) }}
           key: native-${{ matrix.gui }}-${{ matrix.target }}
           cache-on-failure: true
       - name: Install Linux build dependencies
@@ -165,7 +165,7 @@ jobs:
         run: |
           docker run --rm --shm-size=1g \
             -v "$PWD/target/dist:/dist:ro" -v "$PWD/packager:/tools:ro" \
-            -v "$PWD/gui/nsh/scripts:/probes:ro" -v "$PWD/gui/nsh/nsh.json:/tools-nsh.json:ro" \
+            -v "$PWD/crates/gui/nsh/scripts:/probes:ro" -v "$PWD/crates/gui/nsh/nsh.json:/tools-nsh.json:ro" \
             ubuntu:24.04 bash /tools/test-deb.sh "$GUI" "$VERSION"
       - name: Mount, install, eject and launch
         if: runner.os == 'macOS'

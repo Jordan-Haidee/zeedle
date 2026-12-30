@@ -5,7 +5,7 @@ fn main() -> io::Result<()> {
     let status = Command::new("nsh")
         .arg("run")
         .args(env::args_os().skip(1))
-        .current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("gui/nsh"))
+        .current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("crates/gui/nsh"))
         .status()?;
     if !status.success() {
         return Err(io::Error::other(format!("nsh run exited with {status}")));

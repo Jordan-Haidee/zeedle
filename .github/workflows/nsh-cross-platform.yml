@@ -29,7 +29,7 @@ jobs:
 
     defaults:
       run:
-        working-directory: gui/nsh
+        working-directory: crates/gui/nsh
     steps:
       - uses: actions/checkout@v4
 

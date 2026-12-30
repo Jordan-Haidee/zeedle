@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Moved under \crates/\ in the workspace restructure; no behavior change.
+
 - Licensed the original crate source under [MIT](LICENSE).
 
 ## 0.1.0 — 2026-12-30

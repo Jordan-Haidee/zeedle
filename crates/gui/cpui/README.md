@@ -23,7 +23,7 @@ The settings file (`~/.config/zeedle/config.toml`), log (`~/.zeedle.log`) and
 playback behavior are compatible with the NSH build, so an existing Zeedle
 installation carries over unchanged.
 
-[Zeedle](../../README.md) · Run frontend commands in `gui/cpui/`. Playback, settings and logging live in [the shared core](../../core/src/).
+[Zeedle](../../../README.md) · Run frontend commands in `crates/gui/cpui/`. Playback, settings and logging live in [the shared core](../../core/src/).
 
 ## Features
 
@@ -61,7 +61,7 @@ build:
 
 ```sh
 git clone https://github.com/Jordan-Haidee/Zeedle.git
-cd Zeedle/gui/cpui
+cd Zeedle/crates/gui/cpui
 rustc --version   # the pinned nightly, installed on first build
 ```
 

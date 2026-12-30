@@ -19,4 +19,4 @@ repos:
         name: Format Slint UI files
         entry: slint-lsp format -i
         language: system
-        files: ^gui/slint/ui/.*\.slint$
+        files: ^crates/gui/slint/ui/.*\.slint$

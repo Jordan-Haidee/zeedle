@@ -5,7 +5,7 @@ $exe = Join-Path $stage $env:EXE
 if (!(Test-Path -LiteralPath $exe -PathType Leaf)) { throw "Missing $exe" }
 if ($env:GUI -eq "qt") {
     $deploy = Join-Path $env:QT_ROOT_DIR "bin\windeployqt.exe"
-    & $deploy --release --no-translations --no-compiler-runtime --qmldir gui/qt/src/qml $exe
+    & $deploy --release --no-translations --no-compiler-runtime --qmldir crates/gui/qt/src/qml $exe
     if ($LASTEXITCODE) { throw "windeployqt failed" }
     if (!(Test-Path "$stage\platforms\qwindows.dll")) { throw "Missing Qt Windows plugin" }
 }
@@ -23,10 +23,10 @@ foreach ($file in 'msvcp140.dll','vcruntime140.dll','vcruntime140_1.dll') {
 }
 Copy-Item -LiteralPath $env:NOTICES -Destination "$stage\LICENSE.txt" -Force
 $icon = switch ($env:GUI) {
-    cpui { 'gui/cpui/src/assets/icon.ico' }
-    gpui { 'gui/gpui/assets/icon.ico' }
-    qt { 'gui/qt/assets/zeedle.ico' }
-    default { 'gui/slint/ui/cover.ico' }
+    cpui { 'crates/gui/cpui/src/assets/icon.ico' }
+    gpui { 'crates/gui/gpui/assets/icon.ico' }
+    qt { 'crates/gui/qt/assets/zeedle.ico' }
+    default { 'crates/gui/slint/ui/cover.ico' }
 }
 Copy-Item $icon "$stage\zeedle.ico"
 $iscc = Join-Path $programs 'Inno Setup 6\ISCC.exe'

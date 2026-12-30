@@ -12,20 +12,20 @@ Instructions for AI coding agents working in this repository.
 
 ## Distribution
 - From the root run `python packager/package.py <gui>` for Inno Setup, DEB or DMG. See `packager/README.md`.
-- Set the release version in `gui/slint/Cargo.toml`, then run `python packager/package.py --sync-version`.
+- Set the release version in `crates/gui/slint/Cargo.toml`, then run `python packager/package.py --sync-version`.
 - Manual runs of `.github/workflows/release.yml` test installers without publishing. A matching version tag publishes the verified packages.
 
 ## Project Map
-- The root package selects GUI features. Only Slint is enabled by default. Each frontend lives under `gui/<name>`.
-- `core/src/audio.rs` owns Rodio playback and the worker thread. `core/src/spectrum.rs` implements the live FFT.
-- `core/src/config.rs` owns the shared TOML schema. Frontend type aliases provide serializable mode and sort enums.
-- `core/src/logger.rs` initializes console and file logging.
-- The root workspace includes core and Slint. CPUI, GPUI, Qt, Rune and NSH retain standalone manifests and lockfiles for packaging.
-- Run `cargo test --locked --manifest-path gui/<name>/Cargo.toml` for standalone frontends. Add `--features offscreen` for GPUI. Run `nsh check` from `gui/nsh` before TypeScript tests.
-- Slint paths below are relative to `gui/slint/`. The app entry is `src/lib.rs`. Its generated bridge is in `src/slint_types.rs`, media helpers in `src/utils.rs`, and UI entry in `ui/app.slint`.
+- The root package selects GUI features. Only Slint is enabled by default. Each frontend lives under `crates/gui/<name>`.
+- `crates/core/src/audio.rs` owns Rodio playback and the worker thread. `crates/core/src/spectrum.rs` implements the live FFT.
+- `crates/core/src/config.rs` owns the shared TOML schema. Frontend type aliases provide serializable mode and sort enums.
+- `crates/core/src/logger.rs` initializes console and file logging.
+- The root workspace includes `crates/core` and Slint. CPUI, GPUI, Qt, Rune and NSH retain standalone manifests and lockfiles for packaging. All crates live under `crates/` (`crates/gui/<name>` for frontends).
+- Run `cargo test --locked --manifest-path crates/gui/<name>/Cargo.toml` for standalone frontends. Add `--features offscreen` for GPUI. Run `nsh check` from `crates/gui/nsh` before TypeScript tests.
+- Slint paths below are relative to `crates/gui/slint/`. The app entry is `src/lib.rs`. Its generated bridge is in `src/slint_types.rs`, media helpers in `src/utils.rs`, and UI entry in `ui/app.slint`.
 
 ## Slint Architecture Rules
-- UI → backend communication: `mpsc::channel<PlayerCommand>` [src/lib.rs](gui/slint/src/lib.rs). Variants: `Play`, `Pause`, `ChangeProgress`, `PlayNext`, `PlayPrev`, `SwitchMode`, `RefreshSongList`, `SortSongList`, `SetLang`, `ChangeVolume`, `SetShowSpectrum`.
+- UI → backend communication: `mpsc::channel<PlayerCommand>` [src/lib.rs](crates/gui/slint/src/lib.rs). Variants: `Play`, `Pause`, `ChangeProgress`, `PlayNext`, `PlayPrev`, `SwitchMode`, `RefreshSongList`, `SortSongList`, `SetLang`, `ChangeVolume`, `SetShowSpectrum`.
 - Backend → UI updates: must use `slint::invoke_from_event_loop` — never block the UI path.
 - Audio playback lives in the worker thread via `rodio::Player`.
 - Spectrum: `TapSource` taps audio samples in the playback thread, sends chunks to a separate FFT worker thread via `mpsc::sync_channel`, results polled by a Slint `Timer`.
@@ -48,7 +48,7 @@ Instructions for AI coding agents working in this repository.
 | `F5` | About (page 4) |
 
 ## Theme
-- Custom `Theme` global in [ui/theme.slint](gui/slint/ui/theme.slint) with 11 fully opaque color tokens (panel, surface, text, accent, etc.).
+- Custom `Theme` global in [ui/theme.slint](crates/gui/slint/ui/theme.slint) with 11 fully opaque color tokens (panel, surface, text, accent, etc.).
 - Light/dark controlled by `Theme.is-dark`, set via `set_light_theme()` alongside `Palette.color-scheme` for std widgets.
 - `dark-light` crate polls system theme every 1s (timer); `dark_light::Mode::Light` checks if light.
 

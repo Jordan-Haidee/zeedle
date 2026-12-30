@@ -4,7 +4,7 @@ A local music player rebuilt from `zeedle-nsh` with **Rust + QtBridge 0.4 + QML*
 The Rust logging system, library scanner, lyric parser, FFT spectrum and rodio
 audio backend are reused directly from the original project.
 
-[Zeedle](../../README.md) · Run frontend commands in `gui/qt/`. Playback, settings and logging live in [the shared core](../../core/src/).
+[Zeedle](../../../README.md) · Run frontend commands in `crates/gui/qt/`. Playback, settings and logging live in [the shared core](../../core/src/).
 
 ## Layout
 

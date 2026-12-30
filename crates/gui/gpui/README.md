@@ -19,7 +19,7 @@ Zeedle GPUI is a compact desktop music player focused on your local library. It
 recreates the Zeedle desktop experience with a Rust interface built on GPUI Kit
 and a native audio, metadata and spectrum backend powered by Rodio and Rust.
 
-[Zeedle](../../README.md) · Run frontend commands in `gui/gpui/`. Playback, settings and logging live in [the shared core](../../core/src/).
+[Zeedle](../../../README.md) · Run frontend commands in `crates/gui/gpui/`. Playback, settings and logging live in [the shared core](../../core/src/).
 
 ## Features
 

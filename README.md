@@ -1,4 +1,4 @@
-<p align="center"><img alt="Zeedle" width="80" src="gui/slint/ui/cover.svg"></p>
+<p align="center"><img alt="Zeedle" width="80" src="crates/gui/slint/ui/cover.svg"></p>
 
 # Zeedle
 
@@ -27,16 +27,16 @@ Cargo features are additive. Use `--no-default-features` to exclude Slint and `-
 
 | Frontend | Build notes | Packaging argument |
 | --- | --- | --- |
-| [Slint](gui/slint/) | Bundled translations | `slint` |
-| [CPUI](gui/cpui/README.md) | Includes render tests | `cpui` |
-| [GPUI](gui/gpui/README.md) | Use `offscreen` for UI tests | `gpui` |
-| [Qt](gui/qt/README.md) | Requires Qt SDK and qmake | `qt` |
-| [Rune](gui/rune/README.md) | Pinned Git dependency | `rune` |
-| [NSH](gui/nsh/README.md) | Runs `nsh run` from source. Requires NSH CLI and Bun | `nsh` |
+| [Slint](crates/gui/slint/) | Bundled translations | `slint` |
+| [CPUI](crates/gui/cpui/README.md) | Includes render tests | `cpui` |
+| [GPUI](crates/gui/gpui/README.md) | Use `offscreen` for UI tests | `gpui` |
+| [Qt](crates/gui/qt/README.md) | Requires Qt SDK and qmake | `qt` |
+| [Rune](crates/gui/rune/README.md) | Pinned Git dependency | `rune` |
+| [NSH](crates/gui/nsh/README.md) | Runs `nsh run` from source. Requires NSH CLI and Bun | `nsh` |
 
 ## Shared settings
 
-[Core](core/src/) owns Rodio playback, live FFT analysis, logging and TOML storage. Frontends share `~/.config/zeedle/config.toml` and `~/.zeedle.log`. The default library is `~/Music`. To isolate a test run, set `ZEEDLE_CONFIG_PATH` to a separate file before launching the player.
+[Core](crates/core/src/) owns Rodio playback, live FFT analysis, logging and TOML storage. Frontends share `~/.config/zeedle/config.toml` and `~/.zeedle.log`. The default library is `~/Music`. To isolate a test run, set `ZEEDLE_CONFIG_PATH` to a separate file before launching the player.
 
 ## Tests
 
@@ -44,20 +44,20 @@ The workspace covers the root package, core and Slint. The other five frontends 
 
 ```sh
 cargo test --locked --workspace
-cargo test --locked --manifest-path gui/cpui/Cargo.toml
-cargo test --locked --manifest-path gui/gpui/Cargo.toml --features offscreen
-cargo test --locked --manifest-path gui/qt/Cargo.toml
-cargo test --locked --manifest-path gui/rune/Cargo.toml -- --include-ignored
-cargo test --locked --manifest-path gui/nsh/Cargo.toml
+cargo test --locked --manifest-path crates/gui/cpui/Cargo.toml
+cargo test --locked --manifest-path crates/gui/gpui/Cargo.toml --features offscreen
+cargo test --locked --manifest-path crates/gui/qt/Cargo.toml
+cargo test --locked --manifest-path crates/gui/rune/Cargo.toml -- --include-ignored
+cargo test --locked --manifest-path crates/gui/nsh/Cargo.toml
 ```
 
-For NSH UI tests, run `nsh check` in `gui/nsh`, then follow the [Windows test guide](gui/nsh/README.md#supported-platforms-and-portable-builds).
+For NSH UI tests, run `nsh check` in `crates/gui/nsh`, then follow the [Windows test guide](crates/gui/nsh/README.md#supported-platforms-and-portable-builds).
 
 ## Native packages
 
 Run `python packager/package.py slint` from the repository root with Python 3.11 or later. Substitute any packaging argument from the table above. The installer appears in `target/dist/`. Windows uses Inno Setup, Linux uses DEB and macOS uses DMG.
 
-All six GUIs share the [Slint version](gui/slint/Cargo.toml). See the [packaging guide](packager/README.md) for dependencies, version updates and the [native build and installation workflow](.github/workflows/release.yml).
+All six GUIs share the [Slint version](crates/gui/slint/Cargo.toml). See the [packaging guide](packager/README.md) for dependencies, version updates and the [native build and installation workflow](.github/workflows/release.yml).
 
 ## Slint screenshots
 

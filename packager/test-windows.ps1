@@ -18,7 +18,7 @@ try {
     }
     & "$PSScriptRoot/window.ps1" -ExecutablePath (Join-Path $dir $exe)
     if ($Gui -eq 'nsh') {
-        Push-Location gui/nsh
+        Push-Location crates/gui/nsh
         try {
             ./scripts/check-windows-window-constraints.ps1 -AppDirectory $dir
             ./scripts/check-windows-startup.ps1 -AppDirectory $dir

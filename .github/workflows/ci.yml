@@ -135,7 +135,7 @@ jobs:
       # CPUI, GPUI and NSH run their standalone suites in dedicated workflows.
       - name: Test Qt
         if: matrix.task == 'test'
-        run: cargo test --locked --manifest-path gui/qt/Cargo.toml --all-features
+        run: cargo test --locked --manifest-path crates/gui/qt/Cargo.toml --all-features
       - name: Test Rune
         if: matrix.task == 'test'
-        run: cargo test --locked --manifest-path gui/rune/Cargo.toml --all-features
+        run: cargo test --locked --manifest-path crates/gui/rune/Cargo.toml --all-features

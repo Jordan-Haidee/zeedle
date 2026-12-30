@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 TOOLS = ROOT / "packager"
 DIST = ROOT / "target/dist"
 NAMES = dict(slint="Slint", cpui="CPUI", gpui="GPUI", qt="Qt", rune="Rune", nsh="NSH")
-VERSION = tomllib.loads((ROOT / "gui/slint/Cargo.toml").read_text("utf-8"))["package"]["version"]
+VERSION = tomllib.loads((ROOT / "crates/gui/slint/Cargo.toml").read_text("utf-8"))["package"]["version"]
 OS = {"Darwin": "macos", "Linux": "linux", "Windows": "windows"}[platform.system()]
 ARCH = {"aarch64": "arm64", "arm64": "arm64", "amd64": "x64", "x86_64": "x64"}[
     platform.machine().lower()
@@ -35,7 +35,7 @@ def versions(sync):
     if not re.fullmatch(r"\d+\.\d+\.\d+", VERSION):
         raise SystemExit(f"Expected a numeric Slint release version, found {VERSION}")
     changes = {}
-    for folder in [ROOT, *(ROOT / "gui" / gui for gui in NAMES)]:
+    for folder in [ROOT, *(ROOT / "crates" / "gui" / gui for gui in NAMES)]:
         manifest = folder / "Cargo.toml"
         text = manifest.read_text("utf-8")
         changes[manifest] = re.sub(r'(?m)^version = "[^"]+"$', f'version = "{VERSION}"', text, count=1)
@@ -46,7 +46,7 @@ def versions(sync):
                 rf'(?m)^(name = "zeedle(?:-(?:{names}))?"\n)version = "[^"]+"$',
                 rf'\g<1>version = "{VERSION}"', lock.read_text("utf-8"),
             )
-    nsh = ROOT / "gui/nsh/nsh.json"
+    nsh = ROOT / "crates/gui/nsh/nsh.json"
     changes[nsh] = re.sub(r'"version": "[^"]+"', f'"version": "{VERSION}"', nsh.read_text("utf-8"), count=1)
     for path, updated in changes.items():
         if path.read_text("utf-8") != updated:
@@ -57,7 +57,7 @@ def versions(sync):
 
 
 def build(gui, stage, exe):
-    frontend = ROOT / "gui" / gui
+    frontend = ROOT / "crates" / "gui" / gui
     if gui == "nsh":
         # The Cargo binary is a development launcher. Ship NSH's native host and bundle.
         out = stage.parent / "native"
@@ -86,9 +86,9 @@ def build(gui, stage, exe):
 
 
 def license_text(gui):
-    frontend = ROOT / "gui" / gui
+    frontend = ROOT / "crates" / "gui" / gui
     sections = [
-        ("zeedle-core", ROOT / "core" / "LICENSE"),
+        ("zeedle-core", ROOT / "crates" / "core" / "LICENSE"),
         (f"zeedle-{gui}", frontend / "LICENSE"),
     ]
     if gui == "slint":

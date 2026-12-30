@@ -22,7 +22,7 @@ NSH needs Bun and NSH 0.11.1. The CLI constructs the native host and TSX bundle 
 
 ## Version and release
 
-Edit `gui/slint/Cargo.toml` and run `python packager/package.py --sync-version`. Commit the updated manifests, NSH metadata and Cargo lockfiles together. Run `python packager/package.py --version` to check synchronization. The shared core crate keeps its own version.
+Edit `crates/gui/slint/Cargo.toml` and run `python packager/package.py --sync-version`. Commit the updated manifests, NSH metadata and Cargo lockfiles together. Run `python packager/package.py --version` to check synchronization. The shared core crate keeps its own version.
 
 Run **Native packages** manually in GitHub Actions to test a GUI or the full matrix. Each job uploads its installer only after testing the installed application. Windows tests check the native window and uninstall. Linux tests install with apt in an Ubuntu container and open the application in Xvfb. macOS tests copy the app from the DMG, eject it and check the window with Core Graphics.
 
