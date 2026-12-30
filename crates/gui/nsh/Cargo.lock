@@ -3606,7 +3606,7 @@ dependencies = [
 
 [[package]]
 name = "zeedle-assets"
-version = "0.8.0"
+version = "0.8.1"
 
 [[package]]
 name = "zeedle-core"
@@ -3627,7 +3627,7 @@ dependencies = [
 
 [[package]]
 name = "zeedle-nsh"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "base64 0.22.1",
  "dispatch2",
