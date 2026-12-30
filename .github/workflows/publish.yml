@@ -1,0 +1,52 @@
+name: Publish verified packages
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Native packages run on main (missing macOS packages allowed)
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN_ID: ${{ inputs.run_id }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check source and version
+        run: |
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]]
+          source_sha=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" --jq '
+            select(.path == ".github/workflows/release.yml" and .event == "workflow_dispatch" and .head_branch == "main") | .head_sha')
+          [[ "$source_sha" =~ ^[0-9a-f]{40}$ ]]
+          git merge-base --is-ancestor "$source_sha" HEAD
+          git diff --exit-code "$source_sha" HEAD -- . ':!packager/matrix.py' ':!.github/workflows/publish.yml'
+          echo "SOURCE_SHA=$source_sha" >> "$GITHUB_ENV"
+          python3 packager/matrix.py | grep '^version=' >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.run_id }}
+          pattern: zeedle-*
+          path: target/dist
+          merge-multiple: true
+      - name: Verify packages and publish
+        run: |
+          python3 packager/matrix.py --allow-missing-macos --verify
+          {
+            echo 'Windows and Linux installers have passed installation and launch checks. macOS availability is limited to the DMGs listed below due to runner capacity.'
+            echo
+            for file in target/dist/*.dmg; do
+              if [[ -f "$file" ]]; then echo "- $(basename "$file")"; fi
+            done
+          } > notes.md
+          gh release create "$version" target/dist/* --target "$SOURCE_SHA" --generate-notes --notes-file notes.md
