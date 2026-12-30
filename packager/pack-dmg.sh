@@ -55,6 +55,8 @@ EOF
     codesign --force --deep --sign - "$app"
 fi
 codesign --verify --deep --strict "$app"
+executable=$(plutil -extract CFBundleExecutable raw "$app/Contents/Info.plist")
+lipo "$app/Contents/MacOS/$executable" -verify_arch "$(uname -m)"
 test "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" = "$VERSION"
 ln -s /Applications "$image/Applications"
 for attempt in 1 2 3; do
