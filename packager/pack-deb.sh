@@ -1,72 +1,75 @@
 #!/usr/bin/env bash
-set -Eeuo pipefail
-
-SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-PROJECT_ROOT="$(cd -- "$SCRIPT_DIR/.." && pwd)"
-RELEASE_DIR="$PROJECT_ROOT/target/release"
-CONFIG="$SCRIPT_DIR/Packager.linux.toml"
-cd "$PROJECT_ROOT"
-
-VERSION="$(awk -F= '
-    /^\[package\][[:space:]]*$/ { in_package = 1; next }
-    /^\[/ { in_package = 0 }
-    in_package && $1 ~ /^[[:space:]]*version[[:space:]]*$/ {
-        gsub(/[[:space:]\"]/, "", $2)
-        print $2
-        exit
-    }
-' Cargo.toml)"
-if [[ -z "$VERSION" ]]; then
-    printf 'Could not read the package version from Cargo.toml\n' >&2
-    exit 1
-fi
-
-DEBIAN_ARCH="$(dpkg --print-architecture)"
-case "$DEBIAN_ARCH" in
-    amd64|arm64) ;;
-    *)
-        printf 'Unsupported Debian architecture: %s\n' "$DEBIAN_ARCH" >&2
-        exit 1
-        ;;
+set -euo pipefail
+: "${STAGE:?Run package.py}" "${OUTPUT:?}" "${GUI:?}" "${VERSION:?}"
+id=zeedle-$GUI
+work=$(dirname "$STAGE")
+root=$work/deb
+app=$root/opt/$id
+arch=$(dpkg --print-architecture)
+mkdir -p "$root/DEBIAN" "$root/opt" "$root/usr/bin" "$root/usr/share/applications" \
+    "$root/usr/share/icons/hicolor/512x512/apps" "$root/usr/share/doc/$id" "$work/debian"
+mv "$STAGE" "$app"
+install -m644 LICENSE "$root/usr/share/doc/$id/copyright"
+case "$GUI" in
+    slint) icon=gui/slint/ui/cover.png ;;
+    cpui) icon=gui/cpui/src/assets/icon.png ;;
+    qt) icon=gui/qt/src/qml/cover.png ;;
+    *) icon=gui/$GUI/assets/cover.png ;;
 esac
-
-VERSIONED_CONFIG="$(mktemp --suffix=.toml "$SCRIPT_DIR/.Packager.linux.XXXXXX")"
-WORK_DIR=""
-cleanup() {
-    rm -f -- "$VERSIONED_CONFIG"
-    if [[ -n "$WORK_DIR" ]]; then
-        rm -rf -- "$WORK_DIR"
-    fi
-}
-trap cleanup EXIT
-{
-    printf 'version = "%s"\n' "$VERSION"
-    cat "$CONFIG"
-} > "$VERSIONED_CONFIG"
-
-DEB_FILE="$RELEASE_DIR/zeedle_${VERSION}_${DEBIAN_ARCH}.deb"
-OUTPUT_FILE="$RELEASE_DIR/Zeedle_${VERSION}_${DEBIAN_ARCH}.deb"
-
-printf 'Building Zeedle %s Debian package (%s)...\n' "$VERSION" "$DEBIAN_ARCH"
-cargo packager --config "$VERSIONED_CONFIG" --formats deb
-
-if [[ ! -f "$DEB_FILE" ]]; then
-    printf 'Expected Debian package was not created: %s\n' "$DEB_FILE" >&2
-    exit 1
+install -m644 "$icon" "$root/usr/share/icons/hicolor/512x512/apps/$id.png"
+deps="libasound2t64 | libasound2, libfontconfig1, libxkbcommon-x11-0, libx11-6, libwayland-client0"
+case "$GUI" in
+    qt)
+        : "${QT_ROOT_DIR:?}" "${ICU73_LIBRARY_DIR:?}" "${ICU73_LICENSE_PATH:?}"
+        mkdir -p "$app/lib"
+        cp -a "$QT_ROOT_DIR"/lib/libQt6*.so* "$ICU73_LIBRARY_DIR"/libicu*.so.73* "$app/lib/"
+        cp -a "$QT_ROOT_DIR/qml" "$QT_ROOT_DIR/plugins" "$app/"
+        cp "$ICU73_LICENSE_PATH" "$root/usr/share/doc/$id/icu-license"
+        printf '[Paths]\nPrefix=.\nLibraries=lib\nPlugins=plugins\nQmlImports=qml\n' > "$app/qt.conf"
+        test -f "$app/plugins/platforms/libqxcb.so"
+        deps+=", libgl1, libegl1, libxcb-cursor0, libxcb-icccm4, libxcb-image0, libxcb-keysyms1"
+        deps+=", libxcb-render-util0, libxcb-shape0, libxcb-xkb1, libxcb-randr0, libx11-xcb1, libsm6"
+        ;;
+    nsh) deps+=", libgtk-4-1, libwebkitgtk-6.0-4, libgstreamer-plugins-base1.0-0" ;;
+    gpui|rune) deps+=", libgl1, libegl1, libvulkan1, libx11-xcb1, libxcb1, libxcb-xfixes0" ;;
+    slint) deps+=", libgl1, libx11-xcb1, libxcursor1" ;;
+esac
+# Derive minimum system library versions from the actual ELF files. Qt and
+# NSH ship private libraries alongside the executable.
+printf 'Source: %s\nSection: sound\nPriority: optional\n\nPackage: %s\nArchitecture: any\n' \
+    "$id" "$id" > "$work/debian/control"
+elf=("-e$app/$EXE")
+if [[ "$GUI" == qt ]]; then
+    elf+=("-e$app/plugins/platforms/libqxcb.so" "-e$app/lib/libQt6Quick.so.6")
 fi
-
-WORK_DIR="$(mktemp -d "$RELEASE_DIR/.deb-inject.XXXXXX")"
-
-printf 'Adding Debian maintainer scripts...\n'
-dpkg-deb --raw-extract "$DEB_FILE" "$WORK_DIR/package"
-cp "$SCRIPT_DIR/debian/postinst" "$WORK_DIR/package/DEBIAN/postinst"
-cp "$SCRIPT_DIR/debian/postrm" "$WORK_DIR/package/DEBIAN/postrm"
-chmod 755 "$WORK_DIR/package/DEBIAN/postinst" "$WORK_DIR/package/DEBIAN/postrm"
-dpkg-deb --build "$WORK_DIR/package" "$WORK_DIR/package.deb"
-
-mv -f -- "$WORK_DIR/package.deb" "$OUTPUT_FILE"
-if [[ "$DEB_FILE" != "$OUTPUT_FILE" ]]; then
-    rm -- "$DEB_FILE"
+linked=$(cd "$work" && dpkg-shlibdeps -O -l"$app/lib" -l"$app" "${elf[@]}" | sed -n 's/^shlibs:Depends=//p')
+test -n "$linked"
+cat > "$root/DEBIAN/control" <<EOF
+Package: $id
+Version: $VERSION
+Section: sound
+Priority: optional
+Architecture: $arch
+Maintainer: Jordan Haidee <Jordan-Haidee@users.noreply.github.com>
+Depends: $linked, $deps
+Description: $TITLE desktop music player
+EOF
+cat > "$root/usr/bin/$EXE" <<EOF
+#!/bin/sh
+cd /opt/$id || exit 1
+EOF
+if [[ "$GUI" == qt ]]; then
+    echo "export LD_LIBRARY_PATH=/opt/$id/lib\${LD_LIBRARY_PATH:+:\$LD_LIBRARY_PATH}" >> "$root/usr/bin/$EXE"
 fi
-
-printf 'Package ready: %s\n' "$OUTPUT_FILE"
+printf 'exec /opt/%s/%s "$@"\n' "$id" "$EXE" >> "$root/usr/bin/$EXE"
+chmod 755 "$root/usr/bin/$EXE" "$app/$EXE"
+cat > "$root/usr/share/applications/$id.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Name=$TITLE
+Exec=/usr/bin/$EXE
+Icon=$id
+Categories=AudioVideo;Audio;Player;
+Terminal=false
+EOF
+dpkg-deb --root-owner-group --build "$root" "$OUTPUT"

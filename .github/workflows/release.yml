@@ -1,324 +1,150 @@
-name: Release
+name: Native packages
 
 on:
   push:
-    tags:
-      - "v*"
-      - "[0-9]*"
+    tags: ["v[0-9]*", "[0-9]*"]
+  workflow_dispatch:
+    inputs:
+      gui:
+        type: choice
+        options: [all, slint, cpui, gpui, qt, rune, nsh]
+        default: all
+      target:
+        type: choice
+        options: [all, windows-x64, windows-arm64, linux-x64, linux-arm64, macos-arm64, macos-x64]
+        default: all
 
 permissions:
   contents: read
 
 jobs:
-  build:
-    name: Build ${{ matrix.platform }} (${{ matrix.arch }})
-    runs-on: ${{ matrix.os }}
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      version: ${{ steps.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: plan
+        env:
+          GUI: ${{ inputs.gui || 'all' }}
+          TARGET: ${{ inputs.target || 'all' }}
+        run: python3 packager/matrix.py --gui "$GUI" --target "$TARGET" >> "$GITHUB_OUTPUT"
+
+  package:
+    needs: plan
+    name: ${{ matrix.gui }} / ${{ matrix.target }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 100
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-22.04
-            platform: Linux
-            arch: x64
-            package_arch: amd64
-            artifact_name: linux-amd64-installers
-          - os: ubuntu-22.04-arm
-            platform: Linux
-            arch: ARM64
-            package_arch: arm64
-            artifact_name: linux-arm64-installers
-          - os: windows-latest
-            platform: Windows
-            arch: x64
-            package_arch: x64
-            artifact_name: windows-x64-installers
-          - os: windows-11-arm
-            platform: Windows
-            arch: ARM64
-            package_arch: arm64
-            artifact_name: windows-arm64-installers
-          - os: macos-15
-            platform: macOS
-            arch: ARM64
-            package_arch: arm64
-            artifact_name: macos-arm64-installer
-          - os: macos-15-intel
-            platform: macOS
-            arch: x64
-            package_arch: x64
-            artifact_name: macos-x64-installer
-
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    env:
+      RUSTUP_TOOLCHAIN: nightly-2026-12-08
+      CARGO_PROFILE_DEV_CODEGEN_BACKEND: llvm
+      GUI: ${{ matrix.gui }}
+      VERSION: ${{ needs.plan.outputs.version }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: nightly-2026-12-08
-
-      - name: Install mold linker
-        if: runner.os == 'Linux'
-        uses: rui314/setup-mold@v1
+      - uses: Swatinem/rust-cache@v2
         with:
-          mold-version: 3.0.0
-          make-default: true
-
-      - name: Validate tag version
-        shell: pwsh
-        run: |
-          $metadata = cargo metadata --no-deps --format-version 1 | ConvertFrom-Json
-          $version = ($metadata.packages | Where-Object { $_.name -eq "zeedle" } | Select-Object -First 1).version
-          if (-not $version) {
-            throw "Could not read zeedle package version from Cargo.toml."
-          }
-
-          $tag = $env:GITHUB_REF_NAME
-          if ($tag.EndsWith("-test", [System.StringComparison]::Ordinal)) {
-            $tag = $tag.Substring(0, $tag.Length - "-test".Length)
-          }
-          if ($tag.StartsWith("v")) {
-            $tag = $tag.Substring(1)
-          }
-          if ($tag -cne $version) {
-            throw "Tag '$($env:GITHUB_REF_NAME)' does not match Cargo.toml version '$version'."
-          }
-
-      - name: Install cargo-packager
-        run: cargo install cargo-packager --locked --version 0.11.8
-
+          workspaces: ${{ matrix.gui == 'slint' && '.' || format('gui/{0}', matrix.gui) }}
+          key: native-${{ matrix.gui }}-${{ matrix.target }}
+          cache-on-failure: true
       - name: Install Linux build dependencies
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends \
-            clang \
-            libasound2-dev \
-            libfontconfig1-dev \
-            libfreetype6-dev \
-            libfuse2 \
-            libgl1-mesa-dev \
-            libwayland-dev \
-            libx11-dev \
-            libx11-xcb-dev \
-            libxcursor-dev \
-            libxkbcommon-dev \
-            libxkbcommon-x11-dev \
-            pkg-config \
-            xinput
-
-      - name: Pre-seed AppImage runtime permissions
-        if: runner.os == 'Linux'
-        shell: bash
+          sudo apt-get install -y --no-install-recommends \
+            clang libasound2-dev libdbus-1-dev libfontconfig1-dev libfreetype6-dev libgl1-mesa-dev \
+            libwayland-dev libx11-dev libx11-xcb-dev libxcb-shape0-dev libxcb-xfixes0-dev \
+            libxcursor-dev libxkbcommon-x11-dev libvulkan1 mold pkg-config xvfb xauth dpkg-dev
+          if [[ "$GUI" == nsh || "$GUI" == rune ]]; then
+            sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev libgstreamer-plugins-base1.0-dev
+          fi
+      - name: Install Inno Setup 6
+        if: runner.os == 'Windows'
+        shell: pwsh
         run: |
-          # cargo-packager caches AppRun with mode 0764, which newer
-          # appimagetool versions reject; pre-seed it as world-executable.
-          runtime_dir="${XDG_CACHE_HOME:-$HOME/.cache}/.cargo-packager/AppImage"
-          mkdir -p "$runtime_dir"
-          runtime_name="AppRun-$(uname -m)"
-          runtime="$runtime_dir/$runtime_name"
-          curl -fsSL --retry 3 -o "$runtime" \
-            "https://github.com/tauri-apps/binary-releases/releases/download/apprun-old/$runtime_name"
-          chmod 0755 "$runtime"
-
-      - name: Build Linux release executable with mold
-        if: runner.os == 'Linux'
-        env:
-          RUSTFLAGS: -C linker=clang -C link-arg=-fuse-ld=/usr/local/bin/mold
-        run: cargo build --release
-
-      - name: Build release executable on non-Linux
+          $iscc = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Inno Setup 6\ISCC.exe'
+          if (!(Test-Path $iscc)) {
+            winget install --id JRSoftware.InnoSetup --exact --silent --accept-package-agreements --accept-source-agreements
+          }
+          if (!(Test-Path $iscc)) { throw "Missing Inno Setup 6" }
+          Split-Path $iscc | Out-File $env:GITHUB_PATH -Append
+      - uses: oven-sh/setup-bun@v2
+        if: matrix.gui == 'nsh'
+        with:
+          bun-version: 1.5.0
+      - name: Install NSH on Windows
+        if: matrix.gui == 'nsh' && runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:NSH_VERSION = 'v0.11.1'
+          irm https://nsh.dev/install.ps1 | iex
+          "$env:LOCALAPPDATA\nsh\bin" | Out-File $env:GITHUB_PATH -Append
+      - name: Install NSH on Linux and macOS
+        if: matrix.gui == 'nsh' && runner.os != 'Windows'
+        run: |
+          export NSH_VERSION=v0.11.1
+          curl -fsSL https://nsh.dev/install.sh | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - uses: jurplel/install-qt-action@v4
+        if: matrix.gui == 'qt'
+        with:
+          version: 6.12.1
+          arch: ${{ runner.os == 'Windows' && 'win64_msvc2022_64' || runner.os == 'macOS' && 'clang_64' || 'linux_gcc_64' }}
+          archives: qtbase qtdeclarative
+          aqtsource: git+https://github.com/miurahr/aqtinstall.git@076e1659807d0b362a3ed684d54c2e9c775eb9c7
+      - name: Install Qt's ICU runtime
+        if: matrix.gui == 'qt' && runner.os == 'Linux'
+        run: bash packager/icu.sh
+      - name: Build and package
         if: runner.os != 'Linux'
-        run: cargo build --release
-
-      - name: Verify Rust uses mold linker
+        run: python packager/package.py ${{ matrix.gui }}
+      - name: Build and package on Linux
+        if: runner.os == 'Linux'
+        run: xvfb-run -a python packager/package.py "$GUI"
+      - name: Install, launch and uninstall
+        if: runner.os == 'Windows'
+        run: ./packager/test-windows.ps1 -Gui $env:GUI
+      - name: Install in a clean Ubuntu container and launch under Xvfb
         if: runner.os == 'Linux'
         run: |
-          printf 'fn main() {}\n' > /tmp/mold-link-check.rs
-          rustc -C linker=clang -C link-arg=-fuse-ld=/usr/local/bin/mold \
-            /tmp/mold-link-check.rs -o /tmp/mold-link-check
-          readelf -p .comment /tmp/mold-link-check | grep -q mold
-
-      - name: Stage Windows app-local runtime
-        if: runner.os == 'Windows'
-        shell: pwsh
-        env:
-          ZEEDLE_PACKAGE_ARCH: ${{ matrix.package_arch }}
-        run: |
-          if ($env:ZEEDLE_PACKAGE_ARCH -eq "arm64") {
-            ./packager/prepare-windows-arm64-runtime.ps1
-            $runtimeDir = Join-Path $PWD "target/windows-arm64-runtime"
-          }
-          else {
-            $runtimeDir = Join-Path $PWD "packager/DLLs"
-          }
-          $requiredDlls = @("msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll")
-          $missingDlls = @($requiredDlls | Where-Object { -not (Test-Path -LiteralPath (Join-Path $runtimeDir $_) -PathType Leaf) })
-          if ($missingDlls.Count -gt 0) {
-            throw "The $env:ZEEDLE_PACKAGE_ARCH runtime bundle is missing: $($missingDlls -join ', ')"
-          }
-          Copy-Item -Path (Join-Path $runtimeDir "*.dll") -Destination (Join-Path $PWD "target/release") -Force
-
-      - name: Smoke test release executable
-        if: runner.os != 'Windows'
-        shell: bash
-        run: ./target/release/zeedle --check-runtime
-
-      - name: Smoke test release executable
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $oldPath = $env:PATH
-          try {
-            $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
-            $process = Start-Process -FilePath (Join-Path $PWD "target/release/zeedle.exe") -ArgumentList "--check-runtime" -PassThru -Wait -WindowStyle Hidden
-            if ($process.ExitCode -ne 0) {
-              throw "zeedle runtime check exited with code $($process.ExitCode)"
-            }
-          }
-          finally {
-            $env:PATH = $oldPath
-          }
-
-      - name: Build Windows installers
-        if: runner.os == 'Windows'
-        shell: pwsh
-        env:
-          ZEEDLE_PACKAGE_ARCH: ${{ matrix.package_arch }}
-        run: |
-          ./packager/pack-nsis.ps1
-          ./packager/pack-msi.ps1
-
-      - name: Build Linux installers
-        if: runner.os == 'Linux'
-        env:
-          RUSTFLAGS: -C linker=clang -C link-arg=-fuse-ld=/usr/local/bin/mold
-        run: |
-          bash packager/pack-deb.sh
-          bash packager/pack-appimage.sh
-
-      - name: Disable Spotlight indexing (macOS)
+          docker run --rm --shm-size=1g \
+            -v "$PWD/target/dist:/dist:ro" -v "$PWD/packager:/tools:ro" \
+            -v "$PWD/gui/nsh/scripts:/probes:ro" -v "$PWD/gui/nsh/nsh.json:/tools-nsh.json:ro" \
+            ubuntu:24.04 bash /tools/test-deb.sh "$GUI" "$VERSION"
+      - name: Mount, install, eject and launch
         if: runner.os == 'macOS'
-        shell: bash
-        run: |
-          # Spotlight indexing a freshly mounted image can keep hdiutil from
-          # detaching it while create-dmg builds the DMG.
-          sudo mdutil -a -i off || true
-
-      - name: Build macOS DMG
-        if: runner.os == 'macOS'
-        run: bash packager/pack-dmg.sh
-
-      - name: Upload Windows installers
-        if: runner.os == 'Windows'
-        uses: actions/upload-artifact@v7
+        run: bash packager/test-dmg.sh "$GUI"
+      - uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.artifact_name }}
-          path: |
-            target/release/Zeedle_*_${{ matrix.package_arch }}-setup.exe
-            target/release/Zeedle_*_${{ matrix.package_arch }}.msi
+          name: zeedle-${{ matrix.gui }}-${{ matrix.target }}
+          path: target/dist/zeedle-${{ matrix.gui }}-${{ env.VERSION }}-${{ matrix.target }}.*
           if-no-files-found: error
           compression-level: 0
 
-      - name: Upload Linux installers
-        if: runner.os == 'Linux'
-        uses: actions/upload-artifact@v7
-        with:
-          name: ${{ matrix.artifact_name }}
-          path: |
-            target/release/Zeedle_*.deb
-            target/release/Zeedle_*.AppImage
-          if-no-files-found: error
-          compression-level: 0
-
-      - name: Upload macOS installer
-        if: runner.os == 'macOS'
-        uses: actions/upload-artifact@v7
-        with:
-          name: ${{ matrix.artifact_name }}
-          path: target/release/Zeedle_*.dmg
-          if-no-files-found: error
-          compression-level: 0
-
-  release:
-    name: Publish GitHub Release
-    if: ${{ !endsWith(github.ref_name, '-test') }}
-    needs: build
-    runs-on: ubuntu-22.04
+  publish:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: package
+    runs-on: ubuntu-24.04
     permissions:
       contents: write
-
     steps:
-      - name: Download Windows x64 installers
-        uses: actions/download-artifact@v8
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
         with:
-          name: windows-x64-installers
-          path: dist
-
-      - name: Download Windows ARM64 installers
-        uses: actions/download-artifact@v8
-        with:
-          name: windows-arm64-installers
-          path: dist
-
-      - name: Download Linux x64 installers
-        uses: actions/download-artifact@v8
-        with:
-          name: linux-amd64-installers
-          path: dist
-
-      - name: Download Linux ARM64 installers
-        uses: actions/download-artifact@v8
-        with:
-          name: linux-arm64-installers
-          path: dist
-
-      - name: Download macOS ARM64 installer
-        uses: actions/download-artifact@v8
-        with:
-          name: macos-arm64-installer
-          path: dist
-
-      - name: Download macOS x64 installer
-        uses: actions/download-artifact@v8
-        with:
-          name: macos-x64-installer
-          path: dist
-
-      - name: Verify all installers are present
-        shell: bash
-        run: |
-          count=$(find dist -maxdepth 1 -type f | wc -l)
-          if [[ "$count" -ne 10 ]]; then
-            echo "Expected 10 installers, found $count" >&2
-            find dist -maxdepth 1 -type f -print >&2
-            exit 1
-          fi
-
-      - name: Publish GitHub Release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: >-
-          gh release create "$GITHUB_REF_NAME" dist/*
-          --repo "$GITHUB_REPOSITORY"
-          --verify-tag
-          --title "$GITHUB_REF_NAME"
-          --generate-notes
-
-  retract:
-    name: Retract failed release
-    if: failure()
-    needs: [build, release]
-    runs-on: ubuntu-22.04
-    permissions:
-      contents: write
-
-    steps:
-      - name: Delete release and tag
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          tag="$GITHUB_REF_NAME"
-          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag
-          else
-            gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/tags/$tag" \
-              || echo "::warning::Tag $tag was already removed"
-          fi
+          pattern: zeedle-*
+          path: target/dist
+          merge-multiple: true
+      - run: python3 packager/matrix.py --verify
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" target/dist/* --verify-tag --generate-notes

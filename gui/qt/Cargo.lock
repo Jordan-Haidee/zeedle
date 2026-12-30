@@ -4497,7 +4497,7 @@ dependencies = [
 
 [[package]]
 name = "zeedle-qt"
-version = "0.2.1"
+version = "0.8.0"
 dependencies = [
  "base64",
  "cxx-qt-lib",

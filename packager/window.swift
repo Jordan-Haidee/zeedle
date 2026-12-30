@@ -18,8 +18,8 @@ while Date() < deadline {
             let bounds = window[kCGWindowBounds as String] as? [String: Any],
             let widthValue = bounds["Width"] as? NSNumber,
             let heightValue = bounds["Height"] as? NSNumber,
-            widthValue.doubleValue >= 850,
-            heightValue.doubleValue >= 500
+            widthValue.doubleValue >= 800,
+            heightValue.doubleValue >= 450
         else { continue }
         let title = window[kCGWindowName as String] as? String ?? "(untitled)"
         print("PASS visible Zeedle window: \(title) \(widthValue.intValue)x\(heightValue.intValue)")

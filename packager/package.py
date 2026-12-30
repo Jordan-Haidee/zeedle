@@ -1,0 +1,112 @@
+"""Build one native installer from the repository root. Requires Python 3.11+."""
+import argparse
+import json
+import os
+from pathlib import Path
+import platform
+import re
+import shutil
+import subprocess
+import tempfile
+import tomllib
+
+ROOT = Path(__file__).resolve().parents[1]
+TOOLS = ROOT / "packager"
+DIST = ROOT / "target/dist"
+NAMES = dict(slint="Slint", cpui="CPUI", gpui="GPUI", qt="Qt", rune="Rune", nsh="NSH")
+VERSION = tomllib.loads((ROOT / "gui/slint/Cargo.toml").read_text("utf-8"))["package"]["version"]
+OS = {"Darwin": "macos", "Linux": "linux", "Windows": "windows"}[platform.system()]
+ARCH = {"aarch64": "arm64", "arm64": "arm64", "amd64": "x64", "x86_64": "x64"}[
+    platform.machine().lower()
+]
+
+
+def versions(sync):
+    """Keep env!(CARGO_PKG_VERSION), NSH appInfo and the lockfiles in sync."""
+    if not re.fullmatch(r"\d+\.\d+\.\d+", VERSION):
+        raise SystemExit(f"Expected a numeric Slint release version, found {VERSION}")
+    changes = {}
+    for folder in [ROOT, *(ROOT / "gui" / gui for gui in NAMES)]:
+        manifest = folder / "Cargo.toml"
+        text = manifest.read_text("utf-8")
+        changes[manifest] = re.sub(r'(?m)^version = "[^"]+"$', f'version = "{VERSION}"', text, count=1)
+        lock = folder / "Cargo.lock"
+        if lock.exists():
+            names = "|".join(NAMES)
+            changes[lock] = re.sub(
+                rf'(?m)^(name = "zeedle(?:-(?:{names}))?"\n)version = "[^"]+"$',
+                rf'\g<1>version = "{VERSION}"', lock.read_text("utf-8"),
+            )
+    nsh = ROOT / "gui/nsh/nsh.json"
+    changes[nsh] = re.sub(r'"version": "[^"]+"', f'"version": "{VERSION}"', nsh.read_text("utf-8"), count=1)
+    for path, updated in changes.items():
+        if path.read_text("utf-8") != updated:
+            if not sync:
+                raise SystemExit(f"{path} is stale. Run python packager/package.py --sync-version")
+            path.write_text(updated, encoding="utf-8", newline="\n")
+            print("Updated", path.relative_to(ROOT))
+
+
+def build(gui, stage, exe):
+    frontend = ROOT / "gui" / gui
+    if gui == "nsh":
+        # The Cargo binary is a development launcher. Ship NSH's native host and bundle.
+        out = stage.parent / "native"
+        args = ["nsh", "package", "App.tsx", "--target", OS, "--out", out,
+                "--app-version", VERSION]
+        if OS == "macos":
+            args += ["--sign", "-"]
+        subprocess.run(args, cwd=frontend, check=True)
+        name = json.loads((frontend / "nsh.json").read_text("utf-8"))["name"]
+        if OS == "macos":
+            shutil.copytree(out / f"{name}.app", stage / f"{name}.app", symlinks=True)
+        else:
+            shutil.copytree(out / name, stage, dirs_exist_ok=True, symlinks=True)
+            original = stage / (name + (".exe" if OS == "windows" else ""))
+            if original.is_file():
+                original.rename(stage / exe)
+    else:
+        cwd = ROOT if gui == "slint" else frontend
+        target = Path(os.environ.get("CARGO_TARGET_DIR", cwd / "target")).resolve()
+        subprocess.run(["cargo", "build", "--release", "--locked", "--bin", Path(exe).stem,
+                        "--target-dir", target], cwd=cwd, check=True)
+        shutil.copy2(target / "release" / exe, stage / exe)
+    if not (gui == "nsh" and OS == "macos") and not (stage / exe).is_file():
+        raise SystemExit(f"Missing executable {exe} in {list(stage.iterdir())}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("gui", nargs="?", choices=NAMES)
+    parser.add_argument("--sync-version", action="store_true")
+    parser.add_argument("--version", action="store_true")
+    args = parser.parse_args()
+    versions(args.sync_version)
+    if args.version or args.sync_version:
+        print(VERSION)
+        return
+    if not args.gui:
+        parser.error("select a GUI")
+    gui = args.gui
+    title = "Zeedle " + NAMES[gui]
+    exe = ("zeedle" if gui == "slint" else f"zeedle-{gui}") + (".exe" if OS == "windows" else "")
+    suffix = {"windows": "exe", "linux": "deb", "macos": "dmg"}[OS]
+    output = DIST / f"zeedle-{gui}-{VERSION}-{OS}-{ARCH}.{suffix}"
+    DIST.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=DIST) as temp:
+        stage = Path(temp) / "payload"
+        stage.mkdir()
+        build(gui, stage, exe)
+        env = dict(os.environ, GUI=gui, TITLE=title, EXE=exe, VERSION=VERSION,
+                   ARCH=ARCH, STAGE=str(stage), OUTPUT=str(Path(temp) / output.name))
+        if OS == "windows":
+            cmd = ["pwsh", "-NoProfile", "-File", TOOLS / "pack-windows.ps1"]
+        else:
+            cmd = ["bash", TOOLS / f"pack-{suffix}.sh"]
+        subprocess.run(cmd, cwd=ROOT, env=env, check=True)
+        Path(env["OUTPUT"]).replace(output)
+    print("Built", output)
+
+
+if __name__ == "__main__":
+    main()

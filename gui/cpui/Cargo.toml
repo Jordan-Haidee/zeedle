@@ -1,6 +1,6 @@
 [package]
 name = "zeedle-cpui"
-version = "0.1.3"
+version = "0.8.0"
 edition = "2024"
 
 [dependencies]
@@ -42,39 +42,5 @@ muda = { version = "0.22", default-features = false, features = ["snapshot"] }
 
 # Windows executable resources (icon + version info), embedded by build.rs
 # via winresource so the .exe carries its icon even outside an installer.
-# The installers get the same icon from the packager `icons` list below
-# (NSIS setup/wizard icon, WiX ProductIcon/ARPPRODUCTICON).
 [target.'cfg(windows)'.build-dependencies]
 winresource = "0.1"
-
-# cargo-packager configuration (https://docs.crabnebula.dev/packager/).
-# The packager version itself is pinned in .github/workflows/release.yml.
-# `version`, `product-name` fallbacks and the binary list are auto-detected
-# from this manifest when unset; the binary is spelled out so `--target`
-# cross builds (macOS x86_64 from an ARM runner) resolve unambiguously.
-[package.metadata.packager]
-product-name = "Zeedle CPUI"
-identifier = "dev.zeedle.music-player"
-description = "Zeedle music player, rebuilt with CPUI"
-authors = ["Jordan-Haidee"]
-publisher = "Jordan-Haidee"
-homepage = "https://github.com/Jordan-Haidee/zeedle-cpui"
-icons = ["src/assets/icon.png", "src/assets/icon.ico", "src/assets/icon.icns"]
-binaries = [{ path = "zeedle-cpui", main = true }]
-
-[package.metadata.packager.deb]
-# CPUI/rodio dlopen or link system ALSA + fontconfig at runtime, and the
-# X11 backend dlopens libxkbcommon-x11 (the app panics without it).
-depends = ["libasound2t64 | libasound2", "libfontconfig1", "libxkbcommon-x11-0"]
-section = "sound"
-
-# Upstream's bundled WiX template errors on arm64 (sys.BUILDARCH), so we
-# vendor it with an arm64 branch. Derived from cargo-packager 0.11.8's
-# default main.wxs; re-diff against upstream when bumping PACKAGER_VERSION.
-[package.metadata.packager.wix]
-template = "packager/wix/main.wxs"
-
-[package.metadata.packager.appimage]
-# dlopen'ed at runtime (not linked), so linuxdeploy would miss these
-# without an explicit entry.
-libs = ["libxkbcommon.so.0", "libxkbcommon-x11.so.0"]

@@ -5041,7 +5041,7 @@ dependencies = [
 
 [[package]]
 name = "zeedle-cpui"
-version = "0.1.3"
+version = "0.8.0"
 dependencies = [
  "cpui",
  "cpui-render",

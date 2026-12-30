@@ -1,3 +1,4 @@
+param([string]$AppDirectory)
 $ErrorActionPreference = 'Stop'
 Add-Type -TypeDefinition @'
 using System;
@@ -87,7 +88,7 @@ public static class NativeWindowConstraintsProbe {
 '@
 
 $appName = (Get-Content nsh.json -Raw | ConvertFrom-Json).name
-$appDirectory = ".nsh/out/$appName"
+if (!$AppDirectory) { $AppDirectory = ".nsh/out/$appName" }
 # The package renames the runner to its executable name, so take it from the directory.
 $executable = Get-ChildItem -LiteralPath $appDirectory -Filter *.exe -File | Select-Object -First 1
 if (!$executable) { throw "Missing packaged executable in $appDirectory" }

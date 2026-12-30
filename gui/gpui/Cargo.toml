@@ -1,53 +1,10 @@
 [package]
 name = "zeedle-gpui"
-version = "0.1.4"
+version = "0.8.0"
 edition = "2024"
 description = "A GPUI Kit port of the Zeedle music player"
 authors = ["Jordan Haidee"]
 repository = "https://github.com/Jordan-Haidee/zeedle-gpui"
-
-[package.metadata.packager]
-productName = "Zeedle GPUI"
-identifier = "com.jordanhaidee.zeedle"
-description = "A GPUI Kit port of the Zeedle music player"
-longDescription = """
-Zeedle GPUI is a compact desktop music player focused on your local library. It
-browses, sorts and searches local MP3, FLAC, WAV and OGG files, plays music with
-a reactive spectrum visualization, shows synchronized lyrics and edits track
-metadata, album art and lyrics.
-"""
-homepage = "https://github.com/Jordan-Haidee/zeedle-gpui"
-authors = ["Jordan Haidee"]
-publisher = "Jordan Haidee"
-copyright = "Copyright © 2026 Jordan Haidee"
-category = "Music"
-icons = ["assets/icon.ico", "assets/cover.png", "assets/icon.icns"]
-formats = ["app", "dmg", "nsis", "wix", "deb", "appimage"]
-beforePackagingCommand = "cargo build --release --locked"
-
-[package.metadata.packager.nsis]
-installerIcon = "assets/icon.ico"
-installMode = "currentUser"
-
-[package.metadata.packager.deb]
-packageName = "zeedle-gpui"
-section = "sound"
-priority = "optional"
-depends = [
-    "libc6",
-    "libasound2 | libasound2t64",
-    "libfontconfig1",
-    "libfreetype6",
-    "libwayland-client0",
-    "libx11-6",
-    "libx11-xcb1",
-    "libxcb1",
-    "libxkbcommon0",
-    "libxkbcommon-x11-0",
-    "libgl1",
-    "libegl1",
-    "libvulkan1",
-]
 
 [features]
 offscreen = ["gpui-kit/test-support", "dep:rodio", "dep:rustfft"]

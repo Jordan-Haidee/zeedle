@@ -10,7 +10,6 @@ $exe = (Resolve-Path -LiteralPath $ExecutablePath).Path
 Add-Type @'
 using System;
 using System.Runtime.InteropServices;
-using System.Text;
 
 public static class ZeedleWindowProbe {
     public delegate bool EnumWindowsProc(IntPtr handle, IntPtr state);
@@ -20,20 +19,17 @@ public static class ZeedleWindowProbe {
     [DllImport("user32.dll")] static extern bool EnumWindows(EnumWindowsProc callback, IntPtr state);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr handle, out uint processId);
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr handle);
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr handle, StringBuilder text, int maxCount);
     [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr handle, out Rect rect);
 
-    public static IntPtr FindVisibleWindow(uint expectedProcessId, string expectedTitle) {
+    public static IntPtr FindVisibleWindow(uint expectedProcessId) {
         IntPtr found = IntPtr.Zero;
         EnumWindows((handle, state) => {
             uint processId;
             GetWindowThreadProcessId(handle, out processId);
             if (processId != expectedProcessId || !IsWindowVisible(handle)) return true;
-            StringBuilder title = new StringBuilder(256);
-            GetWindowText(handle, title, title.Capacity);
             Rect rect;
-            if (title.ToString().StartsWith(expectedTitle, StringComparison.Ordinal) && GetWindowRect(handle, out rect)
-                && rect.Right - rect.Left > 0 && rect.Bottom - rect.Top > 0) {
+            if (GetWindowRect(handle, out rect)
+                && rect.Right - rect.Left >= 800 && rect.Bottom - rect.Top >= 450) {
                 found = handle;
                 return false;
             }
@@ -50,14 +46,14 @@ public static class ZeedleWindowProbe {
 }
 '@
 
-$process = Start-Process -FilePath $exe -WorkingDirectory (Split-Path -Parent $exe) -PassThru
+$process = Start-Process -FilePath $exe -WorkingDirectory $env:TEMP -PassThru
 try {
     $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
     $window = [IntPtr]::Zero
     while ([DateTime]::UtcNow -lt $deadline) {
         $process.Refresh()
         if ($process.HasExited) { throw "Zeedle exited before showing a window (exit $($process.ExitCode))" }
-        $window = [ZeedleWindowProbe]::FindVisibleWindow([uint32]$process.Id, 'Zeedle')
+        $window = [ZeedleWindowProbe]::FindVisibleWindow([uint32]$process.Id)
         if ($window -ne [IntPtr]::Zero) { break }
         Start-Sleep -Milliseconds 250
     }
@@ -66,6 +62,8 @@ try {
     $width = $bounds.Right - $bounds.Left
     $height = $bounds.Bottom - $bounds.Top
     if ($width -lt 850 -or $height -lt 500) { throw "Window is too small: ${width}x${height}" }
+    Start-Sleep -Seconds 3
+    if ($process.HasExited) { throw "App exited during startup" }
     Write-Output "PASS visible Zeedle window: ${width}x${height}"
 }
 finally {

@@ -3614,7 +3614,7 @@ dependencies = [
 
 [[package]]
 name = "zeedle-nsh"
-version = "0.3.9"
+version = "0.8.0"
 dependencies = [
  "base64 0.22.1",
  "dispatch2",

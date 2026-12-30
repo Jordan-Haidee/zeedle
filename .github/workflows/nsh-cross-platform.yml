@@ -88,23 +88,6 @@ jobs:
           curl -fsSL https://nsh.dev/install.sh | sh
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
-      - name: Install Inno Setup 6
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $innoRoots = @(
-            (Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6'),
-            (Join-Path $env:ProgramFiles 'Inno Setup 6')
-          )
-          $innoRoot = $innoRoots | Where-Object { Test-Path (Join-Path $_ 'ISCC.exe') } | Select-Object -First 1
-          if (-not $innoRoot) {
-            winget install --id JRSoftware.InnoSetup --exact --silent --accept-package-agreements --accept-source-agreements
-            if ($LASTEXITCODE -ne 0) { throw 'Inno Setup installation with winget failed' }
-            $innoRoot = $innoRoots | Where-Object { Test-Path (Join-Path $_ 'ISCC.exe') } | Select-Object -First 1
-          }
-          if (-not $innoRoot) { throw 'Inno Setup 6 ISCC.exe was not found' }
-          $innoRoot | Out-File -FilePath $env:GITHUB_PATH -Append
-
       - name: Build
         run: cargo build --locked
 
@@ -125,61 +108,3 @@ jobs:
 
       - name: Render TSX UI
         run: nsh test tests/platform-render.test.tsx --target ${{ matrix.target }} --headless
-
-      - name: Package Windows app
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          ./scripts/package-windows.ps1
-          $appName = (Get-Content nsh.json -Raw | ConvertFrom-Json).name
-          $installer = ".nsh/out/$appName-setup.exe"
-          if (!(Test-Path -LiteralPath $installer)) { throw "Missing NSH installer: $installer" }
-          New-Item -ItemType Directory -Force -Path .nsh/out/artifacts | Out-Null
-          Copy-Item -LiteralPath $installer -Destination .nsh/out/artifacts/Zeedle-windows-x86_64-setup.exe
-
-      - name: Verify Windows window constraints
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          ./scripts/check-windows-window-constraints.ps1
-          ./scripts/check-windows-startup.ps1
-
-      - name: Package Linux app
-        if: runner.os == 'Linux'
-        shell: bash
-        run: |
-          xvfb-run -a nsh package --target linux
-          xvfb-run -a bash scripts/check-linux-window-constraints.sh
-          mkdir -p .nsh/out/artifacts
-          app_name=$(jq -er '.name' nsh.json)
-          cp ".nsh/out/$app_name.tar.gz" .nsh/out/artifacts/Zeedle-linux-x86_64.tar.gz
-
-      - name: Package macOS app
-        if: runner.os == 'macOS'
-        shell: bash
-        run: |
-          nsh package --target macos --sign -
-
-      - name: Upload Windows installers
-        if: runner.os == 'Windows'
-        uses: actions/upload-artifact@v4
-        with:
-          name: packages-windows
-          path: gui/nsh/.nsh/out/artifacts/*.exe
-          if-no-files-found: error
-      - name: Upload Linux tarballs
-        if: runner.os == 'Linux'
-        uses: actions/upload-artifact@v4
-        with:
-          name: packages-linux
-          path: gui/nsh/.nsh/out/artifacts/*.tar.gz
-          if-no-files-found: error
-      - name: Upload macOS app bundles
-        if: runner.os == 'macOS'
-        uses: actions/upload-artifact@v4
-        with:
-          name: packages-macos
-          path: |
-            gui/nsh/.nsh/out/*.app
-          if-no-files-found: error
-          compression-level: 0

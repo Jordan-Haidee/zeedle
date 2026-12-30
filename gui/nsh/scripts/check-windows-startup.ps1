@@ -1,3 +1,4 @@
+param([string]$AppDirectory)
 Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
@@ -49,8 +50,9 @@ public class StartupProbe {
 '@
 $appName = (Get-Content nsh.json -Raw | ConvertFrom-Json).name
 # The package renames the runner to its executable name, so take it from the directory.
-$executable = Get-ChildItem -LiteralPath ".nsh/out/$appName" -Filter *.exe -File | Select-Object -First 1
-if (!$executable) { throw "Missing packaged executable in .nsh/out/$appName" }
+if (!$AppDirectory) { $AppDirectory = ".nsh/out/$appName" }
+$executable = Get-ChildItem -LiteralPath $AppDirectory -Filter *.exe -File | Select-Object -First 1
+if (!$executable) { throw "Missing packaged executable in $AppDirectory" }
 $appPath = $executable.FullName
 [void][StartupProbe]::SetThreadDpiAwarenessContext([IntPtr](-4))
 $launched = [Diagnostics.Process]::Start($appPath)
