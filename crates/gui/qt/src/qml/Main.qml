@@ -33,6 +33,7 @@ ApplicationWindow {
     required property string smokeMode
     required property string smokeDir
     required property string appVersion
+    required property real capturePosition
 
     // ---------- palette ----------
     QtObject {
@@ -394,7 +395,6 @@ ApplicationWindow {
         running: true
         repeat: true
         onTriggered: {
-            if (shotDir !== "") return
             var s = Backend.state()
             if (!s || !s.duration) return
             if (pendingSeek >= 0) {
@@ -2203,7 +2203,7 @@ ApplicationWindow {
             songs = Backend.previewSongs(demoSongs)
             currentSong = songs[8]
             duration = currentSong.duration_secs
-            position = 76
+            position = capturePosition
             lyrics = [
                 { time: 1, duration: 5, text: "We were both young when I first saw you" },
                 { time: 6, duration: 5, text: "I close my eyes and the flashback starts" },
@@ -2228,6 +2228,11 @@ ApplicationWindow {
             ]
             spectrum = Array.from({ length: 48 }, function (_, i) { return Math.abs(Math.sin(i * 0.5)) * 0.28 })
             paused = false
+            // Prefer the live backend spectrum when the demo song file exists
+            // at its fixture path; synthetic bars above stay as fallback.
+            captureAdvance.interval = 1600
+            playSong(currentSong, false)
+            seekTo(capturePosition)
     }
 
     // ---------- offscreen audio backend smoke check ----------
@@ -2460,6 +2465,7 @@ ApplicationWindow {
         nativeCorners.start()
         if (shotDir !== "") {
             loadDemo()
+            win.visible = true
             capturePage = 0
             captureAdvance.start()
         } else if (testMode !== "") {

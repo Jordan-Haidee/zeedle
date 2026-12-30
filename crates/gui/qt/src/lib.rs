@@ -66,22 +66,24 @@ pub fn run() {
     // Screenshot, interaction and playback harnesses stay in debug builds;
     // none of their fixtures or environment-variable plumbing ships in release.
     #[cfg(debug_assertions)]
-    let (shot_dir, test_mode, smoke_mode, smoke_dir, demo) = {
+    let (shot_dir, test_mode, smoke_mode, smoke_dir, demo, capture_position) = {
         let shot_dir = std::env::var("ZEEDLE_SHOT_DIR").unwrap_or_default();
         let test_mode = std::env::var("ZEEDLE_TEST").unwrap_or_default();
         let smoke_mode = std::env::var("ZEEDLE_SMOKE").unwrap_or_default();
         let smoke_dir = std::env::var("ZEEDLE_SMOKE_DIR").unwrap_or_default();
+        let capture_position =
+            std::env::var("ZEEDLE_POSITION").ok().and_then(|v| v.parse().ok()).unwrap_or(76.0);
         let demo = if shot_dir.is_empty() && test_mode.is_empty() && smoke_mode.is_empty() {
             String::new()
         } else {
             demo_songs().to_string()
         };
-        (shot_dir, test_mode, smoke_mode, smoke_dir, demo)
+        (shot_dir, test_mode, smoke_mode, smoke_dir, demo, capture_position)
     };
 
     #[cfg(not(debug_assertions))]
-    let (shot_dir, test_mode, smoke_mode, smoke_dir, demo) =
-        (String::new(), String::new(), String::new(), String::new(), String::new());
+    let (shot_dir, test_mode, smoke_mode, smoke_dir, demo, capture_position) =
+        (String::new(), String::new(), String::new(), String::new(), String::new(), 76.0);
 
     #[cfg(not(debug_assertions))]
     // Make Qt Quick use its CPU software renderer in packaged releases.
@@ -99,6 +101,7 @@ pub fn run() {
         .set_initial_property("smokeMode", &QString::from(&smoke_mode))
         .set_initial_property("smokeDir", &QString::from(&smoke_dir))
         .set_initial_property("appVersion", &QString::from(app_version))
+        .set_initial_property("capturePosition", &capture_position)
         .load_qml_from_file("qrc:/zeedle/qml/Main.qml")
         .run();
 }
