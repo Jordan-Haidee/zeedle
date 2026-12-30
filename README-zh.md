@@ -4,7 +4,7 @@
 
 [English](README.md)
 
-Zeedle 是一个原生、快速的本地音乐播放器，支持 MP3、FLAC、WAV 和 Ogg 文件；它也是对当前流行 Rust GUI 的一次不完全 benchmark：同一个播放器分别用 Slint、CPUI、GPUI、Qt、Rune 和 NSH 实现。**默认启用 Slint。** 实测的启动时间、播放 CPU/内存占用与渲染质量见 [BENCHMARKS.md](BENCHMARKS.md)。
+Zeedle 首先是一个极速的原生本地音乐播放器，支持 MP3、FLAC、WAV 和 Ogg 文件；其次，它也是对当前流行 Rust GUI 框架的一次不完全 benchmark：同一个播放器分别用 Slint、CPUI、GPUI、Qt、Rune 和 NSH 实现。六个前端共享完全相同的核心后端——相同的音频解析（并行 Lofty 标签扫描）与 Rodio 播放（实时 FFT）、相同的日志后端和相同的 TOML 配置后端——因此 [BENCHMARKS.md](BENCHMARKS.md) 中测出的每一项差异都只来自 GUI 层。**默认启用 Slint。**
 
 ## 开始播放
 
@@ -34,9 +34,15 @@ Cargo 的 feature 可以叠加。使用 `--no-default-features` 关闭默认的 
 | [Rune](crates/gui/rune/README.md) | 使用固定版本的 Git 依赖 | `rune` |
 | [NSH](crates/gui/nsh/README.zh-CN.md) | 从源码目录执行 `nsh run`，需要 NSH CLI 和 Bun | `nsh` |
 
-## 共享配置
+## 共享后端
 
-[核心模块](crates/core/src/) 管理 Rodio 播放线程、实时 FFT 分析、日志和 TOML 配置。六个前端共用配置文件 `~/.config/zeedle/config.toml` 和日志 `~/.zeedle.log`，默认音乐目录为 `~/Music`。测试时可将 `ZEEDLE_CONFIG_PATH` 指向单独的文件，避免改动日常配置。
+六个前端使用 [核心模块](crates/core/src/) 中完全相同的三类后端，这正是 benchmark 公平的前提：
+
+- **音频解析与播放**——[`library.rs`](crates/core/src/library.rs) 并行扫描目录并用 Lofty 读取标签，排序与搜索算法全前端共享；[`audio.rs`](crates/core/src/audio.rs) 与 [`spectrum.rs`](crates/core/src/spectrum.rs) 管理 Rodio 播放线程与实时 FFT 频谱。
+- **日志后端**——[`logger.rs`](crates/core/src/logger.rs) 中同一套 `env_logger` 配置，所有前端都同时输出到控制台与 `~/.zeedle.log`。
+- **配置后端**——[`config.rs`](crates/core/src/config.rs) 中同一套 TOML 结构，六个前端共用配置文件 `~/.config/zeedle/config.toml`，设置与播放进度可以互相延续。
+
+默认音乐目录为 `~/Music`。测试时可将 `ZEEDLE_CONFIG_PATH` 指向单独的文件，避免改动日常配置。
 
 ## 测试
 
@@ -59,27 +65,33 @@ NSH 界面测试需要先在 `crates/gui/nsh` 内执行 `nsh check`，再按 [Wi
 
 六个前端共用 [Slint 版本号](crates/gui/slint/Cargo.toml)。更新该版本后，执行 `python packager/package.py --sync-version` 同步清单和锁文件。参见[打包指南](packager/README.md)和[安装验证工作流](.github/workflows/release.yml)。
 
-## Slint 截图
+## 截图
 
-### 曲库
+同一音乐库在六个前端中的界面（深色主题）：正在播放同一首歌曲、处于相同进度、实时频谱正在运行——只有 GUI 层不同。
 
-![曲库](assets/p1-zh.png)
+### Slint
 
-### 歌词
+![Slint](assets/gui-slint.png)
 
-![歌词](assets/p2-zh.png)
+### CPUI
 
-### 设置
+![CPUI](assets/gui-cpui.png)
 
-![设置](assets/p3-zh.png)
+### GPUI
 
-### 搜索
+![GPUI](assets/gui-gpui.png)
 
-![搜索](assets/p4-zh.png)
+### Qt
 
-### 元数据编辑
+![Qt](assets/gui-qt.png)
 
-![元数据编辑](assets/p5-zh.png)
+### Rune
+
+![Rune](assets/gui-rune.png)
+
+### NSH
+
+![NSH](assets/gui-nsh.png)
 
 ## 发行说明与许可
 

@@ -4,7 +4,7 @@
 
 [中文](README-zh.md)
 
-Zeedle is a fast, native local music player for MP3, FLAC, WAV and Ogg files — and a hands-on, non-exhaustive benchmark of popular Rust GUI stacks, with the same player implemented in Slint, CPUI, GPUI, Qt, Rune and NSH. **Slint runs by default.** See the [measured startup, playback CPU/memory and rendering results](BENCHMARKS.md).
+Zeedle is, first and foremost, a very fast native local music player for MP3, FLAC, WAV and Ogg files. It is also a hands-on, non-exhaustive benchmark of popular Rust GUI stacks: the same player implemented six times — in Slint, CPUI, GPUI, Qt, Rune and NSH. All six frontends sit on completely identical shared backends in [Core](crates/core/src/) — the same audio parsing (parallel Lofty tag scanning) and Rodio playback with live FFT, the same logging, and the same TOML configuration — so every measured difference in [BENCHMARKS.md](BENCHMARKS.md) comes from the GUI layer alone. **Slint runs by default.**
 
 ## Start playing
 
@@ -34,9 +34,15 @@ Cargo features are additive. Use `--no-default-features` to exclude Slint and `-
 | [Rune](crates/gui/rune/README.md) | Pinned Git dependency | `rune` |
 | [NSH](crates/gui/nsh/README.md) | Runs `nsh run` from source. Requires NSH CLI and Bun | `nsh` |
 
-## Shared settings
+## Shared backends
 
-[Core](crates/core/src/) owns Rodio playback, live FFT analysis, logging and TOML storage. Frontends share `~/.config/zeedle/config.toml` and `~/.zeedle.log`. The default library is `~/Music`. To isolate a test run, set `ZEEDLE_CONFIG_PATH` to a separate file before launching the player.
+Every frontend uses the same three backends from [Core](crates/core/src/), which is what makes the benchmark a fair comparison of GUI stacks:
+
+- **Audio parsing and playback** — [`library.rs`](crates/core/src/library.rs) scans the folder and reads tags with Lofty in parallel, with the shared natural sort and ranked search; [`audio.rs`](crates/core/src/audio.rs) and [`spectrum.rs`](crates/core/src/spectrum.rs) own Rodio playback and the live FFT spectrum.
+- **Logging** — one `env_logger` setup in [`logger.rs`](crates/core/src/logger.rs) writing to the console and `~/.zeedle.log`, identical for every frontend.
+- **Configuration** — one TOML schema in [`config.rs`](crates/core/src/config.rs) at `~/.config/zeedle/config.toml`, shared by all six frontends, so settings and playback state carry across them.
+
+The default library is `~/Music`. To isolate a test run, set `ZEEDLE_CONFIG_PATH` to a separate file before launching the player.
 
 ## Tests
 
@@ -59,27 +65,33 @@ Run `python packager/package.py slint` from the repository root with Python 3.11
 
 All six GUIs share the [Slint version](crates/gui/slint/Cargo.toml). See the [packaging guide](packager/README.md) for dependencies, version updates and the [native build and installation workflow](.github/workflows/release.yml).
 
-## Slint screenshots
+## Screenshots
 
-### Library
+The same library in all six frontends (dark theme), playing the same track at the same position with the live spectrum running — only the GUI layer differs.
 
-![Library](assets/p1.png)
+### Slint
 
-### Lyrics
+![Slint](assets/gui-slint.png)
 
-![Lyrics](assets/p2.png)
+### CPUI
 
-### Settings
+![CPUI](assets/gui-cpui.png)
 
-![Settings](assets/p3.png)
+### GPUI
 
-### Search
+![GPUI](assets/gui-gpui.png)
 
-![Search](assets/p4.png)
+### Qt
 
-### Metadata editor
+![Qt](assets/gui-qt.png)
 
-![Metadata editor](assets/p5.png)
+### Rune
+
+![Rune](assets/gui-rune.png)
+
+### NSH
+
+![NSH](assets/gui-nsh.png)
 
 ## Release notes and licensing
 
