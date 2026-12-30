@@ -148,3 +148,112 @@ impl<M: Setting, S: Setting> Settings<M, S> {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::{
+        fs,
+        path::{Path, PathBuf},
+        time::{SystemTime, UNIX_EPOCH},
+    };
+
+    use super::Settings;
+
+    type Config = Settings<String, String>;
+
+    #[test]
+    fn default_settings_and_location() {
+        let config = Config::default();
+        assert!(config.song_dir.ends_with("Music"));
+        assert_eq!(config.current_song_path, None);
+        assert_eq!(config.progress, 0.0);
+        assert_eq!(config.play_mode, "");
+        assert_eq!(config.sort_key, "");
+        assert!(config.sort_ascending);
+        assert_eq!(config.lang, "");
+        assert!(!config.light_ui);
+        assert!(config.follow_system_theme);
+        assert_eq!(config.volume, 1.0);
+        assert!(config.show_spectrum);
+        assert_eq!(config.current_page, 0);
+        assert!(!config.sidebar_expanded);
+        assert_eq!(config.gallery_viewport_y, 0.0);
+        assert!(!config.close_to_tray);
+
+        assert_eq!(
+            Config::path_for_home(Path::new("/home/tester")),
+            PathBuf::from("/home/tester/.config/zeedle/config.toml")
+        );
+    }
+
+    #[test]
+    fn older_slint_config_uses_defaults_for_later_fields() {
+        let text = r#"
+song_dir = "/music"
+current_song_path = "/music/song.mp3"
+progress = 12.5
+play_mode = "InOrder"
+sort_key = "BySongName"
+sort_ascending = true
+lang = ""
+light_ui = false
+volume = 1.0
+"#;
+
+        let config = Config::from_toml(text).unwrap();
+
+        assert!(!config.follow_system_theme);
+        assert!(!config.show_spectrum);
+        assert_eq!(config.current_page, 0);
+        assert!(!config.sidebar_expanded);
+        assert_eq!(config.gallery_viewport_y, 0.0);
+        assert!(!config.close_to_tray);
+    }
+
+    #[test]
+    fn config_file_handles_missing_invalid_and_saved_settings() {
+        let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let path = std::env::temp_dir().join(format!("zeedle-{}-{nonce}.toml", std::process::id()));
+        assert_eq!(Config::load_at(&path).unwrap(), Config::default());
+
+        let invalid_toml = "volume = [not-valid-toml";
+        fs::write(&path, invalid_toml).unwrap();
+        assert_eq!(Config::load_at(&path).unwrap(), Config::default());
+        assert_eq!(fs::read_to_string(&path).unwrap(), invalid_toml);
+
+        let config = Config {
+            play_mode: "Recursive".into(),
+            sort_key: "BySinger".into(),
+            close_to_tray: true,
+            volume: 0.62,
+            current_page: 3,
+            ..Config::default()
+        };
+
+        config.save_at(&path).unwrap();
+
+        assert_eq!(Config::load_at(&path).unwrap(), config);
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn shared_merge_keeps_remote_untouched_fields_and_local_edits() {
+        let base = Config::default();
+        let mut local = base.clone();
+        local.volume = 0.4;
+        let mut remote = base.clone();
+        remote.current_page = 2;
+        remote.gallery_viewport_y = 120.0;
+
+        let merged = local.merge_shared(&base, &remote);
+
+        assert_eq!(merged.volume, 0.4);
+        assert_eq!(merged.current_page, 2);
+        assert_eq!(merged.gallery_viewport_y, 120.0);
+
+        // A concurrent edit to the same field must not overwrite our local edit.
+        remote.volume = 0.9;
+
+        assert_eq!(local.merge_shared(&base, &remote).volume, 0.4);
+    }
+}

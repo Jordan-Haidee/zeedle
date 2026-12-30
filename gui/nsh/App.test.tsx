@@ -28,11 +28,21 @@ const configFromStorage = (storage: Record<string, string> = {}): AppSettings =>
 /** The settings the app last saved, read the way the app writes them. */
 const savedConfig = () => AppConfig.load();
 
-async function openApp(options: NonNullable<Parameters<typeof open>[1]>) {
+async function openApp(options: NonNullable<Parameters<typeof open>[1]> = {}) {
   const error = AppConfig.save(configFromStorage(options.storage ?? {}));
   if (error) throw new Error(error);
-  return open("./App.tsx", options);
+  return open("./App.tsx", { width: 900, height: 510, platform: "windows", ...options });
 }
+
+const openMusicApp = () =>
+  openApp({
+    colorScheme: "dark",
+    storage: {
+      "zeedle.music-directory": musicDirectory,
+      "zeedle.light-theme": "false",
+      "zeedle.show-spectrum": "false",
+    },
+  });
 
 /** The audio worker's state, as the worker reports it right now. */
 const playback = () => Music.state();
@@ -41,7 +51,7 @@ const playback = () => Music.state();
 const librarySongs = () => Music.scan(musicDirectory);
 
 test("theme toggle stays beside the window controls", async () => {
-  const app = await openApp({ width: 900, height: 510, platform: "windows" });
+  const app = await openApp();
   await app.waitFor("id:theme-toggle");
   const themeToggle = app.layout("id:theme-toggle");
   expect(themeToggle).not.toBe(null);
@@ -53,9 +63,6 @@ test("one pause click stays paused across playback state polls", async () => {
   if (!songs.length)
     throw new Error("The default Music folder must contain a song for this playback test");
   const app = await openApp({
-    width: 900,
-    height: 510,
-    platform: "windows",
     storage: { "zeedle.music-directory": musicDirectory },
   });
   await app.waitFor(`text:${songs[0].songName} - ${songs[0].singer}`);
@@ -70,25 +77,25 @@ test("one pause click stays paused across playback state polls", async () => {
   }
 });
 
-test("the About page NSH link opens in the browser", async () => {
+test("the About page shows the version and opens the NSH link", async () => {
   const app = await openApp({
-    width: 900,
-    height: 510,
-    platform: "windows",
     colorScheme: "dark",
     storage: { "zeedle.light-theme": "false" },
   });
   await app.press("id:nav-4");
   await app.waitFor("id:about-nsh-link");
+  await app.waitFor("text:NSH");
+  expect(app.shows("id:about-nsh-link")).toBe(true);
+  // The version comes from nsh.json via appInfo(), so the About page always
+  // shows a semver rather than a copy that can drift.
+  const versionText = app.texts().find((text) => text.includes("Version:"));
+  expect(versionText).toMatch(/Version:\s*\d+\.\d+\.\d+/);
   await app.press("id:about-nsh-link");
   expect(app.openedUrls()).toContain("https://nsh.dev");
 });
 
 test("a link no app can open shows an error instead of failing silently", async () => {
   const app = await openApp({
-    width: 900,
-    height: 510,
-    platform: "windows",
     colorScheme: "dark",
     storage: { "zeedle.light-theme": "false" },
   });
@@ -139,9 +146,6 @@ test("window close exits by default and hides only when keep-in-tray is enabled"
 
 test("the close to tray setting persists from the settings page", async () => {
   const app = await openApp({
-    width: 900,
-    height: 510,
-    platform: "windows",
     storage: { "zeedle.light-theme": "false" },
   });
   await app.waitFor("id:screen-0");
@@ -159,7 +163,7 @@ test("the close to tray setting persists from the settings page", async () => {
 });
 
 test("the custom title bar close button follows the close to tray setting", async () => {
-  const app = await openApp({ width: 900, height: 510, platform: "windows" });
+  const app = await openApp();
   await app.waitFor("id:screen-0");
   await app.press("id:nav-3");
   await app.waitFor("id:screen-3");
@@ -176,7 +180,7 @@ test("the custom title bar close button follows the close to tray setting", asyn
 });
 
 test("repeat and shuffle replace each other and toggle back to order", async () => {
-  const app = await openApp({ width: 900, height: 510, platform: "windows" });
+  const app = await openApp();
   await app.wait(100);
   for (const [button, expected] of [
     ["control-repeat", "recursive"],
@@ -192,9 +196,6 @@ test("repeat and shuffle replace each other and toggle back to order", async () 
 
 test("navigates between the five Zeedle pages", async () => {
   const app = await openApp({
-    width: 900,
-    height: 510,
-    platform: "windows",
     colorScheme: "dark",
     storage: { "zeedle.light-theme": "false" },
   });
@@ -213,9 +214,6 @@ test("playback shortcuts work from content and stay available to search typing",
   if (!songs.length)
     throw new Error("The default Music folder must contain a song for this keyboard test");
   const app = await openApp({
-    width: 900,
-    height: 510,
-    platform: "windows",
     storage: { "zeedle.music-directory": musicDirectory },
   });
   await app.waitFor(`text:${songs[0].songName} - ${songs[0].singer}`);
@@ -240,9 +238,6 @@ test("cancelling Browse keeps the library and choosing a folder scans it once", 
   const folder = "C:/Music/Selected";
   let dialogs = 0;
   const app = await openApp({
-    width: 900,
-    height: 510,
-    platform: "windows",
     modules: {
       "nsh/desktop": { "FileDialog.openFolder": () => (++dialogs === 1 ? null : folder) },
       "zeedle-nsh/native": {
@@ -267,9 +262,6 @@ test("cancelling Browse keeps the library and choosing a folder scans it once", 
 test("metadata actions open editable and confirmation dialogs", async () => {
   const choices = ["C:/Art/broken.jpg", "C:/Songs/preview.lrc", null];
   const app = await openApp({
-    width: 900,
-    height: 510,
-    platform: "windows",
     storage: { "zeedle.music-directory": musicDirectory },
     modules: {
       "nsh/desktop": { "FileDialog.openFile": () => choices.shift() },
@@ -306,17 +298,7 @@ test("song rows start playback only on double click", async () => {
   const songs = await librarySongs();
   if (!songs.length)
     throw new Error("The default Music folder must contain a song for this playback test");
-  const app = await openApp({
-    width: 900,
-    height: 510,
-    platform: "windows",
-    colorScheme: "dark",
-    storage: {
-      "zeedle.music-directory": musicDirectory,
-      "zeedle.light-theme": "false",
-      "zeedle.show-spectrum": "false",
-    },
-  });
+  const app = await openMusicApp();
 
   await app.waitFor("text:万疆");
   await app.waitFor(`text:${songs[0].songName} - ${songs[0].singer}`);
@@ -329,60 +311,25 @@ test("song rows start playback only on double click", async () => {
   expect(app.texts()).toContain("万疆 - 李玉刚");
 });
 
-test("double clicking the player song info jumps to the lyrics page", async () => {
-  const app = await openApp({
-    width: 900,
-    height: 510,
-    platform: "windows",
-    colorScheme: "dark",
-    storage: {
-      "zeedle.music-directory": musicDirectory,
-      "zeedle.light-theme": "false",
-      "zeedle.show-spectrum": "false",
-    },
-  });
+test("double clicking the player song info or time jumps to the lyrics page", async () => {
+  const app = await openMusicApp();
 
-  await app.waitFor("id:player-song-info");
-  await app.press("id:player-song-info");
-  await app.wait(600);
-  expect(app.shows("id:screen-2")).toBe(false);
+  for (const target of ["id:player-song-info", "id:player-time"] as const) {
+    await app.waitFor(target);
+    await app.press(target);
+    await app.wait(600);
+    expect(app.shows("id:screen-2")).toBe(false);
 
-  await app.press("id:player-song-info");
-  await app.press("id:player-song-info");
-  await app.waitFor("id:screen-2");
-});
-
-test("double clicking the player time jumps to the lyrics page", async () => {
-  const app = await openApp({
-    width: 900,
-    height: 510,
-    platform: "windows",
-    colorScheme: "dark",
-    storage: {
-      "zeedle.music-directory": musicDirectory,
-      "zeedle.light-theme": "false",
-      "zeedle.show-spectrum": "false",
-    },
-  });
-
-  await app.waitFor("id:player-time");
-  await app.press("id:player-time");
-  await app.press("id:player-time");
-  await app.waitFor("id:screen-2");
+    await app.press(target);
+    await app.press(target);
+    await app.waitFor("id:screen-2");
+    await app.press("id:nav-0");
+    await app.waitFor("id:screen-0");
+  }
 });
 
 test("double clicking the lyrics background returns to the gallery", async () => {
-  const app = await openApp({
-    width: 900,
-    height: 510,
-    platform: "windows",
-    colorScheme: "dark",
-    storage: {
-      "zeedle.music-directory": musicDirectory,
-      "zeedle.light-theme": "false",
-      "zeedle.show-spectrum": "false",
-    },
-  });
+  const app = await openMusicApp();
 
   await app.press("id:nav-2");
   await app.waitFor("id:screen-2");
@@ -393,17 +340,7 @@ test("double clicking the lyrics background returns to the gallery", async () =>
 });
 
 test("double clicking a lyric line keeps the lyrics page open", async () => {
-  const app = await openApp({
-    width: 900,
-    height: 510,
-    platform: "windows",
-    colorScheme: "dark",
-    storage: {
-      "zeedle.music-directory": musicDirectory,
-      "zeedle.light-theme": "false",
-      "zeedle.show-spectrum": "false",
-    },
-  });
+  const app = await openMusicApp();
 
   await app.waitFor("text:Love Story");
   await app.press("text:Love Story");
@@ -418,17 +355,7 @@ test("double clicking a lyric line keeps the lyrics page open", async () => {
 });
 
 test("pressing a lyric seeks the playing song", async () => {
-  const app = await openApp({
-    width: 900,
-    height: 510,
-    platform: "windows",
-    colorScheme: "dark",
-    storage: {
-      "zeedle.music-directory": musicDirectory,
-      "zeedle.light-theme": "false",
-      "zeedle.show-spectrum": "false",
-    },
-  });
+  const app = await openMusicApp();
 
   await app.waitFor("text:Love Story");
   await app.press("text:Love Story");
@@ -460,9 +387,6 @@ test("lyric seek is retained before playback starts", async () => {
 
   Music.stop();
   const app = await openApp({
-    width: 900,
-    height: 510,
-    platform: "windows",
     colorScheme: "dark",
     storage: {
       "zeedle.music-directory": directory,
@@ -492,9 +416,6 @@ test("playback keeps the active lyric in the visible list", async () => {
     lyricItems.filter((line) => line.time > 0 && line.time <= targetTime).map((line) => line.time),
   ).size;
   const app = await openApp({
-    width: 900,
-    height: 510,
-    platform: "windows",
     colorScheme: "dark",
     storage: {
       "zeedle.music-directory": directory,
@@ -513,36 +434,8 @@ test("playback keeps the active lyric in the visible list", async () => {
   expect(app.shows("id:lyric-active")).toBe(true);
 });
 
-test("the About page shows the NSH browser link", async () => {
-  const app = await openApp({
-    width: 900,
-    height: 510,
-    platform: "windows",
-    colorScheme: "dark",
-    storage: { "zeedle.light-theme": "false" },
-  });
-  await app.wait(100);
-  await app.press("id:nav-4");
-  await app.waitFor("text:NSH");
-  expect(app.shows("id:about-nsh-link")).toBe(true);
-  // The version comes from nsh.json via appInfo(), so the About page always
-  // shows a semver rather than a copy that can drift.
-  const versionText = app.texts().find((text) => text.includes("Version:"));
-  expect(versionText).toMatch(/Version:\s*\d+\.\d+\.\d+/);
-});
-
 test("clicking the progress bar seeks the playing song", async () => {
-  const app = await openApp({
-    width: 900,
-    height: 510,
-    platform: "windows",
-    colorScheme: "dark",
-    storage: {
-      "zeedle.music-directory": musicDirectory,
-      "zeedle.light-theme": "false",
-      "zeedle.show-spectrum": "false",
-    },
-  });
+  const app = await openMusicApp();
 
   await app.waitFor("text:一眼万年");
   await app.press("text:一眼万年");
@@ -557,17 +450,7 @@ test("clicking the progress bar seeks the playing song", async () => {
 });
 
 test("dragging the progress slider seeks when the drag ends", async () => {
-  const app = await openApp({
-    width: 900,
-    height: 510,
-    platform: "windows",
-    colorScheme: "dark",
-    storage: {
-      "zeedle.music-directory": musicDirectory,
-      "zeedle.light-theme": "false",
-      "zeedle.show-spectrum": "false",
-    },
-  });
+  const app = await openMusicApp();
 
   await app.waitFor("text:一眼万年");
   await app.press("text:一眼万年");
@@ -591,17 +474,7 @@ test("dragging the progress slider seeks when the drag ends", async () => {
 });
 
 test("dragging the volume slider changes playback volume when the drag ends", async () => {
-  const app = await openApp({
-    width: 900,
-    height: 510,
-    platform: "windows",
-    colorScheme: "dark",
-    storage: {
-      "zeedle.music-directory": musicDirectory,
-      "zeedle.light-theme": "false",
-      "zeedle.show-spectrum": "false",
-    },
-  });
+  const app = await openMusicApp();
 
   await app.waitFor("text:一眼万年");
   await app.hover("id:volume-control");
@@ -621,9 +494,6 @@ test("dragging the volume slider changes playback volume when the drag ends", as
 
 test("mounted settings restyle when the system appearance changes", async () => {
   const app = await openApp({
-    width: 900,
-    height: 510,
-    platform: "windows",
     colorScheme: "dark",
   });
 
@@ -641,9 +511,6 @@ test("mounted settings restyle when the system appearance changes", async () => 
 
 test("turning off system-follow pins the current appearance", async () => {
   const app = await openApp({
-    width: 900,
-    height: 510,
-    platform: "windows",
     colorScheme: "dark",
     storage: { "zeedle.light-theme": "false" },
   });

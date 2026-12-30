@@ -3642,6 +3642,16 @@ mod ui_tests {
 
     use super::{AppView, Page, i18n::Language};
 
+    fn test_window(width: f32, height: f32) -> WindowOptions {
+        WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                Default::default(),
+                size(px(width), px(height)),
+            ))),
+            ..Default::default()
+        }
+    }
+
     #[gpui_kit::test]
     async fn search_shows_ranked_matches_and_zero_results(cx: &mut TestAppContext) {
         cx.update(gpui_kit::init);
@@ -3962,23 +3972,13 @@ mod ui_tests {
         cx.update(gpui_kit::init);
         let (handle, _) = cx
             .update(|cx| {
-                gpui_kit::open_window(
-                    WindowOptions {
-                        window_bounds: Some(WindowBounds::Windowed(Bounds::new(
-                            Default::default(),
-                            size(px(900.), px(510.)),
-                        ))),
-                        ..Default::default()
-                    },
-                    cx,
-                    |window, cx| {
-                        cx.new(|cx| {
-                            let mut view = tracked_view(window, cx);
-                            view.page = Page::Gallery;
-                            view
-                        })
-                    },
-                )
+                gpui_kit::open_window(test_window(900., 510.), cx, |window, cx| {
+                    cx.new(|cx| {
+                        let mut view = tracked_view(window, cx);
+                        view.page = Page::Gallery;
+                        view
+                    })
+                })
             })
             .await
             .expect("open test window");
@@ -4058,17 +4058,9 @@ mod ui_tests {
         cx.update(gpui_kit::init);
         let (handle, _) = cx
             .update(|cx| {
-                gpui_kit::open_window(
-                    WindowOptions {
-                        window_bounds: Some(WindowBounds::Windowed(Bounds::new(
-                            Default::default(),
-                            size(px(900.), px(510.)),
-                        ))),
-                        ..Default::default()
-                    },
-                    cx,
-                    |window, cx| cx.new(|cx| tracked_view(window, cx)),
-                )
+                gpui_kit::open_window(test_window(900., 510.), cx, |window, cx| {
+                    cx.new(|cx| tracked_view(window, cx))
+                })
             })
             .await
             .expect("open test window");
@@ -4344,35 +4336,33 @@ mod ui_tests {
     }
 
     #[gpui_kit::test]
-    async fn volume_slider_stays_inside_the_player_controls(cx: &mut TestAppContext) {
+    async fn volume_slider_layout_at_minimum_and_fullscreen_sizes(cx: &mut TestAppContext) {
         cx.update(gpui_kit::init);
-        let (handle, _) = cx
-            .update(|cx| {
-                gpui_kit::open_window(
-                    WindowOptions {
-                        window_bounds: Some(WindowBounds::Windowed(Bounds::new(
-                            Default::default(),
-                            size(px(850.), px(500.)),
-                        ))),
-                        ..Default::default()
-                    },
-                    cx,
-                    |window, cx| {
+        for (width, height) in [(850., 500.), (1920., 1080.)] {
+            let (handle, _) = cx
+                .update(|cx| {
+                    gpui_kit::open_window(test_window(width, height), cx, |window, cx| {
                         cx.new(|cx| {
                             let mut view = tracked_view(window, cx);
                             view.page = Page::Gallery;
                             view.volume = 0.35;
                             view
                         })
-                    },
-                )
-            })
-            .await
-            .expect("open test window");
-        cx.update_window(handle, |_, window, cx| {
+                    })
+                })
+                .await
+                .expect("open test window");
+            cx.update_window(handle, |_, window, cx| {
             window.render_frame(cx);
             window.hover("volume-control", cx);
             window.render_frame(cx);
+            let icon = window.find("volume-icon").bounds();
+            let slider = window.find("volume-seek-slider").bounds();
+            let distance = slider.center().x - icon.center().x;
+            assert!(
+                distance.as_f32() <= 40.0,
+                "volume slider should stay beside the icon at {width}x{height}, got {distance:?}"
+            );
             let control = window.find("volume-control").bounds();
             let track = window.find("volume-track").bounds();
             let fill = window.find("volume-fill").bounds();
@@ -4407,6 +4397,7 @@ mod ui_tests {
             );
         })
         .unwrap();
+        }
     }
 
     #[gpui_kit::test]
@@ -4490,260 +4481,110 @@ mod ui_tests {
         .unwrap();
     }
 
-    #[gpui_kit::test]
-    async fn fullscreen_volume_slider_stays_next_to_the_icon(cx: &mut TestAppContext) {
-        cx.update(gpui_kit::init);
-        let (handle, _) = cx
-            .update(|cx| {
-                gpui_kit::open_window(
-                    WindowOptions {
-                        window_bounds: Some(WindowBounds::Windowed(Bounds::new(
-                            Default::default(),
-                            size(px(1920.), px(1080.)),
-                        ))),
-                        ..Default::default()
-                    },
-                    cx,
-                    |window, cx| {
-                        cx.new(|cx| {
-                            let mut view = tracked_view(window, cx);
-                            view.page = Page::Gallery;
-                            view
-                        })
-                    },
-                )
+    fn scroll_test_songs() -> Vec<super::Song> {
+        (1..=40)
+            .map(|index| super::Song {
+                id: format!("song-{index}"),
+                title: format!("Song {index:02}"),
+                artist: "Artist".into(),
+                seconds: 120 + index as u32,
+                duration_secs: 120.0 + index as f32,
+                path: std::path::PathBuf::from(format!("song-{index}")),
             })
-            .await
-            .expect("open test window");
-        cx.update_window(handle, |_, window, cx| {
-            window.render_frame(cx);
-            window.hover("volume-control", cx);
-            window.render_frame(cx);
-            let icon = window.find("volume-icon").bounds();
-            let slider = window.find("volume-seek-slider").bounds();
-            let distance = slider.center().x - icon.center().x;
-            assert!(
-                distance.as_f32() <= 40.0,
-                "volume slider should stay beside the icon at full width, got {distance:?}"
-            );
-        })
-        .unwrap();
+            .collect()
     }
 
     #[gpui_kit::test]
-    async fn theme_keeps_overflow_scrollbars_always_visible(cx: &mut TestAppContext) {
-        cx.update(|cx| {
-            gpui_kit::init(cx);
-            super::theme::apply(false, cx);
-            assert_eq!(
-                cx.theme().scrollbar_mode,
-                gpui_kit::component::scroll::ScrollbarMode::Always
-            );
-        });
-    }
-
-    #[gpui_kit::test]
-    async fn gallery_list_scrolls_and_exposes_a_scrollbar(cx: &mut TestAppContext) {
+    async fn overflowing_lists_scroll_under_fixed_scrollbars(cx: &mut TestAppContext) {
         cx.update(gpui_kit::init);
-        let (handle, view) = cx
-            .update(|cx| {
-                gpui_kit::open_window(
-                    WindowOptions {
-                        window_bounds: Some(WindowBounds::Windowed(Bounds::new(
-                            Default::default(),
-                            size(px(900.), px(510.)),
-                        ))),
-                        ..Default::default()
-                    },
-                    cx,
-                    |window, cx| {
+        for (page, list_id, bar_id, delta) in [
+            (Page::Gallery, "gallery-song-list", "gallery-scrollbar", -120.),
+            (Page::Search, "search-song-list", "search-scrollbar", -120.),
+            (Page::Lyrics, "lyrics-list", "lyrics-scrollbar", -160.),
+        ] {
+            let (handle, view) = cx
+                .update(|cx| {
+                    gpui_kit::open_window(test_window(900., 510.), cx, move |window, cx| {
                         cx.new(|cx| {
                             let mut view = AppView::new(window, cx);
-                            view.page = Page::Gallery;
-                            view.songs = (1..=40)
-                                .map(|index| super::Song {
-                                    id: format!("song-{index}"),
-                                    title: format!("Song {index:02}"),
+                            view.page = page;
+                            if page == Page::Lyrics {
+                                view.expanded = true;
+                                view.songs = vec![super::Song {
+                                    id: "moon".into(),
+                                    title: "Moon".into(),
                                     artist: "Artist".into(),
-                                    seconds: 120 + index as u32,
-                                    duration_secs: 120.0 + index as f32,
-                                    path: std::path::PathBuf::from(format!("song-{index}")),
-                                })
-                                .collect();
+                                    seconds: 205,
+                                    duration_secs: 205.0,
+                                    path: std::path::PathBuf::from("moon"),
+                                }];
+                                view.current_path = Some(std::path::PathBuf::from("moon"));
+                                view.lyrics = (0..40)
+                                    .map(|index| super::LyricLine {
+                                        id: format!("line-{index}"),
+                                        time: index as f32,
+                                        text: format!("Lyric line {index:02}"),
+                                    })
+                                    .collect();
+                            } else {
+                                view.songs = scroll_test_songs();
+                                if page == Page::Search {
+                                    view.search.update(cx, |input, cx| {
+                                        input.set_value("Song".to_owned(), window, cx)
+                                    });
+                                }
+                            }
                             view
                         })
-                    },
-                )
+                    })
+                })
+                .await
+                .expect("open test window");
+            cx.update_window(handle, |_, window, cx| {
+                window.render_frame(cx);
+                let scroll = match page {
+                    Page::Gallery => view.read(cx).gallery_scroll.0.borrow().base_handle.clone(),
+                    Page::Search => view.read(cx).search_scroll.0.borrow().base_handle.clone(),
+                    Page::Lyrics => view.read(cx).lyrics_scroll.clone(),
+                    _ => unreachable!(),
+                };
+                assert!(scroll.max_offset().y > px(0.), "{list_id} must overflow");
+                let list = window.find(list_id).bounds();
+                let bar = window.find(bar_id);
+                assert_eq!(bar.bounds(), list, "{bar_id} must overlay the viewport");
+                assert!(
+                    !bar.path().iter().any(|segment| matches!(
+                        segment, ElementId::Name(name) if name.as_ref() == list_id
+                    )),
+                    "{bar_id} must be a sibling of the scroll area"
+                );
+                if page == Page::Gallery {
+                    assert!(
+                        window.try_find("song:song-1").is_some(),
+                        "the first visible row should be realized"
+                    );
+                    assert!(
+                        window.try_find("song:song-40").is_none(),
+                        "off-screen rows must stay virtualized"
+                    );
+                    let from = point(list.right() - px(6.), list.top() + px(20.));
+                    window.pointer_move(from, None, cx);
+                    window.pointer_down(from, MouseButton::Left, cx);
+                    window.pointer_move(from + point(px(0.), px(80.)), Some(MouseButton::Left), cx);
+                    window.render_frame(cx);
+                    assert!(
+                        scroll.offset().y < px(-40.),
+                        "dragging the thumb must keep seeking the list"
+                    );
+                    window.pointer_up(from + point(px(0.), px(80.)), MouseButton::Left, cx);
+                }
+                window.scroll(list_id, ScrollDelta::Pixels(point(px(0.), px(delta))), cx);
+                window.render_frame(cx);
+                assert!(scroll.offset().y < px(0.), "{list_id} must scroll");
+                assert_eq!(window.find(bar_id).bounds(), list, "{bar_id} must stay anchored");
             })
-            .await
-            .expect("open test window");
-        cx.update_window(handle, |_, window, cx| {
-            window.render_frame(cx);
-            assert!(
-                view.read(cx).gallery_scroll.0.borrow().base_handle.max_offset().y > px(0.),
-                "forty songs must overflow the gallery viewport"
-            );
-            let list = window.find("gallery-song-list").bounds();
-            let bar = window.find("gallery-scrollbar");
-            assert_eq!(bar.bounds(), list, "the bar overlays the list viewport");
-            assert!(
-                window.try_find("song:song-1").is_some(),
-                "the first visible row should be realized"
-            );
-            assert!(
-                window.try_find("song:song-40").is_none(),
-                "off-screen rows must stay virtualized"
-            );
-            assert!(
-                !bar.path().iter().any(|segment| matches!(
-                    segment,
-                    ElementId::Name(name) if name.as_ref() == "gallery-song-list"
-                )),
-                "the scrollbar must be a sibling of the scroll area: GPUI Fast's \
-                 scroll layers translate a scroll area's children with the offset"
-            );
-            let from = point(list.right() - px(6.), list.top() + px(20.));
-            window.pointer_move(from, None, cx);
-            window.pointer_down(from, MouseButton::Left, cx);
-            window.pointer_move(from + point(px(0.), px(80.)), Some(MouseButton::Left), cx);
-            window.render_frame(cx);
-            assert!(
-                view.read(cx).gallery_scroll.0.borrow().base_handle.offset().y < px(-40.),
-                "dragging the thumb must keep seeking the list"
-            );
-            window.pointer_up(from + point(px(0.), px(80.)), MouseButton::Left, cx);
-
-            window.scroll("gallery-song-list", ScrollDelta::Pixels(point(px(0.), px(-120.))), cx);
-            window.render_frame(cx);
-            assert!(view.read(cx).gallery_scroll.0.borrow().base_handle.offset().y < px(0.));
-            assert_eq!(
-                window.find("gallery-scrollbar").bounds(),
-                list,
-                "the scrollbar stays anchored to the viewport while the list scrolls"
-            );
-        })
-        .unwrap();
-    }
-
-    #[gpui_kit::test]
-    async fn search_list_scrolls_and_exposes_a_scrollbar(cx: &mut TestAppContext) {
-        cx.update(gpui_kit::init);
-        let (handle, view) = cx
-            .update(|cx| {
-                gpui_kit::open_window(
-                    WindowOptions {
-                        window_bounds: Some(WindowBounds::Windowed(Bounds::new(
-                            Default::default(),
-                            size(px(900.), px(510.)),
-                        ))),
-                        ..Default::default()
-                    },
-                    cx,
-                    |window, cx| {
-                        cx.new(|cx| {
-                            let mut view = AppView::new(window, cx);
-                            view.page = Page::Search;
-                            view.songs = (1..=40)
-                                .map(|index| super::Song {
-                                    id: format!("song-{index}"),
-                                    title: format!("Song {index:02}"),
-                                    artist: "Artist".into(),
-                                    seconds: 120 + index as u32,
-                                    duration_secs: 120.0 + index as f32,
-                                    path: std::path::PathBuf::from(format!("song-{index}")),
-                                })
-                                .collect();
-                            view.search.update(cx, |input, cx| {
-                                input.set_value("Song".to_owned(), window, cx)
-                            });
-                            view
-                        })
-                    },
-                )
-            })
-            .await
-            .expect("open test window");
-        cx.update_window(handle, |_, window, cx| {
-            window.render_frame(cx);
-            assert!(
-                view.read(cx).search_scroll.0.borrow().base_handle.max_offset().y > px(0.),
-                "forty search results must overflow the search viewport"
-            );
-            window.scroll("search-song-list", ScrollDelta::Pixels(point(px(0.), px(-120.))), cx);
-            window.render_frame(cx);
-            assert!(view.read(cx).search_scroll.0.borrow().base_handle.offset().y < px(0.));
-        })
-        .unwrap();
-    }
-
-    #[gpui_kit::test]
-    async fn lyrics_list_scrolls_and_exposes_a_scrollbar(cx: &mut TestAppContext) {
-        cx.update(gpui_kit::init);
-        let (handle, view) = cx
-            .update(|cx| {
-                gpui_kit::open_window(
-                    WindowOptions {
-                        window_bounds: Some(WindowBounds::Windowed(Bounds::new(
-                            Default::default(),
-                            size(px(900.), px(510.)),
-                        ))),
-                        ..Default::default()
-                    },
-                    cx,
-                    |window, cx| {
-                        cx.new(|cx| {
-                            let mut view = AppView::new(window, cx);
-                            view.page = Page::Lyrics;
-                            view.expanded = true;
-                            view.songs = vec![super::Song {
-                                id: "moon".into(),
-                                title: "Moon".into(),
-                                artist: "Artist".into(),
-                                seconds: 205,
-                                duration_secs: 205.0,
-                                path: std::path::PathBuf::from("moon"),
-                            }];
-                            view.current_path = Some(std::path::PathBuf::from("moon"));
-                            view.lyrics = (0..40)
-                                .map(|index| super::LyricLine {
-                                    id: format!("line-{index}"),
-                                    time: index as f32,
-                                    text: format!("Lyric line {index:02}"),
-                                })
-                                .collect();
-                            view
-                        })
-                    },
-                )
-            })
-            .await
-            .expect("open test window");
-        cx.update_window(handle, |_, window, cx| {
-            window.render_frame(cx);
-            assert!(
-                view.read(cx).lyrics_scroll.max_offset().y > px(0.),
-                "forty lyric lines must overflow the lyrics viewport"
-            );
-            let list = window.find("lyrics-list").bounds();
-            let bar = window.find("lyrics-scrollbar");
-            assert_eq!(bar.bounds(), list, "the bar overlays the lyrics viewport");
-            assert!(
-                !bar.path().iter().any(|segment| matches!(
-                    segment,
-                    ElementId::Name(name) if name.as_ref() == "lyrics-list"
-                )),
-                "the scrollbar must be a sibling of the scroll area"
-            );
-            window.scroll("lyrics-list", ScrollDelta::Pixels(point(px(0.), px(-160.))), cx);
-            window.render_frame(cx);
-            assert!(view.read(cx).lyrics_scroll.offset().y < px(0.));
-            assert_eq!(
-                window.find("lyrics-scrollbar").bounds(),
-                list,
-                "the scrollbar stays anchored to the viewport while the lyrics scroll"
-            );
-        })
-        .unwrap();
+            .unwrap();
+        }
     }
 
     #[gpui_kit::test]
@@ -4787,23 +4628,13 @@ mod ui_tests {
         });
         let (handle, _) = cx
             .update(|cx| {
-                gpui_kit::open_window(
-                    WindowOptions {
-                        window_bounds: Some(WindowBounds::Windowed(Bounds::new(
-                            Default::default(),
-                            size(px(900.), px(510.)),
-                        ))),
-                        ..Default::default()
-                    },
-                    cx,
-                    |window, cx| {
-                        cx.new(|cx| {
-                            let mut view = AppView::new(window, cx);
-                            view.page = Page::Gallery;
-                            view
-                        })
-                    },
-                )
+                gpui_kit::open_window(test_window(900., 510.), cx, |window, cx| {
+                    cx.new(|cx| {
+                        let mut view = AppView::new(window, cx);
+                        view.page = Page::Gallery;
+                        view
+                    })
+                })
             })
             .await
             .expect("open test window");
@@ -4833,23 +4664,13 @@ mod ui_tests {
         cx.update(gpui_kit::init);
         let (handle, _) = cx
             .update(|cx| {
-                gpui_kit::open_window(
-                    WindowOptions {
-                        window_bounds: Some(WindowBounds::Windowed(Bounds::new(
-                            Default::default(),
-                            size(px(900.), px(510.)),
-                        ))),
-                        ..Default::default()
-                    },
-                    cx,
-                    |window, cx| {
-                        cx.new(|cx| {
-                            let mut view = tracked_view(window, cx);
-                            view.page = Page::Settings;
-                            view
-                        })
-                    },
-                )
+                gpui_kit::open_window(test_window(900., 510.), cx, |window, cx| {
+                    cx.new(|cx| {
+                        let mut view = tracked_view(window, cx);
+                        view.page = Page::Settings;
+                        view
+                    })
+                })
             })
             .await
             .expect("open test window");
@@ -4998,17 +4819,9 @@ mod ui_tests {
         });
         let (handle, _) = cx
             .update(|cx| {
-                gpui_kit::open_window(
-                    WindowOptions {
-                        window_bounds: Some(WindowBounds::Windowed(Bounds::new(
-                            Default::default(),
-                            size(px(850.), px(500.)),
-                        ))),
-                        ..Default::default()
-                    },
-                    cx,
-                    |window, cx| cx.new(|cx| AppView::new(window, cx)),
-                )
+                gpui_kit::open_window(test_window(850., 500.), cx, |window, cx| {
+                    cx.new(|cx| AppView::new(window, cx))
+                })
             })
             .await
             .expect("open test window");
@@ -5054,17 +4867,9 @@ mod ui_tests {
         cx.update(gpui_kit::init);
         let (handle, view) = cx
             .update(|cx| {
-                gpui_kit::open_window(
-                    WindowOptions {
-                        window_bounds: Some(WindowBounds::Windowed(Bounds::new(
-                            Default::default(),
-                            size(px(900.), px(510.)),
-                        ))),
-                        ..Default::default()
-                    },
-                    cx,
-                    |window, cx| cx.new(|cx| AppView::new(window, cx)),
-                )
+                gpui_kit::open_window(test_window(900., 510.), cx, |window, cx| {
+                    cx.new(|cx| AppView::new(window, cx))
+                })
             })
             .await
             .expect("open test window");

@@ -199,10 +199,12 @@ mod tests {
         assert_eq!(palette(true).background, 0x141414);
         assert_eq!(palette(true).panel, 0x272727);
         assert_eq!(palette(true).primary, 0x6cc4ff);
+        assert_eq!(palette(false).primary_foreground, 0xffffff);
+        assert_eq!(palette(true).primary_foreground, 0x141414);
     }
 
     #[test]
-    fn controls_have_a_visible_surface_and_outline_in_both_appearances() {
+    fn controls_and_text_meet_contrast_requirements_in_both_appearances() {
         for palette in [palette(false), palette(true)] {
             assert!(channel_distance(palette.button, palette.panel) >= 4);
             assert!(channel_distance(palette.button, palette.input_border) >= 20);
@@ -212,12 +214,7 @@ mod tests {
             assert!(contrast_ratio(palette.button, palette.background) <= 1.6);
             assert!(contrast_ratio(palette.button, palette.panel) <= 1.6);
             assert!(contrast_ratio(palette.input_border, palette.panel) <= 1.6);
-        }
-    }
 
-    #[test]
-    fn filled_action_foregrounds_meet_text_contrast() {
-        for palette in [palette(false), palette(true)] {
             assert!(contrast_ratio(palette.button, palette.foreground) >= 4.5);
             assert!(contrast_ratio(palette.primary, palette.primary_foreground) >= 4.5);
             assert!(contrast_ratio(palette.danger, palette.danger_foreground) >= 4.5);
@@ -254,16 +251,6 @@ mod tests {
 }
 
 #[cfg(test)]
-mod contrast_tests {
-    use super::palette;
-    #[test]
-    fn reference_primary_foreground_depends_on_appearance() {
-        assert_eq!(palette(false).primary_foreground, 0xffffff);
-        assert_eq!(palette(true).primary_foreground, 0x141414);
-    }
-}
-
-#[cfg(test)]
 mod resolved_theme_tests {
     use gpui_kit::{TestAppContext, component::Theme, rgb};
 
@@ -276,6 +263,10 @@ mod resolved_theme_tests {
             cx.update(|cx| {
                 apply(dark, cx);
                 let theme = Theme::global(cx);
+                assert_eq!(
+                    theme.scrollbar_mode,
+                    gpui_kit::component::scroll::ScrollbarMode::Always
+                );
                 let palette = palette(dark);
                 let primary: gpui_kit::Hsla = rgb(palette.primary).into();
                 let primary_foreground: gpui_kit::Hsla = rgb(palette.primary_foreground).into();
