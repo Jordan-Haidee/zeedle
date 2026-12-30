@@ -87,12 +87,13 @@ public static class NativeWindowConstraintsProbe {
 }
 '@
 
-$appName = (Get-Content nsh.json -Raw | ConvertFrom-Json).name
-if (!$AppDirectory) { $AppDirectory = ".nsh/out/$appName" }
-# The package renames the runner to its executable name, so take it from the directory.
-$executable = Get-ChildItem -LiteralPath $appDirectory -Filter *.exe -File | Select-Object -First 1
-if (!$executable) { throw "Missing packaged executable in $appDirectory" }
-$executable = $executable.FullName
+if (!$AppDirectory) {
+  $appName = (Get-Content nsh.json -Raw | ConvertFrom-Json).name
+  $AppDirectory = ".nsh/out/$appName"
+}
+# Inno Setup also writes unins000.exe here. Launch only the application.
+$executable = Join-Path $AppDirectory 'zeedle-nsh.exe'
+if (!(Test-Path -LiteralPath $executable -PathType Leaf)) { throw "Missing zeedle-nsh.exe in $AppDirectory" }
 
 $process = Start-Process -FilePath (Resolve-Path -LiteralPath $executable).Path -PassThru
 try {

@@ -103,7 +103,7 @@ jobs:
         with:
           version: 6.12.1
           arch: ${{ runner.os == 'Windows' && 'win64_msvc2022_64' || runner.os == 'macOS' && 'clang_64' || 'linux_gcc_64' }}
-          archives: qtbase qtdeclarative
+          archives: qtbase qtdeclarative qtsvg
           aqtsource: git+https://github.com/miurahr/aqtinstall.git@076e1659807d0b362a3ed684d54c2e9c775eb9c7
       - name: Install Qt's ICU runtime
         if: matrix.gui == 'qt' && runner.os == 'Linux'
@@ -115,6 +115,7 @@ jobs:
         if: runner.os == 'Linux'
         run: xvfb-run -a python packager/package.py "$GUI"
       - name: Install, launch and uninstall
+        timeout-minutes: 5
         if: runner.os == 'Windows'
         run: ./packager/test-windows.ps1 -Gui $env:GUI
       - name: Install in a clean Ubuntu container and launch under Xvfb

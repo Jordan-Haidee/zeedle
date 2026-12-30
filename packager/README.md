@@ -16,7 +16,7 @@ Replace `slint` with `cpui`, `gpui`, `qt`, `rune` or `nsh`. The command builds a
 
 The [workflow](../.github/workflows/release.yml) installs platform dependencies. All GUIs target Windows x64, Linux x64 and macOS ARM64. Slint, CPUI and GPUI also target Windows ARM64, Linux ARM64 and Intel macOS.
 
-Qt needs the Qt 6.12.1 desktop SDK with qtbase and qtdeclarative. Export `QT_ROOT_DIR` and add its `bin` directory to PATH. The Linux build also needs `ICU73_LIBRARY_DIR` and `ICU73_LICENSE_PATH` for the ICU runtime and license. See [icu.sh](icu.sh) for the checked archive and paths.
+Qt needs the Qt 6.12.1 desktop SDK with qtbase, qtdeclarative and qtsvg. Export `QT_ROOT_DIR` and add its `bin` directory to PATH. The Linux build also needs `ICU73_LIBRARY_DIR` and `ICU73_LICENSE_PATH` for the ICU runtime and license. See [icu.sh](icu.sh) for the checked archive and paths.
 
 NSH needs Bun and NSH 0.11.1. The CLI constructs the native host and TSX bundle in a temporary directory. The distribution scripts use the entire application tree. Do not ship the development launcher from Cargo.
 

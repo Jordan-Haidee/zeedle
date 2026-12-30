@@ -48,12 +48,13 @@ public class StartupProbe {
   }
 }
 '@
-$appName = (Get-Content nsh.json -Raw | ConvertFrom-Json).name
-# The package renames the runner to its executable name, so take it from the directory.
-if (!$AppDirectory) { $AppDirectory = ".nsh/out/$appName" }
-$executable = Get-ChildItem -LiteralPath $AppDirectory -Filter *.exe -File | Select-Object -First 1
-if (!$executable) { throw "Missing packaged executable in $AppDirectory" }
-$appPath = $executable.FullName
+if (!$AppDirectory) {
+  $appName = (Get-Content nsh.json -Raw | ConvertFrom-Json).name
+  $AppDirectory = ".nsh/out/$appName"
+}
+# Inno Setup also writes unins000.exe here. Launch only the application.
+$appPath = Join-Path $AppDirectory 'zeedle-nsh.exe'
+if (!(Test-Path -LiteralPath $appPath -PathType Leaf)) { throw "Missing zeedle-nsh.exe in $AppDirectory" }
 [void][StartupProbe]::SetThreadDpiAwarenessContext([IntPtr](-4))
 $launched = [Diagnostics.Process]::Start($appPath)
 $timer = [Diagnostics.Stopwatch]::StartNew()
