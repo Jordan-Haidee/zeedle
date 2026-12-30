@@ -80,3 +80,7 @@ NSH 界面测试需要先在 `gui/nsh` 内执行 `nsh check`，再按 [Windows �
 ### 元数据编辑
 
 ![元数据编辑](assets/p5-zh.png)
+
+## 发行说明与许可
+
+查看 [0.8.0 发行说明](releases/0.8.0.md) 和[七个 crate 的更新记录与许可说明](LICENSING.md)。Core 与六个前端的自有源码均采用 MIT 许可。包含 Slint 的完整应用按 GPLv3 分发。第三方组件保留各自的许可。

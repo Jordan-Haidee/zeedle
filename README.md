@@ -80,3 +80,7 @@ All six GUIs share the [Slint version](gui/slint/Cargo.toml). See the [packaging
 ### Metadata editor
 
 ![Metadata editor](assets/p5.png)
+
+## Release notes and licensing
+
+Read the [0.8.0 release notes](releases/0.8.0.md) and the [seven crate changelogs and license guide](LICENSING.md). Original code in core and all six frontend crates is available under MIT. The combined Slint application is distributed under GPLv3. Third-party components retain their own terms.

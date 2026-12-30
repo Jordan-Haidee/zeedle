@@ -31,3 +31,7 @@ Windows installers end in `-windows-x64-setup.exe` or `-windows-arm64-setup.exe`
 Leave `mac_worker` unchecked for normal dispatches. Each Mac build runs separately. The monitor cancels only builds still waiting for a Mac runner after 15 minutes. Once a runner starts, the usual build timeout applies. A macOS build or launch failure blocks normal publication.
 
 A matching version tag such as `v0.8.0` publishes a release after the required jobs pass and filenames have been verified. Manual runs only upload workflow artifacts. Windows installers have no Authenticode signature. macOS apps use ad hoc signing without notarization.
+
+## Maintaining release notes
+
+Record crate-specific changes under **Unreleased** in the affected crate's [changelog](../LICENSING.md). At release time, move those entries under the crate version and release date. Core has its own version. Keep the published GitHub release description in `releases/<version>.md` and record the source commits of any supplemental builds.
