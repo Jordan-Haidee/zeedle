@@ -15,10 +15,10 @@ grep -Fx "Exec=/usr/bin/$exe" "$desktop"
 test -f "/usr/share/icons/hicolor/512x512/apps/$id.png"
 cd /tmp
 useradd -m listener
+runuser -u listener -- mkdir -m700 /home/listener/runtime
 runuser -u listener -- env GDK_BACKEND=x11 GTK_A11Y=none GSK_RENDERER=cairo \
     XDG_RUNTIME_DIR=/home/listener/runtime dbus-run-session -- \
     xvfb-run -a -s '-screen 0 1440x900x24' bash -euo pipefail -c '
-    mkdir -m700 "$XDG_RUNTIME_DIR"
     "/usr/bin/$1" > startup.log 2>&1 &
     pid=$!
     trap "kill $pid 2>/dev/null || true; cat startup.log" EXIT

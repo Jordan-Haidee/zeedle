@@ -28,11 +28,12 @@ case "$GUI" in
         printf '[Paths]\nPrefix=.\nLibraries=lib\nPlugins=plugins\nQmlImports=qml\n' > "$app/qt.conf"
         test -f "$app/plugins/platforms/libqxcb.so"
         deps+=", libgl1, libegl1, libxcb-cursor0, libxcb-icccm4, libxcb-image0, libxcb-keysyms1"
-        deps+=", libxcb-render-util0, libxcb-shape0, libxcb-xkb1, libxcb-randr0, libx11-xcb1, libsm6"
+        deps+=", libxcb-render-util0, libxcb-shape0, libxcb-xkb1, libxcb-randr0, libx11-xcb1, libsm6, libxcb-sync1, libxcb-xfixes0"
         ;;
     nsh) deps+=", libgtk-4-1, libwebkitgtk-6.0-4, libgstreamer-plugins-base1.0-0" ;;
     gpui|rune) deps+=", libgl1, libegl1, libvulkan1, libx11-xcb1, libxcb1, libxcb-xfixes0" ;;
-    slint) deps+=", libgl1, libx11-xcb1, libxcursor1" ;;
+    # winit opens these with dlopen, so dpkg-shlibdeps cannot discover them.
+    slint|cpui) deps+=", libgl1, libx11-xcb1, libxcursor1, libxi6" ;;
 esac
 # Derive minimum system library versions from the actual ELF files. Qt and
 # NSH ship private libraries alongside the executable.
@@ -40,9 +41,15 @@ printf 'Source: %s\nSection: sound\nPriority: optional\n\nPackage: %s\nArchitect
     "$id" "$id" > "$work/debian/control"
 elf=("-e$app/$EXE")
 if [[ "$GUI" == qt ]]; then
+    # Only the bundled libraries are private. Keep missing system metadata fatal.
+    for so in "$app/lib/"*.so.[0-9]*; do
+        name=$(basename "$so")
+        major=${name#*.so.}
+        printf '%s %s %s\n' "${name%%.so.*}" "${major%%.*}" "$id"
+    done | sort -u > "$work/debian/shlibs.local"
     elf+=("-e$app/plugins/platforms/libqxcb.so" "-e$app/lib/libQt6Quick.so.6")
 fi
-linked=$(cd "$work" && dpkg-shlibdeps -O -l"$app/lib" -l"$app" "${elf[@]}" | sed -n 's/^shlibs:Depends=//p')
+linked=$(cd "$work" && dpkg-shlibdeps -O -x"$id" -l"$app/lib" -l"$app" "${elf[@]}" | sed -n 's/^shlibs:Depends=//p')
 test -n "$linked"
 cat > "$root/DEBIAN/control" <<EOF
 Package: $id

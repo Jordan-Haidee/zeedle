@@ -68,6 +68,9 @@ jobs:
           if [[ "$GUI" == nsh || "$GUI" == rune ]]; then
             sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev libgstreamer-plugins-base1.0-dev
           fi
+          if [[ "$GUI" == qt ]]; then
+            sudo apt-get install -y libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-xkb1
+          fi
       - name: Install Inno Setup 6
         if: runner.os == 'Windows'
         shell: pwsh

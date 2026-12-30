@@ -62,7 +62,8 @@ def build(gui, stage, exe):
             shutil.copytree(out / f"{name}.app", stage / f"{name}.app", symlinks=True)
         else:
             shutil.copytree(out / name, stage, dirs_exist_ok=True, symlinks=True)
-            original = stage / (name + (".exe" if OS == "windows" else ""))
+            # The GTK host strips spaces, while the Windows host keeps them.
+            original = stage / (name + ".exe" if OS == "windows" else name.replace(" ", ""))
             if original.is_file():
                 original.rename(stage / exe)
     else:

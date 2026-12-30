@@ -1679,7 +1679,7 @@ dependencies = [
  "windows-sys 0.59.0",
  "winit",
  "x11rb",
- "zed-xim",
+ "zed-xim 0.4.0-zed",
  "zune-jpeg",
 ]
 
@@ -3500,6 +3500,7 @@ dependencies = [
  "accesskit",
  "accesskit_unix",
  "anyhow",
+ "as-raw-xcb-connection",
  "ashpd 0.14.3",
  "async-process",
  "bytemuck",
@@ -3529,7 +3530,9 @@ dependencies = [
  "wayland-protocols",
  "wayland-protocols-plasma",
  "wayland-protocols-wlr",
+ "x11rb",
  "xkbcommon",
+ "zed-xim 0.3.0",
 ]
 
 [[package]]
@@ -12410,6 +12413,7 @@ dependencies = [
  "once_cell",
  "rustix 1.1.7",
  "x11rb-protocol",
+ "xcursor",
 ]
 
 [[package]]
@@ -12469,6 +12473,7 @@ version = "0.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a7a974f48060a14e95705c01f24ad9c3345022f4d97441b8a36beb7ed5c4a02d"
 dependencies = [
+ "as-raw-xcb-connection",
  "libc",
  "memmap2",
  "xkeysym",
@@ -12755,6 +12760,20 @@ dependencies = [
 
 [[package]]
 name = "zed-xim"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3dc92e83160e7754e56e465c4859734da70b01b4f47f33339ada5fa2f27af0cf"
+dependencies = [
+ "ahash",
+ "hashbrown 0.14.5",
+ "log",
+ "x11rb",
+ "zed-xim-ctext",
+ "zed-xim-parser",
+]
+
+[[package]]
+name = "zed-xim"
 version = "0.4.0-zed"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0c0b46ed118eba34d9ba53d94ddc0b665e0e06a2cf874cfa2dd5dec278148642"
@@ -12765,6 +12784,24 @@ dependencies = [
  "x11rb",
  "xim-ctext",
  "xim-parser",
+]
+
+[[package]]
+name = "zed-xim-ctext"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b072c7a07c47f1c1867d654ae92de34089343f8f59627c083a8e9313fdebeb93"
+dependencies = [
+ "encoding_rs",
+]
+
+[[package]]
+name = "zed-xim-parser"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7b566e80ae6f9f91310138a094e57664ad37915c165f8bff497dbd30cb22539d"
+dependencies = [
+ "bitflags 2.13.3",
 ]
 
 [[package]]
@@ -12822,6 +12859,7 @@ dependencies = [
  "async-channel 2.5.0",
  "crossbeam-channel",
  "embed-resource",
+ "gpui-fast-platform",
  "gpui-kit",
  "lofty",
  "log",

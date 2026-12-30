@@ -35,6 +35,8 @@ windows-sys = { version = "0.61", features = [
 objc2 = "0.6"
 
 [target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
+# Enable X11 on the selected Fast backend without pulling in the classic GPUI stack.
+gpui-fast-platform = { version = "0.1.24", default-features = false, features = ["x11"] }
 xcb = "1.7"
 
 [dev-dependencies]
