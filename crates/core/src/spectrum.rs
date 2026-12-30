@@ -22,6 +22,7 @@ pub const SPECTRUM_BINS: usize = SPECTRUM_BINS_PER_CH * 2;
 /// ran an FFT for every 256-sample window (about 172 a second at 44.1 kHz).
 pub const SPECTRUM_INTERVAL: Duration = Duration::from_millis(80);
 
+#[must_use]
 pub fn default_spectrum() -> Vec<f32> {
     vec![0.0; SPECTRUM_BINS]
 }

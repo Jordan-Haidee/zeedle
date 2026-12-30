@@ -7,7 +7,7 @@ Instructions for AI coding agents working in this repository.
 - Release build (no console): `cargo build --release`
 - Tests: `cargo test --workspace`
 - fmt (requires nightly): `cargo +nightly fmt --all`
-- clippy: `cargo clippy --workspace --all-targets --all-features -- -D warnings`
+- clippy: `cargo clippy --workspace --all-targets --all-features -- -D warnings`. Every crate also denies `clippy::all` + `clippy::pedantic` via `[lints.clippy]` in its own `Cargo.toml` (workspace-inherited for root members, duplicated for the standalone frontends), so plain `cargo clippy` is strict too. Run `cargo clippy --locked --manifest-path crates/gui/<name>/Cargo.toml --all-targets --all-features -- -D warnings` (GPUI: `--features offscreen`) for standalone frontends.
 - Pre-commit hooks: `cargo +nightly fmt --all && cargo clippy --workspace --all-targets --all-features -- -D warnings`
 
 ## Distribution
@@ -20,7 +20,8 @@ Instructions for AI coding agents working in this repository.
 - `crates/core/src/audio.rs` owns Rodio playback and the worker thread. `crates/core/src/spectrum.rs` implements the live FFT.
 - `crates/core/src/config.rs` owns the shared TOML schema. Frontend type aliases provide serializable mode and sort enums.
 - `crates/core/src/logger.rs` initializes console and file logging.
-- The root workspace includes `crates/core` and Slint. CPUI, GPUI, Qt, Rune and NSH retain standalone manifests and lockfiles for packaging. All crates live under `crates/` (`crates/gui/<name>` for frontends).
+- The root workspace includes `crates/core`, `crates/gui/assets` and Slint. CPUI, GPUI, Qt, Rune and NSH retain standalone manifests and lockfiles for packaging. All crates live under `crates/` (`crates/gui/<name>` for frontends).
+- `crates/gui/assets` (`zeedle-assets`) is the single source for shared static resources: `cover.svg` (canonical logo; `cover.png`/`cover.ico`/`icon.icns`/`tray-icon.png` are derived from it) and `icons/*.svg` (Lucide, formerly NSH's copies). Rust frontends use its `COVER_*`/`icon_svg()` constants and `*_PATH` build-script paths; Slint and NSH reference the same files by relative path. Do not add per-frontend copies.
 - Run `cargo test --locked --manifest-path crates/gui/<name>/Cargo.toml` for standalone frontends. Add `--features offscreen` for GPUI. Run `nsh check` from `crates/gui/nsh` before TypeScript tests.
 - Slint paths below are relative to `crates/gui/slint/`. The app entry is `src/lib.rs`. Its generated bridge is in `src/slint_types.rs`, media helpers in `src/utils.rs`, and UI entry in `ui/app.slint`.
 
@@ -57,7 +58,7 @@ Instructions for AI coding agents working in this repository.
 - Config: `~/.config/zeedle/config.toml` (serde TOML).
 - Supported audio extensions: `mp3`, `flac`, `wav`, `ogg`.
 - Metadata: `lofty` for reading tags + cover art; `pinyin` for Chinese sorting.
-- Album cover: falls back to `ui/cover.svg`.
+- Album cover: falls back to the shared `zeedle-assets` cover (`COVER_SVG`).
 - Font: auto-selects per platform (Windows: `Microsoft YaHei UI`, Linux: `Noto Sans CJK SC`, macOS: `PingFang SC`).
 
 ## Pitfalls

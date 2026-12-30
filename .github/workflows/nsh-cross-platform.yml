@@ -91,6 +91,9 @@ jobs:
       - name: Build
         run: cargo build --locked
 
+      - name: Lint Rust (strict Clippy lints are set in Cargo.toml)
+        run: cargo clippy --locked --all-targets -- -D warnings
+
       - name: Run Rust tests
         run: cargo test --locked
 

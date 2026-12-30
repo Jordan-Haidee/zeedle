@@ -42,9 +42,7 @@ impl Write for MultiWriter {
 }
 
 fn default_log_path() -> PathBuf {
-    home::home_dir()
-        .map(|home| home.join(".zeedle.log"))
-        .unwrap_or_else(|| PathBuf::from(".zeedle.log"))
+    home::home_dir().map_or_else(|| PathBuf::from(".zeedle.log"), |home| home.join(".zeedle.log"))
 }
 
 fn should_rotate(file_size: u64) -> bool {
@@ -102,7 +100,7 @@ fn build_logger(path: &Path, console: Box<dyn Write + Send>) -> io::Result<env_l
 
 pub fn init_default_logger(path: Option<&Path>) {
     LOGGER_INITIALIZED.get_or_init(|| {
-        let path = path.map(Path::to_path_buf).unwrap_or_else(default_log_path);
+        let path = path.map_or_else(default_log_path, Path::to_path_buf);
         match build_logger(&path, Box::new(io::stdout())) {
             Ok(logger) => {
                 if let Err(error) = log::set_boxed_logger(Box::new(logger)) {

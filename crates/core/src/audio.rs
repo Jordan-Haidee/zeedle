@@ -247,7 +247,10 @@ fn backend() -> &'static Backend {
                                         state.position = 0.0;
                                         state.duration = active_duration;
                                         state.paused = !autoplay
-                                            || out.player.as_ref().is_none_or(|p| p.is_paused());
+                                            || out
+                                                .player
+                                                .as_ref()
+                                                .is_none_or(rodio::Player::is_paused);
                                         if autoplay && out.player.is_none() {
                                             continue;
                                         }
@@ -399,6 +402,7 @@ pub fn set_waker(waker: Waker) {
     *backend().waker.lock().unwrap() = Some(waker);
 }
 
+#[must_use]
 pub fn set_paused(paused: bool) -> bool {
     let (reply, received) = mpsc::sync_channel(1);
     if backend().tx.send(Command::SetPaused(paused, reply)).is_err() {
@@ -463,6 +467,7 @@ pub fn snapshot_into(out: &mut PlaybackState) {
 
 /// The spectrum bars alone, without taking the rest of the state.
 #[allow(dead_code)]
+#[must_use]
 pub fn spectrum_now() -> Vec<f32> {
     backend().spectrum.lock().unwrap().clone()
 }
@@ -472,6 +477,7 @@ pub fn clear_error() {
     backend().state.lock().unwrap().error.clear();
 }
 
+#[must_use]
 pub fn snapshot() -> PlaybackState {
     let mut state = PlaybackState::default();
     snapshot_into(&mut state);
@@ -479,6 +485,7 @@ pub fn snapshot() -> PlaybackState {
 }
 
 /// For background adapters that need the decoded duration before updating their UI.
+#[must_use]
 pub fn load_blocking(path: String) -> Option<f32> {
     let (tx, rx) = mpsc::channel();
     backend().tx.send(Command::Load(path.into(), true, Some(tx))).ok()?;
@@ -517,6 +524,6 @@ mod tests {
         assert_eq!(snapshot().duration, 0.0);
         std::fs::remove_file(&path).unwrap();
         assert!(load_blocking(path.to_string_lossy().into_owned()).is_none());
-        assert!(!snapshot().error.is_empty());
+        assert_ne!(snapshot().error, "");
     }
 }

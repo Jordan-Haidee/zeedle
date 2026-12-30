@@ -13,3 +13,6 @@ rodio = "0.22.2"
 rustfft = "6.2"
 serde = { version = "1", features = ["derive"] }
 toml = "0.9"
+
+[lints]
+workspace = true

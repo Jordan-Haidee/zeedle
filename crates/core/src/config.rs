@@ -52,16 +52,19 @@ impl<M: Default, S: Default> Default for Settings<M, S> {
 }
 
 impl<M: Setting, S: Setting> Settings<M, S> {
+    #[must_use]
     pub fn path_for_home(home: &Path) -> PathBuf {
         home.join(".config").join("zeedle").join("config.toml")
     }
 
     pub fn path() -> PathBuf {
-        std::env::var_os("ZEEDLE_CONFIG_PATH")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| Self::path_for_home(&home::home_dir().unwrap_or_default()))
+        std::env::var_os("ZEEDLE_CONFIG_PATH").map_or_else(
+            || Self::path_for_home(&home::home_dir().unwrap_or_default()),
+            PathBuf::from,
+        )
     }
 
+    #[must_use]
     pub fn load() -> Self {
         let path = Self::path();
         match Self::load_at(&path) {
@@ -124,6 +127,7 @@ impl<M: Setting, S: Setting> Settings<M, S> {
     /// Each field is merged independently: an untouched local field adopts the
     /// latest file value, while a field changed locally wins over the base it
     /// started from.
+    #[must_use]
     pub fn merge_shared(&self, base: &Self, latest: &Self) -> Self {
         macro_rules! pick {
             ($field:ident) => {

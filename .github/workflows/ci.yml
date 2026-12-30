@@ -139,3 +139,12 @@ jobs:
       - name: Test Rune
         if: matrix.task == 'test'
         run: cargo test --locked --manifest-path crates/gui/rune/Cargo.toml --all-features
+      # Every crate carries strict Clippy lints (all + pedantic at deny level
+      # in its Cargo.toml); run the standalone Qt/Rune manifests explicitly
+      # because the workspace run above caps lints for path dependencies.
+      - name: Lint Qt
+        if: matrix.task == 'clippy'
+        run: cargo clippy --locked --manifest-path crates/gui/qt/Cargo.toml --all-targets --all-features -- -D warnings
+      - name: Lint Rune
+        if: matrix.task == 'clippy'
+        run: cargo clippy --locked --manifest-path crates/gui/rune/Cargo.toml --all-targets --all-features -- -D warnings
