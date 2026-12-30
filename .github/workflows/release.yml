@@ -102,7 +102,9 @@ jobs:
         if: matrix.gui == 'qt'
         with:
           version: 6.12.1
-          arch: ${{ runner.os == 'Windows' && 'win64_msvc2022_64' || runner.os == 'macOS' && 'clang_64' || 'linux_gcc_64' }}
+          host: ${{ matrix.target == 'linux-arm64' && 'linux_arm64' || runner.os == 'Windows' && 'windows' || runner.os == 'macOS' && 'mac' || 'linux' }}
+          arch: ${{ matrix.target == 'windows-arm64' && 'win64_msvc2022_arm64_cross_compiled' || matrix.target == 'linux-arm64' && 'linux_gcc_arm64' || runner.os == 'Windows' && 'win64_msvc2022_64' || runner.os == 'macOS' && 'clang_64' || 'linux_gcc_64' }}
+          extra: ${{ matrix.target == 'windows-arm64' && '--autodesktop' || '' }}
           archives: qtbase qtdeclarative qtsvg
           aqtsource: git+https://github.com/miurahr/aqtinstall.git@076e1659807d0b362a3ed684d54c2e9c775eb9c7
       - name: Install Qt's ICU runtime

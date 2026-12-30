@@ -13,7 +13,6 @@ RUNNERS = {
     "linux-arm64": "ubuntu-24.04-arm",
     "macos-x64": "macos-15-intel",
 }
-BASIC = ("windows-x64", "linux-x64", "macos-arm64")
 
 
 def matrix(gui, target):
@@ -22,7 +21,7 @@ def matrix(gui, target):
         for name in NAMES
         for platform, runner in RUNNERS.items()
         if gui in ("all", name) and target in ("all", platform)
-        and (platform in BASIC or name in ("slint", "cpui", "gpui"))
+        and (platform != "macos-x64" or name in ("slint", "cpui", "gpui"))
     ]
 
 

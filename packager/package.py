@@ -98,6 +98,18 @@ def main():
         stage = Path(temp) / "payload"
         stage.mkdir()
         build(gui, stage, exe)
+        if OS in ("windows", "linux"):
+            # A native runner may still invoke an emulated x64 toolchain.
+            with (stage / exe).open("rb") as binary:
+                if OS == "windows":
+                    binary.seek(0x3C)
+                    binary.seek(int.from_bytes(binary.read(4), "little") + 4)
+                    expected = {"arm64": 0xAA64, "x64": 0x8664}
+                else:
+                    binary.seek(18)
+                    expected = {"arm64": 183, "x64": 62}
+                if int.from_bytes(binary.read(2), "little") != expected[ARCH]:
+                    raise SystemExit(f"{exe} is not a native {ARCH} executable")
         env = dict(os.environ, GUI=gui, TITLE=title, EXE=exe, VERSION=VERSION,
                    ARCH=ARCH, STAGE=str(stage), OUTPUT=str(Path(temp) / output.name))
         if OS == "windows":
