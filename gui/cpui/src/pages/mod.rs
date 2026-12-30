@@ -8,11 +8,11 @@ pub mod search;
 pub mod settings;
 
 use cpui::{Rect, Sizing, Style, Ui};
+use zeedle_core::spectrum::SPECTRUM_BINS;
 
 use crate::{
     app::App,
     components::{Lucide, lucide},
-    spectrum::SPECTRUM_BINS,
     theme::CONTENT_CORNER_RADIUS,
     types::Page,
 };
@@ -121,7 +121,7 @@ impl App {
         if response.clicked() {
             self.page_error.clear();
             if self.audio_enabled {
-                crate::audio::clear_error();
+                zeedle_core::audio::clear_error();
             }
         }
     }

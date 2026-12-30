@@ -129,5 +129,3 @@ pub struct EditorMetadata {
     pub cover: Option<Vec<u8>>,
     pub lyrics: String,
 }
-
-pub use zeedle_core::audio::PlaybackState;

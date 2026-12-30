@@ -13,8 +13,6 @@ src/
   lib.rs         QApp bootstrap, embedded QML resource, demo fixtures
   backend.rs     single #[qobject(Singleton)] bridge exposed to QML
   types.rs       SongInfo / LyricItem / PlaybackState
-  logger.rs      shared logger export
-  audio.rs       Qt adapter for shared playback
   library.rs     Lofty tags, LRC, cover art (from zeedle-nsh)
   config.rs      shared settings with Qt enums
   tray.rs        system tray icon and menu (tray-icon + muda)

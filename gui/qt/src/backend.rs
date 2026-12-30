@@ -6,8 +6,9 @@ use std::{
 
 use qtbridge::{QmlObject, qobject};
 use serde_json::{Value, json};
+use zeedle_core::audio;
 
-use crate::{audio, config, icons, library, tray};
+use crate::{config, icons, library, tray};
 
 /// Single bridge between the reused Rust audio/library modules and QML.
 #[derive(Default)]
@@ -190,7 +191,7 @@ impl Backend {
 
     #[qslot]
     fn set_paused(&self, paused: bool) -> bool {
-        audio::set_paused_blocking(paused)
+        audio::set_paused(paused)
     }
 
     #[qslot]
@@ -200,7 +201,7 @@ impl Backend {
 
     #[qslot]
     fn state(&self) -> Value {
-        serde_json::from_str(&audio::state()).unwrap_or_else(|_| json!({}))
+        serde_json::to_value(audio::snapshot()).unwrap_or_else(|_| json!({}))
     }
 
     // -- system tray -------------------------------------------------------

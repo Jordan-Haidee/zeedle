@@ -1,9 +1,7 @@
 mod assets;
-mod audio;
 mod config;
 mod i18n;
 mod library;
-mod logger;
 mod lyrics;
 mod navigation;
 mod playback;
@@ -47,6 +45,9 @@ use library::Song;
 use lyrics::LyricLine;
 use navigation::Page;
 use sort::{Sort, SortField};
+use zeedle_core::audio;
+#[cfg(feature = "offscreen")]
+use zeedle_core::spectrum::{FFT_SIZE, default_spectrum};
 
 struct AppView {
     page: Page,
@@ -476,7 +477,7 @@ impl AppView {
                         view.playback_poll_running = false;
                         return false;
                     }
-                    let state = audio::state();
+                    let state = audio::snapshot();
                     view.apply_playback(state, window, cx);
                     if view.paused || !view.playback_started || !view.audio_loaded {
                         view.playback_poll_running = false;
@@ -608,7 +609,7 @@ impl AppView {
             self.history_index = self.history.len().saturating_sub(1);
         }
         if self.persist_config {
-            audio::play(&song.path, true);
+            audio::play(song.path.to_string_lossy().into_owned(), true);
             audio::set_volume(self.volume);
             audio::set_spectrum_enabled(self.show_spectrum);
             self.audio_loaded = true;
@@ -703,7 +704,8 @@ impl AppView {
             if self.audio_loaded {
                 audio::toggle();
             } else if starting && let Some(path) = self.current_path.clone() {
-                audio::play_at(&path, true, self.position_seconds);
+                audio::play(path.to_string_lossy().into_owned(), true);
+                audio::seek(self.position_seconds);
                 audio::set_volume(self.volume);
                 audio::set_spectrum_enabled(self.show_spectrum);
                 self.audio_loaded = true;
@@ -3182,18 +3184,18 @@ fn capture_spectrum(path: &std::path::Path, position: f32) -> Vec<f32> {
     use rodio::Source;
 
     let Ok(file) = std::fs::File::open(path) else {
-        return spectrum::default_spectrum();
+        return default_spectrum();
     };
     let Ok(source) = rodio::Decoder::try_from(file) else {
-        return spectrum::default_spectrum();
+        return default_spectrum();
     };
     let channels = source.channels().get() as usize;
     let sample_rate = source.sample_rate().get() as usize;
     let mut source = source.skip_duration(Duration::from_secs_f32(position.max(0.0)));
     let mut analyzer = spectrum::SpectrumAnalyzer::new();
-    let mut bars = spectrum::default_spectrum();
-    let mut left = Vec::with_capacity(spectrum::FFT_SIZE);
-    let mut right = Vec::with_capacity(spectrum::FFT_SIZE);
+    let mut bars = default_spectrum();
+    let mut left = Vec::with_capacity(FFT_SIZE);
+    let mut right = Vec::with_capacity(FFT_SIZE);
     let mut frame_index = 0;
     let mut frames = 0;
     let target_frames = sample_rate.saturating_mul(2);
@@ -3214,7 +3216,7 @@ fn capture_spectrum(path: &std::path::Path, position: f32) -> Vec<f32> {
             frame_index = 0;
             frames += 1;
         }
-        if left.len() >= spectrum::FFT_SIZE && right.len() >= spectrum::FFT_SIZE {
+        if left.len() >= FFT_SIZE && right.len() >= FFT_SIZE {
             bars = analyzer.analyze(&left, &right);
             left.clear();
             right.clear();
@@ -3224,7 +3226,7 @@ fn capture_spectrum(path: &std::path::Path, position: f32) -> Vec<f32> {
 }
 
 pub fn run() {
-    logger::init_default_logger(None);
+    zeedle_core::logger::init_default_logger(None);
 
     // Keep one running window per user session; a second launch exits at once.
     // The guard lives for the whole of main, so it is released on exit.
@@ -3413,7 +3415,7 @@ pub fn run() {
                                 .current_path
                                 .as_deref()
                                 .map(|path| capture_spectrum(path, position))
-                                .unwrap_or_else(spectrum::default_spectrum);
+                                .unwrap_or_else(default_spectrum);
                             if view.page == Page::Settings {
                                 // Match the reference capture: the settings
                                 // screen is shown without an active spectrum.

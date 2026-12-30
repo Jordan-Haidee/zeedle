@@ -1,9 +1,7 @@
-mod audio;
 mod backend;
 mod config;
 mod icons;
 mod library;
-mod logger;
 mod native;
 
 mod tray;
@@ -50,7 +48,7 @@ fn demo_songs() -> serde_json::Value {
 }
 
 pub fn run() {
-    logger::init_default_logger(None);
+    zeedle_core::logger::init_default_logger(None);
 
     // Prevent multiple instances. The handle must stay alive for the whole
     // process, otherwise the lock is released as soon as it is dropped.

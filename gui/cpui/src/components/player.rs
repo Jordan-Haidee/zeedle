@@ -385,7 +385,7 @@ impl App {
         if let Some(next) = next_volume {
             self.volume = next;
             if self.audio_enabled {
-                crate::audio::set_volume(next);
+                zeedle_core::audio::set_volume(next);
             }
             self.touch_config();
         }

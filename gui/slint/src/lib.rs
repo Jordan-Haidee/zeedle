@@ -18,7 +18,6 @@ mod slint_types;
 use slint_types::*;
 mod config;
 use config::Config;
-mod logger;
 fn is_system_light() -> bool {
     matches!(dark_light::detect(), Ok(dark_light::Mode::Light))
 }
@@ -1230,7 +1229,7 @@ pub fn run() {
     }));
 
     // initialize logger
-    logger::init_default_logger(None);
+    zeedle_core::logger::init_default_logger(None);
 
     // prevent multiple instances
     let ins = single_instance::SingleInstance::new("Zeedle Music Player").unwrap();

@@ -136,7 +136,6 @@ The capture uses the selected track at the requested position for spectrum analy
 
 - `src/lib.rs` — application shell, theme, navigation, pages, player and UI
   tests.
-- `src/audio.rs` — GPUI adapter for the shared playback worker.
 - `src/library.rs` — local library scanning, metadata, cover art and LRC
   loading.
 - `src/lyrics.rs` — lyric parsing and active-line lookup.
@@ -147,8 +146,8 @@ The capture uses the selected track at the requested position for spectrum analy
 - `src/tray.rs` — cross-platform system tray icon, localized menu and native
   window hide/show helpers built on `tray-icon`.
 - `src/theme.rs`, `src/navigation.rs`, `src/sort.rs`, `src/playback.rs`,
-  `src/logger.rs`, `src/assets.rs` — theme tokens, page model, sorting,
-  playback state, logging and embedded assets.
+  `src/assets.rs` — theme tokens, page model, sorting,
+  playback state and embedded assets.
 - `assets/` — application logo, generated cover artwork, tray icon, Windows
   icon and resources.
 

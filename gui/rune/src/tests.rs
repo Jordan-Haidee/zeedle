@@ -216,7 +216,7 @@ fn scan_tag_and_read_back() {
 #[ignore = "requires an audio output device"]
 fn silent_playback() {
     use std::time::{Duration, Instant};
-    fn wait(f: impl Fn(&PlaybackState) -> bool) {
+    fn wait(f: impl Fn(&audio::PlaybackState) -> bool) {
         let start = Instant::now();
         loop {
             let p = audio::snapshot();

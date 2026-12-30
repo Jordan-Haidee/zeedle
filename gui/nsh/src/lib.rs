@@ -4,11 +4,9 @@ use std::{
 };
 
 use nsh_core::prelude::*;
+use zeedle_core::audio;
 
 mod config;
-mod logger;
-
-mod audio;
 mod library;
 
 fn first_screen_ready_message(elapsed_ms: u64) -> String {
@@ -108,7 +106,7 @@ mod single_instance_guard {
 
 #[native_module("zeedle-nsh/native")]
 fn native(registry: &mut Registry) {
-    logger::init_default_logger(None);
+    zeedle_core::logger::init_default_logger(None);
     #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
     single_instance_guard::enforce();
     registry.module::<Music>();
@@ -364,7 +362,16 @@ impl Music {
     /// volume, last error and the spectrum bars. The page reads the signals
     /// below; this is for tests and diagnostics that want values at once.
     pub fn state() -> PlaybackState {
-        audio::snapshot()
+        let s = audio::snapshot();
+        PlaybackState {
+            position: s.position,
+            duration: s.duration,
+            paused: s.paused,
+            volume: s.volume,
+            error: s.error,
+            spectrum: s.spectrum,
+            completed: s.completed,
+        }
     }
 
     /// The transport the audio worker reports. TSX gets a tracked accessor:

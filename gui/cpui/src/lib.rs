@@ -4,16 +4,13 @@
 // output; the logger also writes to `~/.zeedle.log` either way.
 
 mod app;
-mod audio;
 mod components;
 mod config;
 mod i18n;
 mod library;
-mod logger;
 mod pages;
 #[cfg(test)]
 mod render_tests;
-mod spectrum;
 mod theme;
 mod tray;
 mod types;
@@ -27,7 +24,7 @@ use crate::{
 };
 
 pub fn run() -> Result<(), cpui::Error> {
-    logger::init_default_logger(None);
+    zeedle_core::logger::init_default_logger(None);
     // Only one player may run at a time: a second launch (double-clicked
     // shortcut, autostart entry, ...) exits quietly instead of opening a
     // second window and a second audio output.

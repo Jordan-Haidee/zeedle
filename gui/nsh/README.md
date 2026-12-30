@@ -180,7 +180,7 @@ The platform render test captures the library, settings and About screens from e
 ## Project structure
 
 - `App.tsx` — TSX interface and the default entry for `nsh run`.
-- `src/lib.rs` exposes Rust modules to TSX. `src/audio.rs` adapts playback state from the shared core.
+- `src/lib.rs` exposes Rust modules to TSX and adapts playback state from the shared core.
 - `ui/icons/` — Lucide SVG interface icons.
 - `theme.json` — light and dark theme tokens.
 

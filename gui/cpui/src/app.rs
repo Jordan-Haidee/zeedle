@@ -7,14 +7,14 @@ use std::{
 };
 
 use cpui::{AppControl, Appearance, Bitmap, Ui, Waker, Window};
+use zeedle_core::audio::{self, PlaybackState};
 
 use crate::{
-    audio,
     config::Config,
     i18n::{Language, tr},
     library,
     theme::Palette,
-    types::{EditorMetadata, LyricItem, Page, PlayMode, PlaybackState, SongInfo, SortField},
+    types::{EditorMetadata, LyricItem, Page, PlayMode, SongInfo, SortField},
 };
 /// The shared cover art shown when a song has none.
 pub const COVER_PNG: &[u8] = include_bytes!("assets/cover.png");
@@ -773,7 +773,8 @@ impl cpui::App for App {
 
     fn update(&mut self, app: &mut AppControl<'_>) {
         if self.audio_enabled {
-            crate::audio::set_waker(app.waker());
+            let waker = app.waker();
+            audio::set_waker(std::sync::Arc::new(move || waker.wake()));
         }
         // The first scan runs here, where its thread can be handed a waker:
         // the window stays hidden until the library is in.
@@ -975,7 +976,7 @@ pub fn load_editor(song: &SongInfo) -> EditState {
 impl App {
     /// An app with sample data and no audio backend, for offscreen rendering.
     pub fn fixture() -> App {
-        use crate::types::{LyricItem, PlaybackState};
+        use crate::types::LyricItem;
 
         let names = [
             ("Aurora", "Nova Ensemble", 214.0),

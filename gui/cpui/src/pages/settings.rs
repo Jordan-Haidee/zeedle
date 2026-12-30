@@ -82,7 +82,7 @@ impl App {
                             if self.check_row(ui, spectrum_checked, self.t("Spectrum display")) {
                                 self.show_spectrum = !spectrum_checked;
                                 if self.audio_enabled {
-                                    crate::audio::set_spectrum_enabled(self.show_spectrum);
+                                    zeedle_core::audio::set_spectrum_enabled(self.show_spectrum);
                                 }
                                 self.touch_config();
                             }

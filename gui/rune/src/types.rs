@@ -32,17 +32,3 @@ pub struct EditorMetadata {
     pub cover: String,
     pub lyrics: String,
 }
-
-/// One snapshot of the audio worker: the UI's signals, plus the position and
-/// the spectrum, for tests and diagnostics that need the values at once.
-#[derive(Debug, Clone, PartialEq)]
-pub struct PlaybackState {
-    pub position: f32,
-    pub duration: f32,
-    pub paused: bool,
-    pub volume: f32,
-    pub error: String,
-    pub spectrum: Vec<f32>,
-    /// Monotonic count of naturally completed tracks.
-    pub completed: u32,
-}

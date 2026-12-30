@@ -180,7 +180,7 @@ powershell -File scripts/check-windows-startup.ps1
 ## 项目结构
 
 - `App.tsx` — TSX 界面和 `nsh run` 的默认入口。
-- `src/lib.rs` 向 TSX 暴露 Rust 模块，`src/audio.rs` 负责转换共享核心的播放状态。
+- `src/lib.rs` 向 TSX 暴露 Rust 模块，并转换共享核心的播放状态。
 - `ui/icons/` — Lucide SVG 界面图标。
 - `theme.json` — 亮色和暗色主题 token。
 

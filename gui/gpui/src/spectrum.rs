@@ -1,9 +1,7 @@
 use std::{f32::consts::PI, sync::Arc};
 
 use rustfft::{Fft, FftPlanner, num_complex::Complex};
-pub(crate) use zeedle_core::spectrum::{
-    FFT_SIZE, SPECTRUM_BINS, SPECTRUM_BINS_PER_CH, default_spectrum,
-};
+use zeedle_core::spectrum::{FFT_SIZE, SPECTRUM_BINS, SPECTRUM_BINS_PER_CH, default_spectrum};
 
 /// Offline capture analysis for GPUI screenshots.
 pub(crate) struct SpectrumAnalyzer {

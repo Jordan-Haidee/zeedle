@@ -1,17 +1,12 @@
-// Keep the upstream backend intact, including its unused NSH polling helpers.
-#[allow(dead_code)]
-mod audio;
 mod config;
 mod editor;
 #[allow(dead_code)]
 mod library;
-mod logger;
 #[cfg(windows)]
 mod media;
 mod persistence;
 mod player;
 mod scenes;
-mod spectrum;
 mod types;
 mod ui;
 use std::{
@@ -26,6 +21,7 @@ use rune::{
     TrayItem, TraySpec, Tx,
 };
 use types::*;
+use zeedle_core::{audio, spectrum};
 
 const COVER: &[u8] = include_bytes!("../assets/cover.png");
 fn pixels(bytes: &[u8]) -> Option<Pixels> {
@@ -287,7 +283,7 @@ pub fn run() {
         if guard.as_ref().is_some_and(|g| !g.is_single()) {
             return;
         }
-        logger::init_default_logger(None);
+        zeedle_core::logger::init_default_logger(None);
         if let Err(e) = rune::set_app_icon(COVER) {
             log::warn!("window icon: {e}")
         }
