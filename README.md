@@ -4,7 +4,7 @@
 
 [中文](README-zh.md)
 
-Zeedle is a Rust desktop player for local MP3, FLAC, WAV and Ogg files. Choose from six interfaces. **Slint runs by default.**
+Zeedle is a fast, native local music player for MP3, FLAC, WAV and Ogg files — and a hands-on, non-exhaustive benchmark of popular Rust GUI stacks, with the same player implemented in Slint, CPUI, GPUI, Qt, Rune and NSH. **Slint runs by default.** See the [measured startup, playback CPU/memory and rendering results](BENCHMARKS.md).
 
 ## Start playing
 

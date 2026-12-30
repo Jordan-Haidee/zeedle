@@ -4,7 +4,7 @@
 
 [English](README.md)
 
-Zeedle 是用 Rust 编写的桌面音乐播放器，支持本地 MP3、FLAC、WAV 和 Ogg 文件。六种界面可选，**默认启用 Slint**。
+Zeedle 是一个原生、快速的本地音乐播放器，支持 MP3、FLAC、WAV 和 Ogg 文件；它也是对当前流行 Rust GUI 的一次不完全 benchmark：同一个播放器分别用 Slint、CPUI、GPUI、Qt、Rune 和 NSH 实现。**默认启用 Slint。** 实测的启动时间、播放 CPU/内存占用与渲染质量见 [BENCHMARKS.md](BENCHMARKS.md)。
 
 ## 开始播放
 
