@@ -1,0 +1,83 @@
+# Zeedle — QtBridge / QML port
+
+A local music player rebuilt from `zeedle-nsh` with **Rust + QtBridge 0.4 + QML**.
+The Rust logging system, library scanner, lyric parser, FFT spectrum and rodio
+audio backend are reused directly from the original project.
+
+## Layout
+
+```
+src/
+  main.rs        QApp bootstrap, embedded QML resource, demo fixtures
+  backend.rs     single #[qobject(Singleton)] bridge exposed to QML
+  types.rs       SongInfo / LyricItem / PlaybackState
+  logger.rs      rotated console+file logger (from zeedle-nsh)
+  audio.rs       rodio worker thread (from zeedle-nsh)
+  spectrum.rs    FFT bars (from zeedle-nsh)
+  library.rs     Lofty tags, LRC, cover art (from zeedle-nsh)
+  config.rs      TOML config (from zeedle-nsh)
+  tray.rs        system tray icon and menu (tray-icon + muda)
+  icons.rs       tinted Lucide SVG data URLs
+  qml/Main.qml   entire UI: title bar, sidebar, 5 pages, player, modals
+  qml/i18n.js    6-language table generated from the original TS source
+```
+
+## Build & run
+
+```powershell
+$env:PATH += ";F:\Qt\6.12.1\msvc2022_64\bin"
+cargo build
+cargo run
+```
+
+Deploy the debug executable with its Qt runtime and QML modules:
+
+```powershell
+powershell -File scripts\package-debug.ps1
+```
+
+The package is written to `target\dist\debug`. Pass `-QtBin` if Qt is installed in a
+different directory.
+
+Build and package an optimized, CPU-rendered Windows release with MSVC:
+
+```powershell
+powershell -File scripts\package-release.ps1
+```
+
+The release package is written to `target\dist\release`. It omits Qt translation
+catalogs and the software OpenGL fallback; Qt Quick uses its software renderer.
+
+The QML module URI is `zeedle_qt` (Cargo package name with `_`). The window
+matches the original `nsh.json`: 900×510 default, 850×500 minimum. Rounded
+corners follow the standard Windows approach: the window is frameless and
+translucent, its panel has a 10px radius, and `src/native.rs` requests DWM's
+native rounded-corner style (reapplied on resize). No `SetWindowRgn` is used:
+region clipping misbehaves under DPI scaling and can cut off the content.
+Maximize/restore is animated and restores the exact geometry. Note: offscreen
+`grabToImage()` does not preserve window alpha, so its PNG corners render black
+even though the live window is genuinely rounded.
+
+## Verification (all offscreen — no window is shown)
+
+```powershell
+cargo test                                     # 14 reused backend tests
+powershell -File scripts\capture.ps1           # 5 page screenshots -> target/shots
+powershell -File scripts\interaction.ps1       # mouse click / double-click / shortcut checks
+powershell -File scripts\smoke.ps1             # real scan + rodio playback check
+```
+
+`capture.ps1` uses `QT_QPA_PLATFORM=offscreen` and `Item.grabToImage()`, so it
+never captures or takes over the desktop. `interaction.ps1` exercises the same
+handler functions that the MouseArea / Keys bindings call and writes PASS/FAIL
+lines to `target/interaction-report.txt`.
+
+## Reused vs. omitted
+
+Reused: logger, config, library scanning/tag editing, LRC parsing, FFT
+spectrum and rodio playback. Reimplemented in QML: the visual layer, keyboard
+shortcuts and persistence glue. The system tray is a native Rust module
+(`src/tray.rs`, `tray-icon` + `muda`): Windows and macOS use the platform tray,
+Linux uses the pure-Rust StatusNotifierItem backend, and its menu choices are
+forwarded to QML through a QtBridge signal. Closing the window keeps the app in
+the tray when the corresponding setting is enabled.

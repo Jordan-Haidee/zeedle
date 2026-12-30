@@ -1,0 +1,7 @@
+[
+ {"t":0.05,"type":"tap","key":"sidebar-toggle"},
+ {"t":0.4,"type":"tap","key":"nav-3"},
+ {"t":0.6,"type":"tap","key":"language-zh"},
+ {"t":0.8,"type":"tap","key":"nav-0"},
+ {"t":1.0,"type":"tap","key":"control-next"}
+]

@@ -1,3 +1,9 @@
+[workspace]
+members = ["core", "gui/slint"]
+default-members = [".", "core"]
+exclude = ["gui/cpui", "gui/gpui", "gui/nsh", "gui/qt", "gui/rune"]
+resolver = "3"
+
 [package]
 name = "zeedle"
 version = "0.7.7"
@@ -5,43 +11,87 @@ edition = "2024"
 description = "Music at the speed of a blink, designed for pure simplicity\nBuilt by [Rodio](https://github.com/RustAudio/rodio) and [Slint UI](https://slint.dev)"
 repository = "https://github.com/Jordan-Haidee/Zeedle"
 
+default-run = "zeedle"
 [dependencies]
-dark-light = "2"
-chrono = "0.4.42"
-env_logger = "0.11.8"
-home = "0.5.11"
-image = "0.25.8"
-lofty = "0.24.0"
-log = "0.4.28"
-pinyin = "0.10.0"
-rand = "0.9.2"
-rayon = "1.11.0"
-rfd = "0.15"
-rodio = "0.22.2"
-rustfft = "6.2.0"
-serde = { version = "1.0.223", features = ["derive"] }
-single-instance = "0.3.3"
-slint = { version = "=1.19.0", default-features = false, features = [
-    "backend-winit",
-    "renderer-skia-software",
-    "system-tray",
-    "accessibility",
-    "compat-1-2",
-    "std",
-    "unstable-winit-030",
-] }
-toml = "0.9.5"
-open = "5.4.0"
-
-[build-dependencies]
-lucide-slint = "1.61.0"
-slint-build = { version = "=1.19.0" }
-
-[target.'cfg(windows)'.build-dependencies]
-winresource = "0.1.17"
-
+zeedle-core = { path = "core" }
 [profile.release]
 lto = true
 codegen-units = 1
 strip = true
 panic = "abort"
+
+[features]
+default = ["slint"]
+slint = ["dep:zeedle-slint"]
+cpui = ["dep:zeedle-cpui"]
+gpui = ["dep:zeedle-gpui"]
+qt = ["dep:zeedle-qt"]
+rune = ["dep:zeedle-rune"]
+nsh = ["dep:zeedle-nsh"]
+
+[dependencies.zeedle-slint]
+path = "gui/slint"
+optional = true
+
+[[bin]]
+name = "zeedle"
+path = "gui/slint/src/main.rs"
+required-features = ["slint"]
+
+[dependencies.zeedle-cpui]
+path = "gui/cpui"
+optional = true
+
+[[bin]]
+name = "zeedle-cpui"
+path = "gui/cpui/src/main.rs"
+required-features = ["cpui"]
+
+[dependencies.zeedle-gpui]
+path = "gui/gpui"
+optional = true
+
+[[bin]]
+name = "zeedle-gpui"
+path = "gui/gpui/src/main.rs"
+required-features = ["gpui"]
+
+[dependencies.zeedle-qt]
+path = "gui/qt"
+optional = true
+
+[[bin]]
+name = "zeedle-qt"
+path = "gui/qt/src/main.rs"
+required-features = ["qt"]
+
+[dependencies.zeedle-rune]
+path = "gui/rune"
+optional = true
+
+[[bin]]
+name = "zeedle-rune"
+path = "gui/rune/src/main.rs"
+required-features = ["rune"]
+
+[dependencies.zeedle-nsh]
+path = "gui/nsh"
+optional = true
+
+[[bin]]
+name = "zeedle-nsh"
+path = "gui/nsh/launcher.rs"
+required-features = ["nsh"]
+
+[dev-dependencies]
+rodio = "0.22.2"
+
+# LLVM preserves the MSVC C++ symbol names used by the Skia bindings.
+[profile.dev.package.skia-bindings]
+codegen-backend = "llvm"
+
+[profile.dev.package.skia-safe]
+codegen-backend = "llvm"
+
+[profile.dev.package.i-slint-renderer-skia]
+codegen-backend = "llvm"

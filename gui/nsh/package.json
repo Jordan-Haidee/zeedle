@@ -1,0 +1,10 @@
+{
+  "private": true,
+  "scripts": {
+    "fmt": "bun fmt --no-script \"**/*.ts\" \"**/*.tsx\"",
+    "fmt:check": "bun fmt --check --no-script \"**/*.ts\" \"**/*.tsx\"",
+    "lint": "bun lint --no-script --max-warnings=0 .",
+    "typecheck": "bun check",
+    "precommit": "bun run scripts/pre-commit.ts"
+  }
+}

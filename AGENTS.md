@@ -5,10 +5,10 @@ Instructions for AI coding agents working in this repository.
 ## Quick Start
 - Dev run (with console): `cargo run`
 - Release build (no console): `cargo build --release`
-- Tests: `cargo test`
-- fmt (requires nightly): `cargo +nightly fmt`
-- clippy: `cargo clippy --all-targets --all-features -- -D warnings`
-- Pre-commit hooks: `cargo +nightly fmt && cargo clippy --all-targets --all-features -- -D warnings`
+- Tests: `cargo test --workspace`
+- fmt (requires nightly): `cargo +nightly fmt --all`
+- clippy: `cargo clippy --workspace --all-targets --all-features -- -D warnings`
+- Pre-commit hooks: `cargo +nightly fmt --all && cargo clippy --workspace --all-targets --all-features -- -D warnings`
 
 ## Distribution
 - Windows NSIS: `./packager/pack-nsis.ps1`
@@ -19,27 +19,22 @@ Instructions for AI coding agents working in this repository.
 - All use `cargo packager` under the hood — see `packager/` for configs.
 
 ## Project Map
-- Single binary crate, no workspace. Entrypoint: [src/main.rs](src/main.rs)
-- Backend (worker thread, rodio playback): [src/main.rs](src/main.rs#L201)
-- UI bridge types (generated from Slint): [src/slint_types.rs](src/slint_types.rs)
-- Config load/save (TOML): [src/config.rs](src/config.rs)
-- Logger (stdout + file): [src/logger.rs](src/logger.rs)
-- Media metadata/lyrics/sorting: [src/utils.rs](src/utils.rs)
-- FFT spectrum analysis: [src/spectrum.rs](src/spectrum.rs)
-- Slint UI root: [ui/app.slint](ui/app.slint)
-- Slint UI types: [ui/types.slint](ui/types.slint) (structs, enums)
-- Slint custom theme: [ui/theme.slint](ui/theme.slint) (light/dark palette)
-- Reusable Slint components: `ui/control_panel.slint`, `ui/song_list.slint`, `ui/lyrics_panel.slint`, `ui/settings_panel.slint`, `ui/sidebar.slint`, `ui/title_bar.slint`, `ui/spectrum.slint`
-- Example: [examples/rodio_usage.rs](examples/rodio_usage.rs)
+- The root package selects GUI features. Only Slint is enabled by default. Each frontend lives under `gui/<name>`.
+- `core/src/audio.rs` owns Rodio playback and the worker thread. `core/src/spectrum.rs` implements the live FFT.
+- `core/src/config.rs` owns the shared TOML schema. Frontend type aliases provide serializable mode and sort enums.
+- `core/src/logger.rs` initializes console and file logging.
+- The root workspace includes core and Slint. CPUI, GPUI, Qt, Rune and NSH retain standalone manifests and lockfiles for packaging.
+- Run `cargo test --locked --manifest-path gui/<name>/Cargo.toml` for standalone frontends. Add `--features offscreen` for GPUI. Run `nsh check` from `gui/nsh` before TypeScript tests.
+- Slint paths below are relative to `gui/slint/`. The app entry is `src/lib.rs`. Its generated bridge is in `src/slint_types.rs`, media helpers in `src/utils.rs`, and UI entry in `ui/app.slint`.
 
-## Architecture Rules
-- UI → backend communication: `mpsc::channel<PlayerCommand>` [src/main.rs](src/main.rs#L42). Variants: `Play`, `Pause`, `ChangeProgress`, `PlayNext`, `PlayPrev`, `SwitchMode`, `RefreshSongList`, `SortSongList`, `SetLang`, `ChangeVolume`, `SetShowSpectrum`.
+## Slint Architecture Rules
+- UI → backend communication: `mpsc::channel<PlayerCommand>` [src/lib.rs](src/lib.rs#L42). Variants: `Play`, `Pause`, `ChangeProgress`, `PlayNext`, `PlayPrev`, `SwitchMode`, `RefreshSongList`, `SortSongList`, `SetLang`, `ChangeVolume`, `SetShowSpectrum`.
 - Backend → UI updates: must use `slint::invoke_from_event_loop` — never block the UI path.
-- Audio playback lives in the worker thread via `rodio::Player` (wrapped in `Arc<Mutex<...>>`).
+- Audio playback lives in the worker thread via `rodio::Player`.
 - Spectrum: `TapSource` taps audio samples in the playback thread, sends chunks to a separate FFT worker thread via `mpsc::sync_channel`, results polled by a Slint `Timer`.
 - Window is `no-frame: true` — custom `TitleBar` with native OS drag via `winit::window().drag_window()`, with manual `set_position()` fallback.
 - 5-page navigation: 0=Gallery (song list), 1=Search, 2=Lyrics, 3=Settings, 4=About.
-- Two-phase init: (1) `set_start_ui_state` restores UI from config, (2) `set_start_player_state` starts playback.
+- Two-phase init: (1) `set_start_ui_state` restores UI from config, (2) `audio::play` restores the paused track.
 
 ## Hotkeys (defined in `ui/app.slint` FocusScope)
 | Key | Action |
@@ -69,13 +64,13 @@ Instructions for AI coding agents working in this repository.
 - Font: auto-selects per platform (Windows: `Microsoft YaHei UI`, Linux: `Noto Sans CJK SC`, macOS: `PingFang SC`).
 
 ## Pitfalls
-- Slint pinned to `=1.17.1` in both `[dependencies]` and `[build-dependencies]` — keep versions aligned.
+- Slint pinned to `=1.19.0` in both `[dependencies]` and `[build-dependencies]` — keep versions aligned.
 - Build-time: `build.rs` uses `slint_build::CompilerConfiguration` with style `fluent` and `with_bundled_translations("lang")`. UI/i18n changes may fail if translations inconsistent.
 - Windows icon embedding via `winresource` in `build.rs` (Windows-only build dep).
 - Debug builds have a visible console window; release builds use `#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]` (Windows only).
 - `single-instance` prevents multiple instances — do not remove.
 - Release profile: `lto=true`, `codegen-units=1`, `strip=true`, `panic="abort"`.
-- Rust edition is `2024` — `cargo +nightly fmt` is required for formatting (`use_small_heuristics = "Off"`, `imports_granularity = "Crate"`, `group_imports = "StdExternalCrate"`).
+- Rust edition is `2024` — `cargo +nightly fmt --all` is required for formatting (`use_small_heuristics = "Off"`, `imports_granularity = "Crate"`, `group_imports = "StdExternalCrate"`).
 - Slint types are auto-generated via `slint::include_modules!()` in `src/slint_types.rs`. Add `#[allow(unused_imports)]` as needed.
 
 ## Change Playbooks

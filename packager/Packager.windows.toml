@@ -15,4 +15,4 @@ path = "zeedle"
 main = true
 
 [nsis]
-installer-icon = "../ui/cover.ico"
+installer-icon = "../gui/slint/ui/cover.ico"

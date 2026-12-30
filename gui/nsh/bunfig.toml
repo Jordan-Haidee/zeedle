@@ -1,0 +1,11 @@
+[fmt]
+# Keep the style the project's TypeScript and TSX already use.
+flavor = "oxfmt"
+
+[lint.rules]
+# JSX refs are assigned by the element, and the signal-tracking reads in the
+# config effect are intentional.
+"no-unassigned-vars" = "off"
+"@typescript-eslint/no-unused-expressions" = "off"
+# The Tailwind language-server helper speaks untyped JSON-RPC.
+"@typescript-eslint/no-explicit-any" = "off"

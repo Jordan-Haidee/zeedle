@@ -1,0 +1,49 @@
+# Build options for the app's crate and for every host `nsh` builds for it:
+# cargo reads this file for both, because `.nsh/rust` sits under the app. The
+# shape follows ../zeedle-cpui's config, adapted to what the engine's
+# dependency tree can build.
+#
+# `--jobs-frontend` is nightly-only, and `rust-toolchain.toml` pins the nightly
+# that has it, so a developer and CI compile with the same compiler.
+[build]
+# Eight rustc frontend jobs: parse, expand and type-check crates in parallel
+# before codegen, which shortens the cold builds of the engine's dependencies.
+rustflags = ["-Zunstable-options", "--jobs-frontend=8"]
+
+# Faster linkers. rust-lld ships with the toolchain; mold is a Linux package
+# (`apt install mold`, or your distribution's equivalent).
+#
+# Cargo replaces `[build] rustflags` with a target's own, so repeat the
+# frontend jobs flag here.
+[target.x86_64-unknown-linux-gnu]
+rustflags = ["-Zunstable-options", "--jobs-frontend=8", "-C", "link-arg=-fuse-ld=mold"]
+
+[target.aarch64-unknown-linux-gnu]
+rustflags = ["-Zunstable-options", "--jobs-frontend=8", "-C", "link-arg=-fuse-ld=mold"]
+
+# rust-lld (bundled with rustc, nothing to install) links far faster than
+# link.exe on Windows. lld-link is the link.exe-flavor driver; the frontend
+# jobs flag is repeated for the same replace-not-extend reason as above.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-Zunstable-options", "--jobs-frontend=8", "-C", "linker=rust-lld", "-C", "linker-flavor=lld-link"]
+
+[target.aarch64-pc-windows-msvc]
+rustflags = ["-Zunstable-options", "--jobs-frontend=8", "-C", "linker=rust-lld", "-C", "linker-flavor=lld-link"]
+
+# Line tables are enough to read a backtrace, and no incremental cache keeps
+# `target/` (several GB of engine dependencies) from growing further and keeps
+# linking fast. `describe`, `runner`, `web` and `web-dev` — the other profiles
+# nsh generates in `.nsh/rust/Cargo.toml` — keep what they define.
+[profile.dev]
+codegen-backend = "llvm"
+debug = "line-tables-only"
+incremental = false
+
+[profile.dev.package."*"]
+debug = false
+
+# Cranelift (zeedle-gpui's `codegen-backend = "cranelift"`) is deliberately off:
+# two crates in this tree, resvg's SIMD (`pulp`) and the SSE2 intrinsic
+# `llvm.x86.sse2.pmulhu.w` that `png` reaches, are beyond Cranelift on
+# x86_64-pc-windows-msvc — the first fails to link, the second aborts the engine
+# thread at run time.

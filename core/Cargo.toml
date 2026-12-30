@@ -1,0 +1,14 @@
+[package]
+name = "zeedle-core"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+chrono = "0.4"
+env_logger = "0.11"
+home = "0.5"
+log = "0.4"
+rodio = "0.22.2"
+rustfft = "6.2"
+serde = { version = "1", features = ["derive"] }
+toml = "0.9"

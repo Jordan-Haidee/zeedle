@@ -1,0 +1,33 @@
+[build]
+rustflags = ["-Zunstable-options", "--jobs-frontend=8"]
+
+# mold makes linking the LTO/fat release and test binaries much faster on
+# Linux. CI installs it via apt (see .github/workflows/*.yml); on a local
+# Linux host run `apt install mold`. These sections are target-specific, so
+# Windows/macOS hosts ignore them. The frontend-jobs flags are repeated
+# because target-specific rustflags *replace* build.rustflags in cargo
+# rather than extending them.
+[target.x86_64-unknown-linux-gnu]
+rustflags = ["-Zunstable-options", "--jobs-frontend=8", "-C", "link-arg=-fuse-ld=mold"]
+
+[target.aarch64-unknown-linux-gnu]
+rustflags = ["-Zunstable-options", "--jobs-frontend=8", "-C", "link-arg=-fuse-ld=mold"]
+
+# rust-lld (bundled with rustc — nothing to install) links far faster than
+# link.exe on Windows. lld-link is the link.exe-flavor driver; together with
+# the MSVC targets this also speeds up the arm64 cross link performed on
+# x64 runners (see the wix-arm64 job in release.yml). Frontend-jobs flags
+# repeated for the same replace-not-extend reason as above.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-Zunstable-options", "--jobs-frontend=8", "-C", "linker=rust-lld", "-C", "linker-flavor=lld-link"]
+
+[target.aarch64-pc-windows-msvc]
+rustflags = ["-Zunstable-options", "--jobs-frontend=8", "-C", "linker=rust-lld", "-C", "linker-flavor=lld-link"]
+
+[profile.dev]
+codegen-backend = "llvm"
+debug = "line-tables-only"
+incremental = false
+
+[profile.dev.package."*"]
+debug = false

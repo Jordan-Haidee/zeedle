@@ -1,6 +1,6 @@
 <p align="center">
   <picture align="center">
-    <img alt="logo" width="80px" src="ui/cover.svg">
+    <img alt="logo" width="80px" src="gui/slint/ui/cover.svg">
   </picture>
 </p>
 <p align="center"> 
@@ -21,6 +21,24 @@ Enjoy your music in less than 0.5s:
 - 🖊️ Song metadata editing — right-click a song to edit its metadata.
 
 <a href="README-zh.md">中文介绍</a> can be seen here.
+
+## GUI features and shared core
+
+Slint runs by default. All six frontends live in `gui/` and share playback, spectrum analysis, logging and TOML settings in `core/`. Each native frontend has its own executable.
+
+```sh
+cargo run
+cargo run --no-default-features --features cpui --bin zeedle-cpui
+cargo run --no-default-features --features gpui --bin zeedle-gpui
+cargo run --no-default-features --features qt --bin zeedle-qt
+cargo run --no-default-features --features rune --bin zeedle-rune
+cargo run --no-default-features --features nsh --bin zeedle-nsh
+```
+
+The NSH launcher requires [the NSH CLI and Bun](gui/nsh/README.md) and runs its TypeScript host from the source tree. Qt requires the Qt SDK. Run `cargo test --workspace` for the default packages and e.g. `cargo test --manifest-path gui/cpui/Cargo.toml` for individual frontends.
+
+Release tag patterns are `v*` (Slint), `cpui-v*`, `gpui-v*`, `nsh-v*`, `qt-v*`.
+
 
 ## Installation
 

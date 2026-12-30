@@ -1,0 +1,19 @@
+[package]
+name = "zeedle-rune"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+zeedle-core = { path = "../../core" }
+rune = { git = "https://github.com/anomalyco/rune", rev = "9f5126a", version = "0.0.1" }
+base64 = "0.22"
+image = "0.25"
+lofty = "0.24"
+serde = { version = "1", features = ["derive"] }
+log = "0.4.28"
+
+rfd = "0.17"
+rand = "0.9"
+single-instance = "0.3"
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62.2", features = ["Media", "Foundation", "Win32_System_WinRT", "Win32_Foundation"] }

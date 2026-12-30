@@ -1,0 +1,11 @@
+{
+  "extends": "./.nsh/tsconfig.json",
+  "compilerOptions": {
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true
+  },
+  "include": ["**/*.ts", "**/*.tsx"],
+  "exclude": ["docs/nsh-main", "target", "node_modules"]
+}

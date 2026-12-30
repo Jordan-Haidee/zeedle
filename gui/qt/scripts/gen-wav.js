@@ -1,0 +1,24 @@
+const fs = require("fs");
+const path = require("path");
+const dir = process.argv[2] || "target/smoke-music";
+fs.mkdirSync(dir, { recursive: true });
+const rate = 44100, seconds = 2, count = rate * seconds;
+const buf = Buffer.alloc(44 + count * 2);
+buf.write("RIFF", 0);
+buf.writeUInt32LE(36 + count * 2, 4);
+buf.write("WAVE", 8);
+buf.write("fmt ", 12);
+buf.writeUInt32LE(16, 16);
+buf.writeUInt16LE(1, 20);
+buf.writeUInt16LE(1, 22);
+buf.writeUInt32LE(rate, 24);
+buf.writeUInt32LE(rate * 2, 28);
+buf.writeUInt16LE(2, 32);
+buf.writeUInt16LE(16, 34);
+buf.write("data", 36);
+buf.writeUInt32LE(count * 2, 40);
+for (let i = 0; i < count; i++)
+  buf.writeInt16LE(Math.round(Math.sin(2 * Math.PI * 440 * i / rate) * 6000), 44 + i * 2);
+const file = path.join(dir, "tone.wav");
+fs.writeFileSync(file, buf);
+console.log(file);

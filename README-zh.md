@@ -1,6 +1,6 @@
 <p align="center">
   <picture align="center">
-    <img alt="logo" width="80px" src="ui/cover.svg">
+    <img alt="logo" width="80px" src="gui/slint/ui/cover.svg">
   </picture>
 </p>
 <p align="center"> 
@@ -19,6 +19,24 @@
 - 🎵 频谱可视化 — 实时音频频谱显示。
 - 📃 歌词跳转 — 一键跳转到上一句/下一句/任意一句歌词。
 - 🖊️ 歌曲元信息编辑 — 右键歌曲条目即可编辑元数据。
+
+## GUI 与共享核心
+
+默认运行 Slint。六个前端都位于 `gui/`，共用 `core/` 中的播放线程、频谱分析、日志和 TOML 配置。可同时编译多个前端，每个原生前端有独立入口。
+
+```sh
+cargo run
+cargo run --no-default-features --features cpui --bin zeedle-cpui
+cargo run --no-default-features --features gpui --bin zeedle-gpui
+cargo run --no-default-features --features qt --bin zeedle-qt
+cargo run --no-default-features --features rune --bin zeedle-rune
+cargo run --no-default-features --features nsh --bin zeedle-nsh
+```
+
+NSH 启动器需要 [NSH CLI 和 Bun](gui/nsh/README.md)，从源码目录运行 TypeScript 宿主。Qt 需要 Qt SDK。默认测试运行 `cargo test --workspace`，其他前端用各自的清单，例如 `cargo test --manifest-path gui/cpui/Cargo.toml`。
+
+发布标签分别为 `v*` (Slint), `cpui-v*`, `gpui-v*`, `nsh-v*`, `qt-v*`.
+
 
 ## 安装
 

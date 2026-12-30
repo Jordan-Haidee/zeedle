@@ -1,0 +1,14 @@
+{
+  "name": "Zeedle NSH",
+  "id": "dev.zeedle.music-player",
+  "version": "0.3.9",
+  "build": 12,
+  "theme": "theme.json",
+  "icon": "assets/cover.png",
+  "window": {
+    "defaultSize": { "width": 900, "height": 510 },
+    "defaultPosition": "center",
+    "minSize": { "width": 850, "height": 500 }
+  },
+  "rust": "."
+}

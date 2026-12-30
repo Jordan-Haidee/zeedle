@@ -1,0 +1,87 @@
+[package]
+name = "zeedle-gpui"
+version = "0.1.4"
+edition = "2024"
+description = "A GPUI Kit port of the Zeedle music player"
+authors = ["Jordan Haidee"]
+repository = "https://github.com/Jordan-Haidee/zeedle-gpui"
+
+[package.metadata.packager]
+productName = "Zeedle GPUI"
+identifier = "com.jordanhaidee.zeedle"
+description = "A GPUI Kit port of the Zeedle music player"
+longDescription = """
+Zeedle GPUI is a compact desktop music player focused on your local library. It
+browses, sorts and searches local MP3, FLAC, WAV and OGG files, plays music with
+a reactive spectrum visualization, shows synchronized lyrics and edits track
+metadata, album art and lyrics.
+"""
+homepage = "https://github.com/Jordan-Haidee/zeedle-gpui"
+authors = ["Jordan Haidee"]
+publisher = "Jordan Haidee"
+copyright = "Copyright © 2026 Jordan Haidee"
+category = "Music"
+icons = ["assets/icon.ico", "assets/cover.png", "assets/icon.icns"]
+formats = ["app", "dmg", "nsis", "wix", "deb", "appimage"]
+beforePackagingCommand = "cargo build --release --locked"
+
+[package.metadata.packager.nsis]
+installerIcon = "assets/icon.ico"
+installMode = "currentUser"
+
+[package.metadata.packager.deb]
+packageName = "zeedle-gpui"
+section = "sound"
+priority = "optional"
+depends = [
+    "libc6",
+    "libasound2 | libasound2t64",
+    "libfontconfig1",
+    "libfreetype6",
+    "libwayland-client0",
+    "libx11-6",
+    "libx11-xcb1",
+    "libxcb1",
+    "libxkbcommon0",
+    "libxkbcommon-x11-0",
+    "libgl1",
+    "libegl1",
+    "libvulkan1",
+]
+
+[features]
+offscreen = ["gpui-kit/test-support", "dep:rodio", "dep:rustfft"]
+
+[dependencies]
+zeedle-core = { path = "../../core" }
+async-channel = "2"
+crossbeam-channel = "0.5"
+gpui-kit = { version = "1.1.0", default-features = false, features = ["gpui-fast", "component", "assets"] }
+log = "0.4"
+lofty = "0.24"
+png = "0.18"
+raw-window-handle = "0.6"
+rodio = { version = "0.22.2", optional = true }
+rustfft = { version = "6.2", optional = true }
+rfd = "0.15"
+serde = { version = "1", features = ["derive"] }
+single-instance = "0.3.3"
+tray-icon = { version = "0.28", default-features = false, features = ["ksni"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
+xcb = "1.7"
+
+[dev-dependencies]
+gpui-kit = { version = "1.1.0", default-features = false, features = ["gpui-fast", "component", "assets", "test-support"] }
+
+[build-dependencies]
+embed-resource = "3"

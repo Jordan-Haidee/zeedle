@@ -1,0 +1,405 @@
+// Keep the upstream backend intact, including its unused NSH polling helpers.
+#[allow(dead_code)]
+mod audio;
+mod config;
+mod editor;
+#[allow(dead_code)]
+mod library;
+mod logger;
+#[cfg(windows)]
+mod media;
+mod persistence;
+mod player;
+mod scenes;
+mod spectrum;
+mod types;
+mod ui;
+use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
+};
+
+use config::{Config, PlayMode, SortKey};
+use editor::Dialog;
+use rune::{
+    AppHandle, AppSpec, Key, KeyEvent, MediaKey, Pixels, TextEdit, Tray, TrayEvent, TrayIcon,
+    TrayItem, TraySpec, Tx,
+};
+use types::*;
+
+const COVER: &[u8] = include_bytes!("../assets/cover.png");
+fn pixels(bytes: &[u8]) -> Option<Pixels> {
+    let img = image::load_from_memory(bytes).ok()?.thumbnail(480, 480).into_rgba8();
+    Some(Pixels::from_rgba(img.width(), img.height(), img.into_raw()))
+}
+fn artwork(url: &str) -> Option<Pixels> {
+    use base64::Engine;
+    pixels(&base64::engine::general_purpose::STANDARD.decode(url.split_once(',')?.1).ok()?)
+}
+
+#[derive(Default)]
+enum Seek {
+    #[default]
+    Idle,
+    Drag(f32),
+    Pending(f32, f64),
+}
+#[derive(Default)]
+enum Volume {
+    #[default]
+    Hidden,
+    Hover,
+    Drag(f32),
+}
+
+struct State {
+    #[cfg(windows)]
+    media: Option<media::Session>,
+    album: String,
+    writer: Option<persistence::Writer>,
+    app: Option<AppHandle<State>>,
+    cfg: Config,
+    logo: Pixels,
+    art: Option<Pixels>,
+    words: HashMap<&'static str, &'static str>,
+    songs: Vec<SongInfo>,
+    order: Vec<usize>,
+    results: Vec<usize>,
+    current: Option<usize>,
+    attempts: rune::machine::Seq,
+    scan_id: rune::machine::Attempt,
+    loading: bool,
+    query: TextEdit,
+    history: Vec<String>,
+    cursor: usize,
+    lyrics: Vec<LyricItem>,
+    last_line: Option<usize>,
+    manual_until: f64,
+    ignore_until: f64,
+    playing: bool,
+    loaded: bool,
+    completed: u32,
+    bars: Vec<f32>,
+    seek: Seek,
+    volume: Volume,
+    poll_until: f64,
+    next_sample: f64,
+    dialog: Dialog,
+    error: String,
+    tray: bool,
+}
+impl State {
+    fn new(mut cfg: Config) -> Self {
+        cfg.volume = cfg.volume.clamp(0., 1.);
+        cfg.current_page = cfg.current_page.clamp(0, 4);
+        if cfg.lang == "zh-CN" {
+            cfg.lang = "zh".into()
+        }
+        if !matches!(cfg.lang.as_str(), "zh" | "en" | "es" | "fr" | "de" | "ru") {
+            cfg.lang = "en".into()
+        }
+        let mut s = Self {
+            #[cfg(windows)]
+            media: None,
+            album: String::new(),
+            writer: None,
+            app: None,
+            cfg,
+            logo: pixels(COVER).unwrap(),
+            art: None,
+            words: HashMap::new(),
+            songs: vec![],
+            order: vec![],
+            results: vec![],
+            current: None,
+            attempts: Default::default(),
+            scan_id: Default::default(),
+            loading: false,
+            query: TextEdit::new(""),
+            history: vec![],
+            cursor: 0,
+            lyrics: vec![],
+            last_line: None,
+            manual_until: 0.,
+            ignore_until: 0.,
+            playing: false,
+            loaded: false,
+            completed: 0,
+            bars: vec![],
+            seek: Seek::Idle,
+            volume: Volume::Hidden,
+            poll_until: 0.,
+            next_sample: f64::INFINITY,
+            dialog: Dialog::None,
+            error: String::new(),
+            tray: false,
+        };
+        s.translate();
+        s
+    }
+    fn translate(&mut self) {
+        let lang = if self.cfg.lang == "zh" {
+            "zh-CN"
+        } else {
+            &self.cfg.lang
+        };
+        self.words.clear();
+        let mut key = "";
+        for line in include_str!("../locales/app.yml").lines() {
+            if line.starts_with('"') {
+                key = line.trim_end_matches(':').trim_matches('"')
+            } else if let Some((code, value)) = line.trim().split_once(": ")
+                && code == lang
+            {
+                self.words.insert(key, value.trim_matches('"'));
+            }
+        }
+    }
+    fn t(&self, k: &'static str) -> &'static str {
+        self.words.get(k).copied().unwrap_or(k)
+    }
+    fn navigate(&mut self, page: i32, tx: &mut Tx) {
+        tx.blur();
+        self.cfg.current_page = page;
+        self.volume = Volume::Hidden;
+        if page == 0 {
+            tx.scroll_to_instant("gallery", 0., self.cfg.gallery_viewport_y)
+        }
+        if page == 2 {
+            self.ignore_until = tx.clock() + 0.5;
+            self.manual_until = 0.;
+            self.last_line = None;
+            self.follow(tx)
+        }
+    }
+    fn background<T: Send + 'static>(
+        &self,
+        job: impl FnOnce() -> T + Send + 'static,
+        done: impl FnOnce(&mut State, T, &mut Tx) + Send + 'static,
+    ) {
+        if let Some(handle) = self.app.clone() {
+            if let Err(e) = rune::task::spawn("zeedle-io", move || {
+                let value = job();
+                handle.update(move |s, tx| done(s, value, tx));
+            }) {
+                log::error!("worker unavailable: {e}");
+            }
+        }
+    }
+    fn scan(&mut self) {
+        self.scan_id = self.attempts.next();
+        let id = self.scan_id;
+        let path = self.cfg.song_dir.clone();
+        self.loading = true;
+        self.error.clear();
+        self.background(
+            move || library::scan(&path),
+            move |s, songs, tx| {
+                if s.scan_id != id {
+                    return;
+                }
+                tx.instant();
+                s.loading = false;
+                let path = s
+                    .cfg
+                    .current_song_path
+                    .as_ref()
+                    .map(|p| p.to_string_lossy().replace('\\', "/"));
+                let found =
+                    songs.iter().position(|song| Some(song.song_path.replace('\\', "/")) == path);
+                let keep = s.loaded && found.is_some();
+                if !keep && s.loaded {
+                    s.stop()
+                }
+                s.songs = songs;
+                s.sort();
+                s.current = found.or_else(|| s.songs.first().map(|_| 0));
+                if let Some(i) = s.current {
+                    if keep {
+                        s.details(i)
+                    } else {
+                        let resume = if found.is_some() {
+                            s.cfg.progress
+                        } else {
+                            0.
+                        };
+                        s.load(i, false, false, tx);
+                        if resume > 0. {
+                            s.seek_to(resume, tx)
+                        }
+                    }
+                } else {
+                    s.stop();
+                    s.cfg.current_song_path = None;
+                    s.lyrics.clear();
+                    s.art = None
+                }
+                if s.cfg.current_page == 0 {
+                    tx.scroll_to_instant("gallery", 0., s.cfg.gallery_viewport_y)
+                }
+            },
+        );
+    }
+    fn close(&self, tx: &mut Tx) {
+        if self.cfg.close_to_tray
+            && self.tray
+            && let Some(h) = &self.app
+        {
+            self.save();
+            h.hide()
+        } else {
+            tx.close_window()
+        }
+    }
+    fn save(&self) {
+        if self.app.is_none() {
+            return;
+        }
+        let mut cfg = self.cfg.clone();
+        cfg.progress = self.position();
+        if let Some(writer) = &self.writer {
+            writer.flush(cfg)
+        }
+    }
+}
+
+pub fn run() {
+    let headless = std::env::args().any(|a| {
+        matches!(
+            a.as_str(),
+            "--snap"
+                | "--script"
+                | "--scene"
+                | "--tree"
+                | "--strip"
+                | "--video"
+                | "--list-scenes"
+                | "--trace"
+                | "--html"
+                | "--list-windows"
+                | "--help"
+        )
+    });
+    let _guard = if headless {
+        None
+    } else {
+        let guard = single_instance::SingleInstance::new("zeedle-rune").ok();
+        if guard.as_ref().is_some_and(|g| !g.is_single()) {
+            return;
+        }
+        logger::init_default_logger(None);
+        if let Err(e) = rune::set_app_icon(COVER) {
+            log::warn!("window icon: {e}")
+        }
+        guard
+    };
+    let mut state = State::new(if headless {
+        Config::default()
+    } else {
+        Config::load()
+    });
+    let menu = vec![
+        TrayItem::action("open", state.t("Show window")),
+        TrayItem::action("scan", state.t("Rescan songs")),
+        TrayItem::Separator,
+        TrayItem::action("quit", state.t("Exit")),
+    ];
+    state.loading = !headless;
+    let tray_pixels = state
+        .logo
+        .with_rgba(|w, h, rgba| image::RgbaImage::from_raw(w, h, rgba.to_vec()).unwrap())
+        .unwrap();
+    let spec = AppSpec {
+        min_size: Some((850., 500.)),
+        families: ("Microsoft YaHei UI", "Consolas"),
+        poll: Some(State::poll),
+        on_key: Some(State::key),
+        scenes: scenes::SCENES,
+        ..AppSpec::new("Zeedle Rune", (900., 510.), || State::new(Config::default()), ui::view)
+    };
+    let app =
+        spec.with_state(state).titlebar(rune::Titlebar::new(40.).controls(false)).media_keys();
+    // Use native glyph hinting for small YaHei UI text at Windows display scales.
+    #[cfg(windows)]
+    let app = app.font_smoothing(rune::FontSmoothing::DirectWrite);
+    if headless {
+        app.run();
+        return;
+    }
+    let handle = app.handle();
+    let tray_handle = handle.clone();
+    let img = image::imageops::thumbnail(&tray_pixels, 32, 32);
+    drop(tray_pixels);
+    let tray = Tray::new(
+        TraySpec::new(
+            "dev.zeedle.rune",
+            "Zeedle Rune",
+            TrayIcon::rgba(img.width(), img.height(), img.into_raw()),
+        )
+        .menu(menu),
+        move |event| match event {
+            TrayEvent::Activate {
+                ..
+            } => tray_handle.open(),
+            TrayEvent::Menu(id) => match id.as_str() {
+                "open" => tray_handle.open(),
+                "scan" => tray_handle.update(|s, _| s.scan()),
+                "quit" => tray_handle.update(|s, tx| {
+                    s.save();
+                    tx.quit()
+                }),
+                _ => {}
+            },
+            _ => {}
+        },
+    );
+    let available = tray.is_ok();
+    let mut started = false;
+    let session_handle = handle.clone();
+    app.keep_running()
+        .on_window(move |window| {
+            #[cfg(windows)]
+            {
+                let m = media::Session::new(window, session_handle.clone());
+                session_handle.update(move |s, _| {
+                    s.media = m;
+                    s.sync_media()
+                });
+            }
+        })
+        .on_ready(move |_| {
+            if started {
+                return;
+            }
+            started = true;
+            let h = handle.clone();
+            handle.update(move |s, tx| {
+                s.writer = Some(persistence::Writer::start(s.cfg.clone()));
+                s.tray = available;
+                s.app = Some(h);
+                tx.instant();
+                s.scan();
+            });
+        })
+        .on_close_request(|s, _| {
+            if s.cfg.close_to_tray
+                && s.tray
+                && let Some(h) = &s.app
+            {
+                s.save();
+                h.hide();
+                rune::CloseResponse::Defer
+            } else {
+                rune::CloseResponse::Close
+            }
+        })
+        .on_close(|s, tx| {
+            s.save();
+            tx.quit()
+        })
+        .run();
+    drop(tray)
+}
+
+#[cfg(test)]
+mod tests;
