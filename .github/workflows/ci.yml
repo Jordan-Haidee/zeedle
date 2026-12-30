@@ -118,6 +118,9 @@ jobs:
           arch: ${{ matrix.qt-arch }}
           archives: qtbase qtdeclarative
           aqtsource: git+https://github.com/miurahr/aqtinstall.git@076e1659807d0b362a3ed684d54c2e9c775eb9c7
+      - name: Resolve Qt frameworks in unbundled macOS test binaries
+        if: runner.os == 'macOS' && matrix.task == 'test'
+        run: echo "RUSTFLAGS=-C link-arg=-Wl,-rpath,$QT_ROOT_DIR/lib" >> "$GITHUB_ENV"
       - name: Install ICU 73 runtime required by Qt 6.12.1
         if: runner.os == 'Linux'
         shell: bash
