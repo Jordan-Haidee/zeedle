@@ -259,6 +259,12 @@ impl State {
     }
 }
 
+fn set_icon() {
+    if let Err(e) = rune::set_app_icon(COVER) {
+        log::warn!("window icon: {e}")
+    }
+}
+
 pub fn run() {
     let headless = std::env::args().any(|a| {
         matches!(
@@ -284,9 +290,8 @@ pub fn run() {
             return;
         }
         zeedle_core::logger::init_default_logger(None);
-        if let Err(e) = rune::set_app_icon(COVER) {
-            log::warn!("window icon: {e}")
-        }
+        #[cfg(not(target_os = "macos"))]
+        set_icon();
         guard
     };
     let mut state = State::new(if headless {
@@ -326,37 +331,59 @@ pub fn run() {
     let tray_handle = handle.clone();
     let img = image::imageops::thumbnail(&tray_pixels, 32, 32);
     drop(tray_pixels);
-    let tray = Tray::new(
-        TraySpec::new(
-            "dev.zeedle.rune",
-            "Zeedle Rune",
-            TrayIcon::rgba(img.width(), img.height(), img.into_raw()),
-        )
-        .menu(menu),
-        move |event| match event {
-            TrayEvent::Activate {
-                ..
-            } => tray_handle.open(),
-            TrayEvent::Menu(id) => match id.as_str() {
-                "open" => tray_handle.open(),
-                "scan" => tray_handle.update(|s, _| s.scan()),
-                "quit" => tray_handle.update(|s, tx| {
-                    s.save();
-                    tx.quit()
-                }),
+    let create_tray = move || {
+        Tray::new(
+            TraySpec::new(
+                "dev.zeedle.rune",
+                "Zeedle Rune",
+                TrayIcon::rgba(img.width(), img.height(), img.into_raw()),
+            )
+            .menu(menu),
+            move |event| match event {
+                TrayEvent::Activate {
+                    ..
+                } => tray_handle.open(),
+                TrayEvent::Menu(id) => match id.as_str() {
+                    "open" => tray_handle.open(),
+                    "scan" => tray_handle.update(|s, _| s.scan()),
+                    "quit" => tray_handle.update(|s, tx| {
+                        s.save();
+                        tx.quit()
+                    }),
+                    _ => {}
+                },
                 _ => {}
             },
-            _ => {}
-        },
-    );
-    let available = tray.is_ok();
-    let mut started = false;
+        )
+    };
+    #[cfg(not(target_os = "macos"))]
+    let tray = create_tray();
+    #[cfg(not(target_os = "macos"))]
+    let mut install_tray = Some({
+        let available = tray.is_ok();
+        move || available
+    });
+    #[cfg(target_os = "macos")]
+    let tray = std::sync::Arc::new(std::sync::Mutex::new(None));
+    #[cfg(target_os = "macos")]
+    let mut install_tray = {
+        let slot = tray.clone();
+        Some(move || {
+            // AppKit must be ready before decoding the icon or creating a status item.
+            set_icon();
+            let result = create_tray();
+            let available = result.is_ok();
+            *slot.lock().unwrap() = result.ok();
+            available
+        })
+    };
+    #[cfg(windows)]
     let session_handle = handle.clone();
     app.keep_running()
-        .on_window(move |window| {
+        .on_window(move |_window| {
             #[cfg(windows)]
             {
-                let m = media::Session::new(window, session_handle.clone());
+                let m = media::Session::new(_window, session_handle.clone());
                 session_handle.update(move |s, _| {
                     s.media = m;
                     s.sync_media()
@@ -364,10 +391,10 @@ pub fn run() {
             }
         })
         .on_ready(move |_| {
-            if started {
+            let Some(install) = install_tray.take() else {
                 return;
-            }
-            started = true;
+            };
+            let available = install();
             let h = handle.clone();
             handle.update(move |s, tx| {
                 s.writer = Some(persistence::Writer::start(s.cfg.clone()));
