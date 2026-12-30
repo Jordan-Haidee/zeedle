@@ -117,8 +117,6 @@ await app.screenshot("target/dev-check.png");
 
 This captures the app through the test host and saves the image under the ignored `target/` directory.
 
-To build a Windows setup installer, install [Inno Setup 6](https://jrsoftware.org/isinfo.php) and run `nsh package App.tsx --target windows`. It is not needed for `nsh run`.
-
 To run the Tailwind language-server check:
 
 ```sh
@@ -129,24 +127,7 @@ Playback integration tests use songs from the default Music folder, including **
 
 ## Supported platforms and portable builds
 
-Portable releases currently target Windows x64, Linux x64 and Apple Silicon macOS. The release workflow runs on each native platform, packages the app, captures its library, settings and About pages, and publishes only when all three jobs pass.
-
-Build locally with NSH 0.11.1 and Rust:
-
-```sh
-nsh package --target linux
-nsh package --target macos
-```
-
-On Windows, NSH's package command reads Zeedle's window and icon settings from `nsh.json` and creates an installer when Inno Setup 6 is installed:
-
-```powershell
-nsh package App.tsx --target windows
-```
-
-Each GitHub Release includes one Windows installer, one Linux package and one macOS app bundle, named `zeedle-nsh-<tag>-windows-x86_64-setup.exe`, `zeedle-nsh-<tag>-linux-x86_64.tar.gz` and `zeedle-nsh-<tag>-macos-aarch64.app.zip`. CI also uploads the unarchived `.app` bundle. Linux requires GTK 4.14 and WebKitGTK 6.0; macOS requires version 14 or newer. The macOS package is an ad hoc signed `.app` bundle.
-
-Push an `nsh-v<version>` tag matching the version in `nsh.json` to build all three platform packages and publish a GitHub Release. The Actions workflow can also be started manually to validate packaging and screenshots without publishing.
+Run `python packager/package.py nsh` from the repository root. The [shared workflow](../../packager/README.md) packages NSH’s native host and TSX bundle for Windows x64, Linux x64 and macOS arm64.
 
 Run the Windows tests from `gui/nsh` with the music fixtures above. Use a fresh config per test so screenshots start on the gallery with the default theme and leave your own settings untouched. The platform host writes screenshots under `target/`.
 
@@ -172,10 +153,10 @@ Other native render checks and the packaged Windows startup probe:
 ```sh
 nsh test tests/platform-render.test.tsx --target linux --headless
 nsh test tests/platform-render.test.tsx --target macos --headless
-powershell -File scripts/check-windows-startup.ps1
+pwsh -File scripts/check-windows-startup.ps1 -AppDirectory "<installed directory>"
 ```
 
-The platform render test captures the library, settings and About screens from each native desktop host. CI runs the Linux test in Xvfb and uploads the screenshots for review.
+The platform render test captures the library, settings and About screens from each native desktop host. CI runs the headless render test on all three platforms.
 
 ## Project structure
 

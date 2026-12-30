@@ -11,12 +11,9 @@ Instructions for AI coding agents working in this repository.
 - Pre-commit hooks: `cargo +nightly fmt --all && cargo clippy --workspace --all-targets --all-features -- -D warnings`
 
 ## Distribution
-- Windows NSIS: `./packager/pack-nsis.ps1`
-- Windows MSI: `./packager/pack-msi.ps1`
-- macOS DMG: `./packager/pack-dmg.sh`
-- Linux deb (amd64/arm64): `./packager/pack-deb.sh`
-- Linux AppImage (amd64/arm64): `./packager/pack-appimage.sh`
-- All use `cargo packager` under the hood — see `packager/` for configs.
+- From the root run `python packager/package.py <gui>` for Inno Setup, DEB or DMG. See `packager/README.md`.
+- Set the release version in `gui/slint/Cargo.toml`, then run `python packager/package.py --sync-version`.
+- Manual runs of `.github/workflows/release.yml` test installers without publishing. A matching version tag publishes the verified packages.
 
 ## Project Map
 - The root package selects GUI features. Only Slint is enabled by default. Each frontend lives under `gui/<name>`.

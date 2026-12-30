@@ -120,17 +120,7 @@ The capture uses the selected track at the requested position for spectrum analy
 - `../../.github/workflows/gpui-ci.yml` runs formatting, Clippy and
   `cargo test --locked --features offscreen` on Windows, Linux and macOS for
   every push, on both x64 and arm64 GitHub-hosted runners.
-- `../../.github/workflows/gpui-release.yml` runs for a pushed version tag (for example
-  `gpui-vX.Y.Z`). It validates the tag against `Cargo.toml`, produces the
-  six cargo-packager formats on their native runners — macOS `.app` and `.dmg`,
-  Windows NSIS `.exe` and WiX `.msi`, Linux `.deb` and `.AppImage` — for both
-  x64 and arm64 (WiX `.msi` is x64 only because WiX 3.11 cannot target arm64),
-  archives each `.app` bundle as `.app.zip`, and publishes all eleven assets to
-  the GitHub Release. Every installer is renamed to a uniform
-  `zeedle-gpui-<version>-<os>-<arch>` scheme (for example
-  `zeedle-gpui-0.1.3-windows-x64-setup.exe` or
-  `zeedle-gpui-0.1.3-macos-arm64.dmg`) before publishing. The artifacts are
-  currently unsigned.
+From the repository root, run `python packager/package.py gpui` for the native installer. See the [shared packaging guide](../../packager/README.md).
 
 ## Project structure
 

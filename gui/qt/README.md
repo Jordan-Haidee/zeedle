@@ -40,14 +40,7 @@ powershell -File scripts\package-debug.ps1
 The package is written to `target\dist\debug`. Pass `-QtBin` if Qt is installed in a
 different directory.
 
-Build and package an optimized, CPU-rendered Windows release with MSVC:
-
-```powershell
-powershell -File scripts\package-release.ps1
-```
-
-The release package is written to `target\dist\release`. It omits Qt translation
-catalogs and the software OpenGL fallback; Qt Quick uses its software renderer.
+From the repository root, run `python packager/package.py qt` for the native installer. See the [shared packaging guide](../../packager/README.md).
 
 The QML module URI is `zeedle_qt` (Cargo package name with `_`). The window
 matches the original `nsh.json`: 900×510 default, 850×500 minimum. Rounded

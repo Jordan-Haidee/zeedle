@@ -25,14 +25,14 @@ cargo run --no-default-features --features nsh --bin zeedle-nsh
 
 Cargo features are additive. Use `--no-default-features` to exclude Slint and `--bin` to select an executable.
 
-| Frontend | Build notes | Release tag |
+| Frontend | Build notes | Packaging argument |
 | --- | --- | --- |
-| [Slint](gui/slint/) | Bundled translations | [vX.Y.Z](.github/workflows/release.yml) |
-| [CPUI](gui/cpui/README.md) | Includes render tests | [cpui-vX.Y.Z](.github/workflows/cpui-release.yml) |
-| [GPUI](gui/gpui/README.md) | Use `offscreen` for UI tests | [gpui-vX.Y.Z](.github/workflows/gpui-release.yml) |
-| [Qt](gui/qt/README.md) | Requires Qt SDK and qmake | [qt-vX.Y.Z](.github/workflows/qt-release.yml) |
-| [Rune](gui/rune/README.md) | Pinned Git dependency | Local build |
-| [NSH](gui/nsh/README.md) | Runs `nsh run` from source. Requires NSH CLI and Bun | [nsh-vX.Y.Z](.github/workflows/nsh-release.yml) |
+| [Slint](gui/slint/) | Bundled translations | `slint` |
+| [CPUI](gui/cpui/README.md) | Includes render tests | `cpui` |
+| [GPUI](gui/gpui/README.md) | Use `offscreen` for UI tests | `gpui` |
+| [Qt](gui/qt/README.md) | Requires Qt SDK and qmake | `qt` |
+| [Rune](gui/rune/README.md) | Pinned Git dependency | `rune` |
+| [NSH](gui/nsh/README.md) | Runs `nsh run` from source. Requires NSH CLI and Bun | `nsh` |
 
 ## Shared settings
 
@@ -53,15 +53,11 @@ cargo test --locked --manifest-path gui/nsh/Cargo.toml
 
 For NSH UI tests, run `nsh check` in `gui/nsh`, then follow the [Windows test guide](gui/nsh/README.md#supported-platforms-and-portable-builds).
 
-## Package Slint
+## Native packages
 
-Run `cargo build --release` for the executable. For installers, install cargo-packager and run the matching script from the repository root. Output goes to `target/release/`.
+Run `python packager/package.py slint` from the repository root with Python 3.11 or later. Substitute any packaging argument from the table above. The installer appears in `target/dist/`. Windows uses Inno Setup, Linux uses DEB and macOS uses DMG.
 
-| Platform | Scripts |
-| --- | --- |
-| Windows | `./packager/pack-nsis.ps1` · `./packager/pack-msi.ps1` |
-| macOS | `./packager/pack-dmg.sh` |
-| Linux | `./packager/pack-deb.sh` · `./packager/pack-appimage.sh` |
+All six GUIs share the [Slint version](gui/slint/Cargo.toml). See the [packaging guide](packager/README.md) for dependencies, version updates and the [native build and installation workflow](.github/workflows/release.yml).
 
 ## Slint screenshots
 

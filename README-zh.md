@@ -25,14 +25,14 @@ cargo run --no-default-features --features nsh --bin zeedle-nsh
 
 Cargo 的 feature 可以叠加。使用 `--no-default-features` 关闭默认的 Slint，再用 `--bin` 选择可执行文件。
 
-| 前端 | 构建说明 | 发布标签 |
+| 前端 | 构建说明 | 打包参数 |
 | --- | --- | --- |
-| [Slint](gui/slint/) | 内置多语言翻译 | [vX.Y.Z](.github/workflows/release.yml) |
-| [CPUI](gui/cpui/README.md) | 包含渲染测试 | [cpui-vX.Y.Z](.github/workflows/cpui-release.yml) |
-| [GPUI](gui/gpui/README.md) | 界面测试需启用 `offscreen` | [gpui-vX.Y.Z](.github/workflows/gpui-release.yml) |
-| [Qt](gui/qt/README.md) | 需要 Qt SDK 和 qmake | [qt-vX.Y.Z](.github/workflows/qt-release.yml) |
-| [Rune](gui/rune/README.md) | 使用固定版本的 Git 依赖 | 本地构建 |
-| [NSH](gui/nsh/README.zh-CN.md) | 从源码目录执行 `nsh run`，需要 NSH CLI 和 Bun | [nsh-vX.Y.Z](.github/workflows/nsh-release.yml) |
+| [Slint](gui/slint/) | 内置多语言翻译 | `slint` |
+| [CPUI](gui/cpui/README.md) | 包含渲染测试 | `cpui` |
+| [GPUI](gui/gpui/README.md) | 界面测试需启用 `offscreen` | `gpui` |
+| [Qt](gui/qt/README.md) | 需要 Qt SDK 和 qmake | `qt` |
+| [Rune](gui/rune/README.md) | 使用固定版本的 Git 依赖 | `rune` |
+| [NSH](gui/nsh/README.zh-CN.md) | 从源码目录执行 `nsh run`，需要 NSH CLI 和 Bun | `nsh` |
 
 ## 共享配置
 
@@ -53,15 +53,11 @@ cargo test --locked --manifest-path gui/nsh/Cargo.toml
 
 NSH 界面测试需要先在 `gui/nsh` 内执行 `nsh check`，再按 [Windows 测试指南](gui/nsh/README.md#supported-platforms-and-portable-builds) 运行。
 
-## 打包 Slint
+## 统一打包
 
-运行 `cargo build --release` 构建可执行文件。制作安装包时，请先安装 cargo-packager，再从仓库根目录执行对应平台的脚本。输出目录为 `target/release/`。
+在仓库根目录使用 Python 3.11 或更高版本运行 `python packager/package.py slint`，将 `slint` 替换为上表中的打包参数，即可构建对应前端。安装包输出至 `target/dist/`。Windows 使用 Inno Setup，Linux 使用 DEB，macOS 使用 DMG。
 
-| 平台 | 脚本 |
-| --- | --- |
-| Windows | `./packager/pack-nsis.ps1` · `./packager/pack-msi.ps1` |
-| macOS | `./packager/pack-dmg.sh` |
-| Linux | `./packager/pack-deb.sh` · `./packager/pack-appimage.sh` |
+六个前端共用 [Slint 版本号](gui/slint/Cargo.toml)。更新该版本后，执行 `python packager/package.py --sync-version` 同步清单和锁文件。参见[打包指南](packager/README.md)和[安装验证工作流](.github/workflows/release.yml)。
 
 ## Slint 截图
 

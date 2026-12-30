@@ -4,6 +4,8 @@
 
 [返回项目首页](../../README-zh.md) · 以下命令在 `gui/rune/` 中运行。播放、配置和日志由[共享核心](../../core/src/)提供。
 
+在仓库根目录执行 `python packager/package.py rune` 创建[安装包](../../packager/README.md)。
+
 ## 运行
 
 项目使用原版 `rust-toolchain.toml` 和 `.cargo/config.toml`。在 Windows MSVC 环境下运行以下命令。

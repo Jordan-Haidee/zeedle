@@ -101,27 +101,7 @@ both themes.
 
 ## Releases and packaging
 
-Packages are built with [cargo-packager](https://docs.crabnebula.dev/packager/)
-(configuration in `Cargo.toml` under `[package.metadata.packager]`; the binary
-name is `zeedle-cpui` on every platform). Pushing a tag that matches the
-crate version (for example `cpui-vX.Y.Z`) runs `../../.github/workflows/cpui-release.yml` on
-Windows, macOS and Linux (x64 and arm64) and publishes a GitHub Release with:
-
-- Windows: NSIS setup `.exe` and WiX `.msi` — both installers carry the app
-  icon, as does the installed executable itself.
-- macOS: `.app` bundle (zipped) and `.dmg`.
-- Linux: `.deb` and `.AppImage`.
-
-To package locally (release binary first, then the installer):
-
-```sh
-cargo install cargo-packager --locked   # or cargo binstall cargo-packager
-cargo build --release
-cargo packager --release --formats nsis,wix   # Windows; `deb,appimage` on Linux, `app,dmg` on macOS
-```
-
-Starting the release workflow manually (`workflow_dispatch`) builds and
-uploads the packages as workflow artifacts without publishing a release.
+From the repository root, run `python packager/package.py cpui` for the native installer. See the [shared packaging guide](../../packager/README.md).
 
 ## Project structure
 
@@ -134,8 +114,6 @@ uploads the packages as workflow artifacts without publishing a release.
 - `src/components/` — title bar, sidebar, transport controls, seek bar, icons.
 - `src/library.rs` reads metadata. The audio, spectrum, config and logger modules adapt the shared core.
 - `build.rs` — embeds the Windows executable icon/version resources.
-- `packager/wix/main.wxs` — vendored WiX template (upstream's rejects arm64).
-
 
 
 ## Licensing

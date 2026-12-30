@@ -117,8 +117,6 @@ await app.screenshot("target/dev-check.png");
 
 截图由 test host 捕获并保存到被忽略的 `target/` 目录。
 
-构建 Windows 安装包时，请先安装 [Inno Setup 6](https://jrsoftware.org/isinfo.php)，再运行 `nsh package App.tsx --target windows`。运行 `nsh run` 不需要 Inno Setup。
-
 运行 Tailwind language server 检查：
 
 ```sh
@@ -129,24 +127,7 @@ bun run scripts/check-tailwind-lsp.ts
 
 ## 支持的平台和便携构建
 
-便携版目前支持 Windows x64、Linux x64 和 Apple Silicon macOS。Release workflow 会在对应原生平台上打包应用、截取曲库、设置和关于页面，并在三个平台任务全部通过后发布。
-
-安装 NSH 0.11.1 和 Rust 后，可在本地构建：
-
-```sh
-nsh package --target linux
-nsh package --target macos
-```
-
-在 Windows 上，NSH package 命令从 `nsh.json` 读取窗口和图标设置；安装 Inno Setup 6 后会生成安装包：
-
-```powershell
-nsh package App.tsx --target windows
-```
-
-每个 GitHub Release 包含一个 Windows 安装程序、一个 Linux 软件包和一个 macOS 应用压缩包，文件名分别为 `zeedle-nsh-<tag>-windows-x86_64-setup.exe`、`zeedle-nsh-<tag>-linux-x86_64.tar.gz` 和 `zeedle-nsh-<tag>-macos-aarch64.app.zip`。CI 也会上传未压缩的 `.app` bundle。Linux 需要 GTK 4.14 和 WebKitGTK 6.0；macOS 需要 14 或更新版本。macOS 软件包使用 ad hoc 签名。
-
-推送与 `nsh.json` 中版本号匹配的 `nsh-v<version>` 标签，即可构建三个平台的软件包并发布 GitHub Release。也可以手动启动 Actions workflow 来验证打包和截图，而不发布版本。
+从仓库根目录执行 `python packager/package.py nsh`。[统一打包流程](../../packager/README.md)将 NSH 原生宿主和 TSX 资源一起打包，支持 Windows x64、Linux x64 和 macOS ARM64。
 
 在 `gui/nsh` 下执行 Windows 测试。每个测试使用独立的临时配置，以免改动日常设置。原生模块测试直接运行，截图测试指定 Windows 宿主，图片写入 `target/`。
 
@@ -172,10 +153,10 @@ try {
 ```sh
 nsh test tests/platform-render.test.tsx --target linux --headless
 nsh test tests/platform-render.test.tsx --target macos --headless
-powershell -File scripts/check-windows-startup.ps1
+pwsh -File scripts/check-windows-startup.ps1 -AppDirectory "<installed directory>"
 ```
 
-平台渲染测试会从各原生桌面 host 截取曲库、设置和关于页面。CI 会在 Xvfb 中运行 Linux 测试并上传截图供检查。
+平台渲染测试会从各原生桌面 host 截取曲库、设置和关于页面。CI 在三个平台上运行无窗口渲染测试。
 
 ## 项目结构
 
