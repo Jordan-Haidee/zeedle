@@ -11,3 +11,19 @@ incremental = false
 
 [profile.dev.package."*"]
 debug = false
+
+# Root builds and --manifest-path tests share this profile. Cranelift traps
+# on AVX2 in the JPEG decoder and SSE2 in the PNG decoder on Windows.
+[profile.dev.package.zune-jpeg]
+codegen-backend = "llvm"
+
+[profile.dev.package.png]
+codegen-backend = "llvm"
+
+# Match png's backend to avoid MSVC LNK4217 for its CRC dispatch code.
+[profile.dev.package.crc32fast]
+codegen-backend = "llvm"
+
+# NSH's SIMD helpers fail to link with Cranelift on Windows.
+[profile.dev.package.pulp]
+codegen-backend = "llvm"
