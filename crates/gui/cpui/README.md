@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="src/assets/icon.png" alt="Zeedle logo" width="88">
+  <img src="../assets/cover.png" alt="Zeedle logo" width="88">
 </p>
 
 <h1 align="center">Zeedle CPUI</h1>

@@ -113,7 +113,7 @@ fn clear_song_state(ui: &MainWindow) {
 
     let display = ui.global::<DisplayGlobal>();
     display.set_album_image(
-        slint::Image::load_from_svg_data(include_bytes!("../ui/cover.svg"))
+        slint::Image::load_from_svg_data(zeedle_assets::COVER_SVG)
             .expect("failed to load default image"),
     );
     display.set_current_song(SongInfo {
@@ -128,9 +128,9 @@ fn clear_song_state(ui: &MainWindow) {
     display.set_song_list(Vec::new().as_slice().into());
 }
 
-fn rgba_to_slint_image(rgba: Vec<u8>, width: u32, height: u32) -> slint::Image {
+fn rgba_to_slint_image(rgba: &[u8], width: u32, height: u32) -> slint::Image {
     let mut buffer = slint::SharedPixelBuffer::new(width, height);
-    buffer.make_mut_bytes().copy_from_slice(&rgba);
+    buffer.make_mut_bytes().copy_from_slice(rgba);
     slint::Image::from_rgba8(buffer)
 }
 
@@ -141,11 +141,14 @@ fn set_start_ui_state(ui: &MainWindow, cfg: &Config) -> Option<SongInfo> {
     display.set_app_font_family(app_font.into());
     let song_list = utils::read_song_list(&cfg.song_dir, cfg.sort_key, cfg.sort_ascending);
     if song_list.is_empty() {
-        log::warn!("song list is empty in directory: {:?}, keeping saved config ...", cfg.song_dir);
+        log::warn!(
+            "song list is empty in directory: {}, keeping saved config ...",
+            cfg.song_dir.display()
+        );
         apply_config_to_ui(ui, cfg);
         return None;
     }
-    log::info!("loaded {} songs from directory: {:?}", song_list.len(), cfg.song_dir);
+    log::info!("loaded {} songs from directory: {}", song_list.len(), cfg.song_dir.display());
     apply_config_to_ui(ui, cfg);
 
     let playback = ui.global::<PlaybackGlobal>();
@@ -164,7 +167,7 @@ fn set_start_ui_state(ui: &MainWindow, cfg: &Config) -> Option<SongInfo> {
         .and_then(|p| {
             utils::read_meta_info(p).map_or_else(
                 |e| {
-                    log::warn!("{}", e);
+                    log::warn!("{e}");
                     None
                 },
                 Some,
@@ -173,7 +176,7 @@ fn set_start_ui_state(ui: &MainWindow, cfg: &Config) -> Option<SongInfo> {
         .or_else(|| {
             utils::read_meta_info(song_list[0].song_path.as_str()).map_or_else(
                 |e| {
-                    log::warn!("{}", e);
+                    log::warn!("{e}");
                     None
                 },
                 Some,
@@ -183,7 +186,7 @@ fn set_start_ui_state(ui: &MainWindow, cfg: &Config) -> Option<SongInfo> {
             song_list.iter().find_map(|s| {
                 utils::read_meta_info(&s.song_path).map_or_else(
                     |e| {
-                        log::warn!("{}", e);
+                        log::warn!("{e}");
                         None
                     },
                     Some,
@@ -191,19 +194,13 @@ fn set_start_ui_state(ui: &MainWindow, cfg: &Config) -> Option<SongInfo> {
             })
         });
 
-    let mut cur_song_info = match cur_song_info {
-        Some(info) => info,
-        None => {
-            log::error!("all songs failed to load, clearing song state");
-            clear_song_state(ui);
-            return None;
-        }
+    let Some(mut cur_song_info) = cur_song_info else {
+        log::error!("all songs failed to load, clearing song state");
+        clear_song_state(ui);
+        return None;
     };
-    cur_song_info.id = song_list
-        .iter()
-        .find(|x| x.song_path == cur_song_info.song_path)
-        .map(|x| x.id)
-        .unwrap_or(0);
+    cur_song_info.id =
+        song_list.iter().find(|x| x.song_path == cur_song_info.song_path).map_or(0, |x| x.id);
     let dura = cur_song_info
         .clone()
         .duration
@@ -444,7 +441,7 @@ fn start_player_backend_thread(
                     slint::invoke_from_event_loop(move || {
                         if let Some(ui) = ui_weak.upgrade() {
                             ui.global::<PlaybackGlobal>().set_play_mode(m);
-                            log::info!("play mode switched to <{:?}>", m);
+                            log::info!("play mode switched to <{m:?}>");
                         }
                     })
                     .unwrap();
@@ -481,7 +478,7 @@ fn start_player_backend_thread(
                                         utils::get_default_album_cover,
                                         |cover| {
                                             rgba_to_slint_image(
-                                                cover.rgba,
+                                                &cover.rgba,
                                                 cover.width,
                                                 cover.height,
                                             )
@@ -569,7 +566,7 @@ fn start_player_backend_thread(
                                             utils::get_default_album_cover,
                                             |cover| {
                                                 rgba_to_slint_image(
-                                                    cover.rgba,
+                                                    &cover.rgba,
                                                     cover.width,
                                                     cover.height,
                                                 )
@@ -687,7 +684,7 @@ fn start_player_backend_thread(
                             display.set_sort_ascending(ascending);
                             display.set_last_sort_key(key);
                             display.set_song_list(song_list.as_slice().into());
-                            log::info!("song list sorted by <{:?}>, ascending: {}", key, ascending);
+                            log::info!("song list sorted by <{key:?}>, ascending: {ascending}");
                         }
                     })
                     .unwrap();
@@ -699,18 +696,18 @@ fn start_player_backend_thread(
                             apply_language(&ui, &lang);
                         }
                     })
-                    .unwrap()
+                    .unwrap();
                 }
                 PlayerCommand::ChangeVolume(v) => {
                     audio::set_volume(v);
-                    log::info!("volume changed to: {}", v);
+                    log::info!("volume changed to: {v}");
                     let ui_weak = ui_weak.clone();
                     slint::invoke_from_event_loop(move || {
                         if let Some(ui) = ui_weak.upgrade() {
                             ui.global::<PlaybackGlobal>().set_volume(v);
                         }
                     })
-                    .unwrap()
+                    .unwrap();
                 }
                 PlayerCommand::SetShowSpectrum(show) => {
                     audio::set_spectrum_enabled(show);
@@ -731,7 +728,7 @@ fn start_player_backend_thread(
     });
 }
 
-fn register_ui_callbacks(ui: &MainWindow, tx: mpsc::Sender<PlayerCommand>, tray_available: bool) {
+fn register_ui_callbacks(ui: &MainWindow, tx: &mpsc::Sender<PlayerCommand>, tray_available: bool) {
     {
         let tx = tx.clone();
         ui.on_play(move |song_info: SongInfo, trigger: TriggerSource| {
@@ -749,7 +746,7 @@ fn register_ui_callbacks(ui: &MainWindow, tx: mpsc::Sender<PlayerCommand>, tray_
     {
         let tx = tx.clone();
         ui.on_change_progress(move |new_progress: f32| {
-            log::info!("request to change progress to: <{}>", new_progress);
+            log::info!("request to change progress to: <{new_progress}>");
             tx.send(PlayerCommand::ChangeProgress(new_progress))
                 .expect("failed to send change progress command");
         });
@@ -803,7 +800,7 @@ fn register_ui_callbacks(ui: &MainWindow, tx: mpsc::Sender<PlayerCommand>, tray_
     {
         let tx = tx.clone();
         ui.on_switch_mode(move |play_mode| {
-            log::info!("request to switch play mode to: {:?}", play_mode);
+            log::info!("request to switch play mode to: {play_mode:?}");
             tx.send(PlayerCommand::SwitchMode(play_mode))
                 .expect("failed to send switch mode command");
         });
@@ -811,7 +808,7 @@ fn register_ui_callbacks(ui: &MainWindow, tx: mpsc::Sender<PlayerCommand>, tray_
     {
         let tx = tx.clone();
         ui.on_refresh_song_list(move |path| {
-            log::info!("request to refresh song list from: {:?}", path);
+            log::info!("request to refresh song list from: {path:?}");
             tx.send(PlayerCommand::RefreshSongList(path.as_str().into()))
                 .expect("failed to send refresh song list command");
         });
@@ -819,7 +816,7 @@ fn register_ui_callbacks(ui: &MainWindow, tx: mpsc::Sender<PlayerCommand>, tray_
     {
         let tx = tx.clone();
         ui.on_sort_song_list(move |key, ascending| {
-            log::info!("request to sort song list by: {:?}, ascending: {}", key, ascending);
+            log::info!("request to sort song list by: {key:?}, ascending: {ascending}");
             tx.send(PlayerCommand::SortSongList(key, ascending))
                 .expect("failed to send sort song list command");
         });
@@ -827,7 +824,7 @@ fn register_ui_callbacks(ui: &MainWindow, tx: mpsc::Sender<PlayerCommand>, tray_
     {
         let tx = tx.clone();
         ui.on_set_lang(move |lang| {
-            log::info!("request to set language to: {}", lang);
+            log::info!("request to set language to: {lang}");
             tx.send(PlayerCommand::SetLang(lang.as_str().into()))
                 .expect("failed to send set language command");
         });
@@ -835,14 +832,14 @@ fn register_ui_callbacks(ui: &MainWindow, tx: mpsc::Sender<PlayerCommand>, tray_
     {
         let tx = tx.clone();
         ui.on_change_volume(move |v| {
-            log::info!("request to change volume to: {}", v);
+            log::info!("request to change volume to: {v}");
             tx.send(PlayerCommand::ChangeVolume(v)).expect("failed to send change volume command");
         });
     }
     {
         let tx = tx.clone();
         ui.on_set_show_spectrum(move |show| {
-            log::info!("request to set show_spectrum to: {}", show);
+            log::info!("request to set show_spectrum to: {show}");
             tx.send(PlayerCommand::SetShowSpectrum(show))
                 .expect("failed to send set show_spectrum command");
         });
@@ -902,7 +899,7 @@ fn register_ui_callbacks(ui: &MainWindow, tx: mpsc::Sender<PlayerCommand>, tray_
                     if let Some(ui) = ui_weak.upgrade() {
                         let preview = cover.preview;
                         ui.set_edit_cover_preview(rgba_to_slint_image(
-                            preview.rgba,
+                            &preview.rgba,
                             preview.width,
                             preview.height,
                         ));
@@ -974,7 +971,7 @@ fn register_ui_callbacks(ui: &MainWindow, tx: mpsc::Sender<PlayerCommand>, tray_
                 rfd::FileDialog::new().set_title("Select Music Directory").pick_folder()
             {
                 let path_str = path.display().to_string();
-                log::info!("music directory selected: {}", path_str);
+                log::info!("music directory selected: {path_str}");
                 if let Some(ui) = ui_weak.upgrade() {
                     ui.global::<DisplayGlobal>().set_song_dir(path_str.as_str().into());
                 }
@@ -987,7 +984,7 @@ fn register_ui_callbacks(ui: &MainWindow, tx: mpsc::Sender<PlayerCommand>, tray_
     {
         let ui_weak = ui.as_weak();
         ui.on_set_follow_system_theme(move |follow| {
-            log::info!("request to set follow_system_theme to: {}", follow);
+            log::info!("request to set follow_system_theme to: {follow}");
             if let Some(ui) = ui_weak.upgrade() {
                 ui.global::<DisplayGlobal>().set_follow_system_theme(follow);
                 if follow {
@@ -1047,8 +1044,8 @@ fn register_ui_callbacks(ui: &MainWindow, tx: mpsc::Sender<PlayerCommand>, tray_
     });
 
     ui.on_open_url_in_browser(|url| match open::that(&url) {
-        Ok(()) => log::info!("Opened '{}' successfully.", url),
-        Err(err) => log::warn!("An error occurred when opening '{}': {}", url, err),
+        Ok(()) => log::info!("Opened '{url}' successfully."),
+        Err(err) => log::warn!("An error occurred when opening '{url}': {err}"),
     });
 }
 
@@ -1091,7 +1088,7 @@ fn build_progress_timer(ui_weak: slint::Weak<MainWindow>) -> slint::Timer {
                         };
                         display.set_lyric_viewport_y(new_y);
                         last_viewport_y = new_y;
-                        log::debug!("lyric changed to: <{:?}>", item);
+                        log::debug!("lyric changed to: <{item:?}>");
                         break;
                     }
                 }
@@ -1163,7 +1160,7 @@ fn register_tray_callbacks(ui: &MainWindow, tray: &AppTray, tx: mpsc::Sender<Pla
     tray.on_rescan_songs(move || {
         if let Some(ui) = ui_weak.upgrade() {
             let song_dir = ui.global::<DisplayGlobal>().get_song_dir();
-            log::info!("request to rescan songs from tray: {}", song_dir);
+            log::info!("request to rescan songs from tray: {song_dir}");
             if let Err(error) = tx.send(PlayerCommand::RefreshSongList(song_dir.as_str().into())) {
                 log::error!("failed to send tray rescan command: {error}");
             }
@@ -1208,10 +1205,7 @@ fn center_window(ui: &MainWindow) -> bool {
         if window_size.width == 0 || window_size.height == 0 {
             return None;
         }
-        let monitor = match w.current_monitor() {
-            Some(m) => m,
-            None => return None,
-        };
+        let monitor = w.current_monitor()?;
         let monitor_size = monitor.size();
         let monitor_pos = monitor.position();
         let x = monitor_pos.x + (monitor_size.width as i32 - window_size.width as i32) / 2;
@@ -1221,7 +1215,7 @@ fn center_window(ui: &MainWindow) -> bool {
 
     if let Some(Some((x, y))) = result {
         ui.window().set_position(slint::PhysicalPosition::new(x, y));
-        log::info!("window centered at ({}, {})", x, y);
+        log::info!("window centered at ({x}, {y})");
         true
     } else {
         false
@@ -1242,7 +1236,7 @@ pub fn run() {
 
     // when panics happen, auto port errors to log
     std::panic::set_hook(Box::new(|info| {
-        log::error!("{}", info);
+        log::error!("{info}");
     }));
 
     // initialize logger
@@ -1279,7 +1273,7 @@ pub fn run() {
     start_player_backend_thread(rx, ui.as_weak());
 
     // UI 回调函数定义
-    register_ui_callbacks(&ui, tx.clone(), tray.is_some());
+    register_ui_callbacks(&ui, &tx, tray.is_some());
     if let Some(tray) = tray.as_ref() {
         register_tray_callbacks(&ui, tray, tx.clone());
     }

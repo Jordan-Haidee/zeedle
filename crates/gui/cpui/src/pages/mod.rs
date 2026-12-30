@@ -25,7 +25,7 @@ impl App {
             ui.clear_focus();
             self.blur_requested = false;
         }
-        let p = self.palette(ui);
+        let p = Self::palette(ui);
         ui.container(Style::column().fill().bg(p.panel)).children(|ui| {
             ui.container(
                 Style::column()
@@ -56,7 +56,7 @@ impl App {
     /// draws them all: 48 laid-out widgets for 48 plain rectangles cost more
     /// per frame than the bars are worth.
     fn spectrum_overlay(&self, ui: &mut Ui<'_>) {
-        let p = self.palette(ui);
+        let p = Self::palette(ui);
         let bars = &self.playback.spectrum;
         let color = p.primary.alpha(0.3);
         ui.container(Style::default().absolute().bottom(0).left(0).right(0).h(60)).children(|ui| {
@@ -84,15 +84,15 @@ impl App {
 
     /// The dismissible error bar at the bottom right of the window.
     pub fn error_toast(&mut self, ui: &mut Ui<'_>) {
-        let message = if !self.page_error.is_empty() {
-            self.page_error.clone()
-        } else {
+        let message = if self.page_error.is_empty() {
             self.playback.error.clone()
+        } else {
+            self.page_error.clone()
         };
         if message.is_empty() {
             return;
         }
-        let p = self.palette(ui);
+        let p = Self::palette(ui);
         let bottom = if self.page == Page::Gallery {
             82.0
         } else {

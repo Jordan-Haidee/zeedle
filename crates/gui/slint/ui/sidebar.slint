@@ -1,8 +1,7 @@
 import { Theme } from "theme.slint";
-import { Icon, IconDisplay, IconSet } from "@lucide";
-
+import { IconDisplay } from "icons.slint";
 export component SidebarNavItem inherits Rectangle {
-    in property <Icon> icon;
+    in property <image> icon;
     in property <string> label;
     in property <bool> selected;
     in property <bool> expanded;
@@ -41,8 +40,7 @@ export component SidebarNavItem inherits Rectangle {
                 y: (parent.height - self.height) / 2;
                 icon: root.icon;
                 size: 18px;
-                stroke: root.selected ? Theme.accent : Theme.text-secondary;
-                stroke-width: 1.8;
+                tint: root.selected ? Theme.accent : Theme.text-secondary;
             }
         }
 
@@ -115,10 +113,9 @@ export component Sidebar inherits Rectangle {
                     IconDisplay {
                         x: (parent.width - self.width) / 2;
                         y: (parent.height - self.height) / 2;
-                        icon: root.expanded ? IconSet.PanelLeftClose : IconSet.PanelLeftOpen;
+                        icon: root.expanded ? @image-url("../../assets/icons/panel-left-close.svg") : @image-url("../../assets/icons/panel-left-open.svg");
                         size: 18px;
-                        stroke: Theme.text-secondary;
-                        stroke-width: 1.8;
+                        tint: Theme.text-secondary;
                     }
                 }
             }
@@ -137,7 +134,7 @@ export component Sidebar inherits Rectangle {
         }
 
         SidebarNavItem {
-            icon: IconSet.ListMusic;
+            icon: @image-url("../../assets/icons/list-music.svg");
             label: @tr("Gallery");
             selected: root.current_page == 0;
             expanded: root.expanded;
@@ -147,7 +144,7 @@ export component Sidebar inherits Rectangle {
         }
 
         SidebarNavItem {
-            icon: IconSet.Search;
+            icon: @image-url("../../assets/icons/search.svg");
             label: @tr("Search");
             selected: root.current_page == 1;
             expanded: root.expanded;
@@ -157,7 +154,7 @@ export component Sidebar inherits Rectangle {
         }
 
         SidebarNavItem {
-            icon: IconSet.Captions;
+            icon: @image-url("../../assets/icons/captions.svg");
             label: @tr("Lyrics");
             selected: root.current_page == 2;
             expanded: root.expanded;
@@ -176,7 +173,7 @@ export component Sidebar inherits Rectangle {
         }
 
         SidebarNavItem {
-            icon: IconSet.Settings;
+            icon: @image-url("../../assets/icons/settings.svg");
             label: @tr("Settings");
             selected: root.current_page == 3;
             expanded: root.expanded;
@@ -186,7 +183,7 @@ export component Sidebar inherits Rectangle {
         }
 
         SidebarNavItem {
-            icon: IconSet.CircleHelp;
+            icon: @image-url("../../assets/icons/circle-help.svg");
             label: @tr("About");
             selected: root.current_page == 4;
             expanded: root.expanded;

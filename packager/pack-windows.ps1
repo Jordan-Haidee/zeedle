@@ -22,12 +22,7 @@ foreach ($file in 'msvcp140.dll','vcruntime140.dll','vcruntime140_1.dll') {
     if (!(Test-Path "$stage\$file")) { throw "Missing $file" }
 }
 Copy-Item -LiteralPath $env:NOTICES -Destination "$stage\LICENSE.txt" -Force
-$icon = switch ($env:GUI) {
-    cpui { 'crates/gui/cpui/src/assets/icon.ico' }
-    gpui { 'crates/gui/gpui/assets/icon.ico' }
-    qt { 'crates/gui/qt/assets/zeedle.ico' }
-    default { 'crates/gui/slint/ui/cover.ico' }
-}
+$icon = 'crates/gui/assets/cover.ico'
 Copy-Item $icon "$stage\zeedle.ico"
 $iscc = Join-Path $programs 'Inno Setup 6\ISCC.exe'
 if (!(Test-Path $iscc)) { $iscc = (Get-Command ISCC.exe).Source }

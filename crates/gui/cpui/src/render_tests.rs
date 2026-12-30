@@ -296,11 +296,11 @@ fn renders_volume_slider_hovered() {
 #[test]
 fn a_new_song_clears_its_seek_preview() {
     let mut app = App::fixture();
-    app.play_song(app.songs[1].clone(), true);
+    app.play_song(&app.songs[1].clone(), true);
     assert!(app.seek_preview.is_some());
     assert!(app.seek_preview_at.is_some(), "a preview without a timestamp never clears");
     // A seek the worker never confirms clears after 1.5 s.
-    app.seek_preview_at = Some(std::time::Instant::now() - std::time::Duration::from_secs(2));
+    app.seek_preview_at = std::time::Instant::now().checked_sub(std::time::Duration::from_secs(2));
     let mut target = Offscreen::new(900.0, 510.0, 1.0).unwrap();
     let mut context = Context::new(cpui_theme(Palette::light(), false));
     context.frame(&mut target, &mut app);

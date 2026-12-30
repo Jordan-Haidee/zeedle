@@ -1,0 +1,12 @@
+[package]
+name = "zeedle-assets"
+version = "0.8.0"
+edition = "2024"
+license = "MIT"
+publish = false
+description = "Shared static assets (cover art and Lucide icons) for every Zeedle GUI frontend"
+
+[dependencies]
+
+[lints]
+workspace = true

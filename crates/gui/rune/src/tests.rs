@@ -209,7 +209,7 @@ fn scan_tag_and_read_back() {
     );
     let bad =
         library::update_metadata(&path, "bad", "Artist", "", Path::new("bad.txt"), Path::new(""));
-    assert!(!bad.is_empty());
+    assert_ne!(bad, "");
     assert_eq!(library::editor_metadata(&path), m);
 }
 #[test]
@@ -233,13 +233,13 @@ fn silent_playback() {
     audio::play(path.to_string_lossy().into_owned(), false);
     wait(|p| p.paused && p.duration > 2.9);
     audio::set_volume(0.25);
-    audio::set_paused(false);
+    let _ = audio::set_paused(false);
     wait(|p| !p.paused && p.position > 0.1 && p.volume == 0.25);
-    audio::set_paused(true);
+    let _ = audio::set_paused(true);
     wait(|p| p.paused);
     audio::seek(2.);
     wait(|p| (p.position - 2.).abs() < 0.2);
-    audio::set_paused(false);
+    let _ = audio::set_paused(false);
     wait(|p| p.completed == 1 && p.paused);
     audio::stop();
     wait(|p| p.duration == 0.);
@@ -258,7 +258,7 @@ fn virtualized_rows_scroll_and_restore() {
     tap(&mut rt, "nav-1");
     tap(&mut rt, "nav-0");
     rt.frame(0.02);
-    assert!((rt.scroll_offset_f64("gallery").unwrap().1 - offset as f64).abs() < 2.);
+    assert!((rt.scroll_offset_f64("gallery").unwrap().1 - f64::from(offset)).abs() < 2.);
 }
 #[test]
 fn progress_drag_preview_and_double_click_navigation() {

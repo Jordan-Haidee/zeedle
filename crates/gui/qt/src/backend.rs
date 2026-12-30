@@ -35,7 +35,7 @@ impl Backend {
             config.current_song_path,
             config.progress
         );
-        config.save().map_or_else(|error| error.to_string(), |_| String::new())
+        config.save().map_or_else(|error| error.to_string(), |()| String::new())
     }
 
     #[qslot]
@@ -48,8 +48,7 @@ impl Backend {
         rfd::FileDialog::new()
             .set_title("Choose music directory")
             .pick_folder()
-            .map(|path| path.to_string_lossy().into_owned())
-            .unwrap_or_default()
+            .map_or_default(|path| path.to_string_lossy().into_owned())
     }
 
     // -- library -----------------------------------------------------------
@@ -86,6 +85,13 @@ impl Backend {
             .unwrap_or_else(|_| json!({}))
     }
 
+    /// The shared fallback cover (zeedle-assets), as a PNG data URL.
+    #[qslot]
+    fn default_cover(&self) -> String {
+        use base64::{Engine as _, engine::general_purpose::STANDARD};
+        format!("data:image/png;base64,{}", STANDARD.encode(zeedle_assets::COVER_PNG))
+    }
+
     #[qslot]
     fn cover(&self, path: String) -> String {
         library::cover_data_url(Path::new(&path))
@@ -117,8 +123,7 @@ impl Backend {
             .set_title("Choose cover image")
             .add_filter("Cover images", &["png", "jpg", "jpeg"])
             .pick_file()
-            .map(|path| path.to_string_lossy().into_owned())
-            .unwrap_or_default()
+            .map_or_default(|path| path.to_string_lossy().into_owned())
     }
 
     #[qslot]
@@ -127,8 +132,7 @@ impl Backend {
             .set_title("Choose lyrics file")
             .add_filter("LRC lyrics", &["lrc"])
             .pick_file()
-            .map(|path| path.to_string_lossy().into_owned())
-            .unwrap_or_default()
+            .map_or_default(|path| path.to_string_lossy().into_owned())
     }
 
     #[qslot]
@@ -152,7 +156,7 @@ impl Backend {
                 log::error!("failed to delete {path}: {error}");
                 error.to_string()
             },
-            |_| String::new(),
+            |()| String::new(),
         )
     }
 
@@ -221,17 +225,14 @@ impl Backend {
             let handle = Arc::clone(&handle);
             handle.invoke_mut(move |backend| backend.on_tray_command(command));
         });
-        match tray::Tray::new(&show, &rescan, &exit, dispatch) {
-            Some(tray) => {
-                *self.tray.borrow_mut() = Some(tray);
-                log::info!("system tray created");
-                true
-            }
-            None => {
-                self.tray_failed.set(true);
-                log::warn!("system tray unavailable on this platform");
-                false
-            }
+        if let Some(tray) = tray::Tray::new(&show, &rescan, &exit, dispatch) {
+            *self.tray.borrow_mut() = Some(tray);
+            log::info!("system tray created");
+            true
+        } else {
+            self.tray_failed.set(true);
+            log::warn!("system tray unavailable on this platform");
+            false
         }
     }
 
@@ -260,11 +261,11 @@ impl Backend {
     #[qslot]
     fn report(&self, message: String) {
         use std::io::Write;
-        log::info!("{}", message);
+        log::info!("{message}");
         if let Ok(path) = std::env::var("ZEEDLE_TEST_LOG")
             && let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(path)
         {
-            let _ = writeln!(file, "{}", message);
+            let _ = writeln!(file, "{message}");
         }
     }
 
@@ -273,7 +274,7 @@ impl Backend {
         if !(url.starts_with("https://") || url.starts_with("http://")) {
             return "Only HTTP and HTTPS links can be opened".into();
         }
-        open::that(url).map_or_else(|error| error.to_string(), |_| String::new())
+        open::that(url).map_or_else(|error| error.to_string(), |()| String::new())
     }
 
     // -- notifications -----------------------------------------------------

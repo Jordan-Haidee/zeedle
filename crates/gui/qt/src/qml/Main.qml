@@ -77,7 +77,7 @@ ApplicationWindow {
     property string mode: "order"
     property var currentSong: null
     property var lyrics: []
-    property string cover: "qrc:/zeedle/qml/cover.png"
+    property string cover: Backend.defaultCover()
     property real position: 0
     property real duration: 0
     property bool paused: true
@@ -358,7 +358,7 @@ ApplicationWindow {
                 Backend.stop()
                 currentSong = null
                 lyrics = []
-                cover = "qrc:/zeedle/qml/cover.png"
+                cover = Backend.defaultCover()
                 position = 0
                 duration = 0
                 playerLoaded = false
@@ -374,7 +374,7 @@ ApplicationWindow {
         function onDetailsReady(path, lines, art) {
             if (currentSong && samePath(currentSong.song_path, path)) {
                 lyrics = lines || []
-                cover = art || "qrc:/zeedle/qml/cover.png"
+                cover = art || Backend.defaultCover()
             }
         }
         function onError(message) { errorText = message }
@@ -624,7 +624,7 @@ ApplicationWindow {
                 Rectangle {
                     width: 18; height: 18; radius: 4; clip: true
                     color: "transparent"
-                    Image { anchors.fill: parent; source: "qrc:/zeedle/qml/cover.png"; fillMode: Image.PreserveAspectFit }
+                    Image { anchors.fill: parent; source: Backend.defaultCover(); fillMode: Image.PreserveAspectFit }
                 }
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
@@ -1245,7 +1245,7 @@ ApplicationWindow {
                                 Image {
                                     anchors.horizontalCenter: parent.horizontalCenter
                                     width: 120; height: 120
-                                    source: "qrc:/zeedle/qml/cover.png"
+                                    source: Backend.defaultCover()
                                     fillMode: Image.PreserveAspectFit
                                 }
                                 Text {
@@ -1613,7 +1613,7 @@ ApplicationWindow {
         property string editTitle: ""
         property string editArtist: ""
         property string editAlbum: ""
-        property string coverPreview: "qrc:/zeedle/qml/cover.png"
+        property string coverPreview: Backend.defaultCover()
         property string coverName: ""
         property string lyricsPreview: ""
         property string lyricsName: ""
@@ -1626,7 +1626,7 @@ ApplicationWindow {
             var meta = Backend.metadata(song.song_path)
             editAlbum = meta.album || ""
             var art = Backend.cover(song.song_path)
-            coverPreview = art || "qrc:/zeedle/qml/cover.png"
+            coverPreview = art || Backend.defaultCover()
             lyricsPreview = meta.lyrics || ""
             coverName = ""
             lyricsName = ""

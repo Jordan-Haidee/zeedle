@@ -1,3 +1,5 @@
+use std::fmt::Write as _;
+
 use super::*;
 
 fn score(field: &str, q: &str, weights: [i32; 3]) -> i32 {
@@ -23,7 +25,7 @@ fn sort_text(value: &str) -> String {
                 digits.push(d)
             }
             let n = digits.trim_start_matches('0');
-            key.push_str(&format!("0{:08}{n}", n.len()))
+            let _ = write!(key, "0{:08}{n}", n.len());
         } else {
             key.extend(c.to_lowercase())
         }
@@ -168,7 +170,7 @@ impl State {
         if self.loaded {
             self.playing = !self.playing;
             if self.app.is_some() {
-                audio::set_paused(!self.playing);
+                let _ = audio::set_paused(!self.playing);
                 self.request_sample(tx)
             }
         } else if let Some(i) = self.current.or_else(|| self.order.first().copied()) {

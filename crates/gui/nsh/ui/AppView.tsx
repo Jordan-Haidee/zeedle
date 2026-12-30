@@ -30,7 +30,7 @@ import { Text } from "./components/Text";
 import { Application, currentWindow, FileDialog, Menu, Tray, Window } from "nsh/desktop";
 import { AppConfig, Music } from "zeedle-nsh/native";
 import { LucideIcon, type LucideName } from "./icons";
-import cover from "../assets/cover.svg";
+import cover from "../../assets/cover.svg";
 import { languageName, parseLanguage, translate, type Language } from "./translations";
 import type { TranslationKey } from "nsh/i18n";
 import { createTrayOptions } from "./tray";

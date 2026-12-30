@@ -35,13 +35,13 @@ def versions(sync):
     if not re.fullmatch(r"\d+\.\d+\.\d+", VERSION):
         raise SystemExit(f"Expected a numeric Slint release version, found {VERSION}")
     changes = {}
-    for folder in [ROOT, *(ROOT / "crates" / "gui" / gui for gui in NAMES)]:
+    for folder in [ROOT, ROOT / "crates" / "gui" / "assets", *(ROOT / "crates" / "gui" / gui for gui in NAMES)]:
         manifest = folder / "Cargo.toml"
         text = manifest.read_text("utf-8")
         changes[manifest] = re.sub(r'(?m)^version = "[^"]+"$', f'version = "{VERSION}"', text, count=1)
         lock = folder / "Cargo.lock"
         if lock.exists():
-            names = "|".join(NAMES)
+            names = "|".join([*NAMES, "assets"])
             changes[lock] = re.sub(
                 rf'(?m)^(name = "zeedle(?:-(?:{names}))?"\n)version = "[^"]+"$',
                 rf'\g<1>version = "{VERSION}"', lock.read_text("utf-8"),
@@ -93,9 +93,9 @@ def license_text(gui):
     ]
     if gui == "slint":
         sections.append(("Combined Zeedle Slint application", ROOT / "LICENSE"))
-    for icons in (frontend / "src/assets/icons", frontend / "assets/icons", frontend / "ui/icons"):
-        if (icons / "LICENSE").is_file():
-            sections.append(("Icons", icons / "LICENSE"))
+    icons = ROOT / "crates" / "gui" / "assets" / "icons"
+    if (icons / "LICENSE").is_file():
+        sections.append(("Icons", icons / "LICENSE"))
     return "\n\n".join(f"{title}\n\n{path.read_text('utf-8').strip()}" for title, path in sections) + "\n"
 
 

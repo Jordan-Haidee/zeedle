@@ -1,0 +1,21 @@
+// Shared Lucide icons from the `zeedle-assets` crate (crates/gui/assets/icons/).
+// Replaces the former `@lucide` (lucide-slint) library: callers pass the SVG
+// directly, e.g. `icon: @image-url("../../assets/icons/play.svg")`, and the
+// `tint` property tints the (alpha-only) stroke artwork.
+export component IconDisplay inherits Rectangle {
+    in property <image> icon;
+    in property <length> size: 24px;
+    in property <color> tint: transparent;
+
+    width: root.size;
+    height: root.size;
+
+    Image {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: root.size;
+        height: root.size;
+        source: root.icon;
+        colorize: root.tint;
+    }
+}

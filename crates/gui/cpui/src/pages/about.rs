@@ -16,7 +16,7 @@ const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 impl App {
     pub fn about_page(&mut self, ui: &mut Ui<'_>) {
-        let p = self.palette(ui);
+        let p = Self::palette(ui);
         let cover = self.cover.clone();
         ui.container(Style::column().fill().items_center().justify_center().gap(10)).children(
             |ui| {

@@ -1,5 +1,7 @@
 //! The reference app's Lucide icons, drawn from its own SVG files.
 //!
+//! Icons come from the shared `zeedle-assets` crate.
+//!
 //! Each icon is parsed once into path segments in the SVG's 24 × 24 space and
 //! stroked through CPUI's vector painter, so it stays sharp at any size and
 //! takes the same color as the text around it.
@@ -23,7 +25,7 @@ macro_rules! icons {
             /// The SVG source, built into the program.
             pub const fn svg(self) -> &'static str {
                 match self {
-                    $(Lucide::$name => include_str!(concat!("../assets/icons/", $file)),)*
+                    $(Lucide::$name => zeedle_assets::icon_svg($file).expect("shared icon"),)*
                 }
             }
         }
@@ -166,7 +168,7 @@ fn attr<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
     while let Some(position) = rest.find(name) {
         let before = rest[..position].chars().next_back();
         let after = rest[position + name.len()..].chars().next();
-        let boundary = before.is_none_or(|c| c.is_whitespace());
+        let boundary = before.is_none_or(char::is_whitespace);
         if boundary && matches!(after, Some('=')) {
             let value = &rest[position + name.len() + 1..];
             let quote = value.chars().next()?;
@@ -197,6 +199,7 @@ fn push_circle(segments: &mut Vec<Segment>, cx: f32, cy: f32, r: f32) {
 }
 
 fn push_rect(segments: &mut Vec<Segment>, x: f32, y: f32, w: f32, h: f32, rx: f32) {
+    const KAPPA: f32 = 0.552_284_8;
     let rx = rx.min(w / 2.0).min(h / 2.0).max(0.0);
     if rx <= 0.0 {
         segments.push(Segment::Move(x, y));
@@ -206,7 +209,6 @@ fn push_rect(segments: &mut Vec<Segment>, x: f32, y: f32, w: f32, h: f32, rx: f3
         segments.push(Segment::Close);
         return;
     }
-    const KAPPA: f32 = 0.552_284_8;
     let k = rx * KAPPA;
     segments.push(Segment::Move(x + rx, y));
     segments.push(Segment::Line(x + w - rx, y));
@@ -426,13 +428,13 @@ impl Scanner {
         if self.chars.get(self.position).is_some_and(|c| matches!(c, '+' | '-')) {
             self.position += 1;
         }
-        while self.chars.get(self.position).is_some_and(|c| c.is_ascii_digit()) {
+        while self.chars.get(self.position).is_some_and(char::is_ascii_digit) {
             self.position += 1;
             seen_digit = true;
         }
         if self.chars.get(self.position) == Some(&'.') {
             self.position += 1;
-            while self.chars.get(self.position).is_some_and(|c| c.is_ascii_digit()) {
+            while self.chars.get(self.position).is_some_and(char::is_ascii_digit) {
                 self.position += 1;
                 seen_digit = true;
             }
@@ -448,7 +450,7 @@ impl Scanner {
                 self.position += 1;
             }
             let mut digits = false;
-            while self.chars.get(self.position).is_some_and(|c| c.is_ascii_digit()) {
+            while self.chars.get(self.position).is_some_and(char::is_ascii_digit) {
                 self.position += 1;
                 digits = true;
             }
@@ -519,8 +521,8 @@ fn push_arc(
     }
     let cx1 = coefficient * rx * y1 / ry;
     let cy1 = -coefficient * ry * x1 / rx;
-    let cx = cos_phi * cx1 - sin_phi * cy1 + (from.x + to.x) / 2.0;
-    let cy = sin_phi * cx1 + cos_phi * cy1 + (from.y + to.y) / 2.0;
+    let cx = cos_phi * cx1 - sin_phi * cy1 + from.x.midpoint(to.x);
+    let cy = sin_phi * cx1 + cos_phi * cy1 + from.y.midpoint(to.y);
 
     let angle = |ux: f32, uy: f32, vx: f32, vy: f32| {
         let dot = ux * vx + uy * vy;

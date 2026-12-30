@@ -11,6 +11,7 @@ codegen-units = 1
 strip = "symbols"
 
 [dependencies]
+zeedle-assets = { path = "../assets" }
 zeedle-core = { path = "../../core" }
 qtbridge = { version = "0.4.1", features = ["linkme", "serde_json"] }
 base64 = "0.22"
@@ -26,6 +27,7 @@ single-instance = "0.3.3"
 
 [build-dependencies]
 winres = "0.1.12"
+zeedle-assets = { path = "../assets" }
 
 # System tray. Windows and macOS use the platform tray; Linux uses the
 # pure-Rust StatusNotifierItem (ksni) backend so no GTK system libraries are
@@ -37,3 +39,29 @@ muda = "0.22"
 [target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
 tray-icon = { version = "0.28", default-features = false, features = ["ksni"] }
 muda = { version = "0.22", default-features = false, features = ["snapshot"] }
+
+# Strict Clippy (mirrors the root workspace table; this crate is excluded
+# from the root workspace and published/built standalone). Only structural
+# exceptions are allowed: clamped geometry casts, grouped hex colour
+# literals, immediate-mode UI state/builders, exact float comparisons, and
+# internal-crate documentation conventions.
+[lints.clippy]
+all = { level = "deny", priority = 1 }
+pedantic = { level = "deny", priority = 1 }
+cast_possible_truncation = { level = "allow", priority = 2 }
+cast_possible_wrap = { level = "allow", priority = 2 }
+cast_sign_loss = { level = "allow", priority = 2 }
+cast_precision_loss = { level = "allow", priority = 2 }
+unreadable_literal = { level = "allow", priority = 2 }
+too_many_lines = { level = "allow", priority = 2 }
+struct_excessive_bools = { level = "allow", priority = 2 }
+large_types_passed_by_value = { level = "allow", priority = 2 }
+many_single_char_names = { level = "allow", priority = 2 }
+float_cmp = { level = "allow", priority = 2 }
+missing_panics_doc = { level = "allow", priority = 2 }
+missing_errors_doc = { level = "allow", priority = 2 }
+doc_markdown = { level = "allow", priority = 2 }
+
+# qtbridge #[qobject]/#[qslot] signatures are fixed by the framework.
+unused_self = { level = "allow", priority = 2 }
+needless_pass_by_value = { level = "allow", priority = 2 }

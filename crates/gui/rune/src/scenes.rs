@@ -1,7 +1,9 @@
 //! Deterministic headless fixtures. They have no audio device or filesystem dependency.
 use super::*;
 
-pub const SCENES: &[(&str, fn(&mut State))] = &[
+pub(crate) type Scene = (&'static str, fn(&mut State));
+
+pub const SCENES: &[Scene] = &[
     ("expanded", |s| s.cfg.sidebar_expanded = true),
     ("settings", |s| s.cfg.current_page = 3),
     ("about", |s| s.cfg.current_page = 4),

@@ -18,11 +18,11 @@ fn meta(path: &Path) -> Option<SongInfo> {
     let file_stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("Unknown");
     let tag = tagged.primary_tag();
     let title = tag
-        .and_then(|tag| tag.title())
-        .map_or_else(|| file_stem.to_owned(), |value| value.into_owned());
+        .and_then(lofty::tag::Accessor::title)
+        .map_or_else(|| file_stem.to_owned(), std::borrow::Cow::into_owned);
     let artist = tag
-        .and_then(|tag| tag.artist())
-        .map_or_else(|| "Unknown artist".to_owned(), |value| value.into_owned());
+        .and_then(lofty::tag::Accessor::artist)
+        .map_or_else(|| "Unknown artist".to_owned(), std::borrow::Cow::into_owned);
     let duration_secs = tagged.properties().duration().as_secs_f32();
     Some(SongInfo {
         id: 0,
@@ -140,12 +140,15 @@ pub fn editor_metadata(path: &Path) -> EditorMetadata {
         return EditorMetadata::default();
     };
     let tag = tagged.primary_tag();
-    let title =
-        tag.and_then(|tag| tag.title()).map_or_else(String::new, |value| value.into_owned());
-    let artist =
-        tag.and_then(|tag| tag.artist()).map_or_else(String::new, |value| value.into_owned());
-    let album =
-        tag.and_then(|tag| tag.album()).map_or_else(String::new, |value| value.into_owned());
+    let title = tag
+        .and_then(lofty::tag::Accessor::title)
+        .map_or_else(String::new, std::borrow::Cow::into_owned);
+    let artist = tag
+        .and_then(lofty::tag::Accessor::artist)
+        .map_or_else(String::new, std::borrow::Cow::into_owned);
+    let album = tag
+        .and_then(lofty::tag::Accessor::album)
+        .map_or_else(String::new, std::borrow::Cow::into_owned);
     let lyrics = tag
         .and_then(|tag| tag.get(ItemKey::UnsyncLyrics).or_else(|| tag.get(ItemKey::Lyrics)))
         .and_then(|item| item.value().text())
@@ -211,7 +214,7 @@ pub fn update_metadata(
         return "This audio format does not support embedded lyrics".into();
     }
     tag.save_to_path(path, WriteOptions::default())
-        .map_or_else(|error| error.to_string(), |_| String::new())
+        .map_or_else(|error| error.to_string(), |()| String::new())
 }
 
 pub fn load_cover_picture(path: &Path) -> Result<Picture, String> {
@@ -261,8 +264,7 @@ pub fn read_external_lyrics(path: &Path) -> Result<String, String> {
 pub fn default_music_dir() -> String {
     let home = std::env::var_os("USERPROFILE")
         .or_else(|| std::env::var_os("HOME"))
-        .map(PathBuf::from)
-        .unwrap_or_default();
+        .map_or_default(PathBuf::from);
     home.join("Music").to_string_lossy().into_owned()
 }
 

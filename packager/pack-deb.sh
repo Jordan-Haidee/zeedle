@@ -10,12 +10,7 @@ mkdir -p "$root/DEBIAN" "$root/opt" "$root/usr/bin" "$root/usr/share/application
     "$root/usr/share/icons/hicolor/512x512/apps" "$root/usr/share/doc/$id" "$work/debian"
 mv "$STAGE" "$app"
 install -m644 "$NOTICES" "$root/usr/share/doc/$id/copyright"
-case "$GUI" in
-    slint) icon=crates/gui/slint/ui/cover.png ;;
-    cpui) icon=crates/gui/cpui/src/assets/icon.png ;;
-    qt) icon=crates/gui/qt/src/qml/cover.png ;;
-    *) icon=crates/gui/$GUI/assets/cover.png ;;
-esac
+icon=crates/gui/assets/cover.png
 install -m644 "$icon" "$root/usr/share/icons/hicolor/512x512/apps/$id.png"
 deps="libasound2t64 | libasound2, libfontconfig1, libxkbcommon-x11-0, libx11-6, libwayland-client0"
 case "$GUI" in

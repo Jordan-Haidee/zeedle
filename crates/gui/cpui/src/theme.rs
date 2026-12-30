@@ -201,8 +201,14 @@ pub fn prefers_reduced_motion() -> bool {
         let mut animations = 1i32;
         // SAFETY: the action reads a BOOL into `animations`, which outlives the
         // call, and asks for no system change (`update` is 0).
-        let ok =
-            unsafe { SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &mut animations, 0) };
+        let ok = unsafe {
+            SystemParametersInfoW(
+                SPI_GETCLIENTAREAANIMATION,
+                0,
+                std::ptr::from_mut(&mut animations),
+                0,
+            )
+        };
         ok != 0 && animations == 0
     }
     #[cfg(not(windows))]

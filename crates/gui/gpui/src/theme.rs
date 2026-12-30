@@ -230,7 +230,7 @@ mod tests {
     fn contrast_ratio(left: u32, right: u32) -> f64 {
         fn luminance(color: u32) -> f64 {
             fn channel(value: u32) -> f64 {
-                let value = value as f64 / 255.0;
+                let value = f64::from(value) / 255.0;
                 if value <= 0.04045 {
                     value / 12.92
                 } else {
@@ -257,6 +257,7 @@ mod resolved_theme_tests {
     use super::{apply, palette};
 
     #[gpui_kit::test]
+    #[allow(clippy::unused_async)] // gpui::test harness requires an async signature.
     async fn control_tokens_resolve_to_the_application_palette(cx: &mut TestAppContext) {
         cx.update(gpui_kit::init);
         for dark in [false, true] {

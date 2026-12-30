@@ -7,6 +7,7 @@ description = "Music at the speed of a blink, designed for pure simplicity\nBuil
 repository = "https://github.com/Jordan-Haidee/Zeedle"
 
 [dependencies]
+zeedle-assets = { path = "../assets" }
 zeedle-core = { path = "../../core" }
 dark-light = "2"
 image = "0.25.8"
@@ -30,8 +31,11 @@ slint = { version = "=1.19.0", default-features = false, features = [
 open = "5.4.0"
 
 [build-dependencies]
-lucide-slint = "1.61.0"
+zeedle-assets = { path = "../assets" }
 slint-build = { version = "=1.19.0" }
 
 [target.'cfg(windows)'.build-dependencies]
 winresource = "0.1.17"
+
+[lints]
+workspace = true

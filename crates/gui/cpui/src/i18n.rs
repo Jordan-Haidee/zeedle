@@ -544,9 +544,9 @@ mod tests {
     #[test]
     fn every_key_has_every_language() {
         for (key, lines) in super::TRANSLATIONS {
-            assert!(!key.is_empty());
+            assert_ne!(*key, "");
             for line in lines {
-                assert!(!line.is_empty(), "{key} misses a language");
+                assert_ne!(*line, "", "{key} misses a language");
             }
         }
     }

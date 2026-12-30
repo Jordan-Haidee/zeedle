@@ -9,10 +9,8 @@ mod pages;
 
 macro_rules! glyph {
     ($name:literal) => {{
-        static ICON: Icon = Icon::svg(
-            $name,
-            include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/icons/", $name, ".svg")),
-        );
+        static ICON: Icon =
+            Icon::svg($name, zeedle_assets::icon_svg(concat!($name, ".svg")).expect("shared icon"));
         &ICON
     }};
 }

@@ -13,25 +13,7 @@ else
     mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
     bin=$app/Contents/MacOS/$EXE
     install -m755 "$STAGE/$EXE" "$bin"
-    case "$GUI" in
-        cpui) icon=crates/gui/cpui/src/assets/icon.icns ;;
-        gpui) icon=crates/gui/gpui/assets/icon.icns ;;
-        *)
-            case "$GUI" in
-                slint) png=crates/gui/slint/ui/cover.png ;;
-                qt) png=crates/gui/qt/src/qml/cover.png ;;
-                rune) png=crates/gui/rune/assets/cover.png ;;
-            esac
-            setdir=$work/Zeedle.iconset
-            mkdir "$setdir"
-            for size in 16 32 128 256 512; do
-                sips -z "$size" "$size" "$png" --out "$setdir/icon_${size}x${size}.png" >/dev/null
-                sips -z "$((2*size))" "$((2*size))" "$png" --out "$setdir/icon_${size}x${size}@2x.png" >/dev/null
-            done
-            icon=$work/Zeedle.icns
-            iconutil -c icns "$setdir" -o "$icon"
-            ;;
-    esac
+    icon=crates/gui/assets/icon.icns
     cp "$icon" "$app/Contents/Resources/Zeedle.icns"
     cp "$NOTICES" "$app/Contents/Resources/LICENSE"
     cat > "$app/Contents/Info.plist" <<EOF

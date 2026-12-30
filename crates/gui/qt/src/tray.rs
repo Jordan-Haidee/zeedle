@@ -129,7 +129,7 @@ impl Tray {
 fn icon() -> Option<tray_icon::Icon> {
     const SIZE: u32 = 32;
     // The same icon embedded in the executable's Windows resources.
-    let source = image::load_from_memory(include_bytes!("../assets/zeedle.ico")).ok()?;
+    let source = image::load_from_memory(zeedle_assets::COVER_ICO).ok()?;
     let rgba = image::imageops::resize(
         &source.to_rgba8(),
         SIZE,

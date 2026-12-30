@@ -10,7 +10,7 @@ use crate::{
 
 impl App {
     pub fn title_bar(&mut self, ui: &mut Ui<'_>) {
-        let p = self.palette(ui);
+        let p = Self::palette(ui);
         let dark = ui.theme().is_dark();
         let follow_system = self.follow_system_theme;
         let title = "Zeedle CPUI";

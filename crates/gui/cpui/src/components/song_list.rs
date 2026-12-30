@@ -12,7 +12,7 @@ use crate::{
 impl App {
     /// The three sortable column headers: title, artist and duration.
     pub fn song_table_header(&mut self, ui: &mut Ui<'_>) {
-        let p = self.palette(ui);
+        let p = Self::palette(ui);
         ui.row().w_fill().h(SONG_ROW_HEIGHT).items_center().children(|ui| {
             let columns = [
                 ("Title", SortField::SongName),
@@ -67,7 +67,7 @@ impl App {
     /// gallery order or the search results). `gallery` restores and keeps
     /// the saved scroll position.
     pub fn song_rows(&mut self, ui: &mut Ui<'_>, order: &[u32], gallery: bool) {
-        let p = self.palette(ui);
+        let p = Self::palette(ui);
         if order.is_empty() {
             self.empty_library(ui);
             return;
@@ -107,14 +107,14 @@ impl App {
                         })
                     })
                     .children_with_response(|ui| {
-                        self.song_cell(ui, &song.song_name, playing, true);
-                        self.song_cell(ui, &song.singer, playing, true);
-                        self.song_cell(ui, &song.duration, playing, false);
+                        Self::song_cell(ui, &song.song_name, playing, true);
+                        Self::song_cell(ui, &song.singer, playing, true);
+                        Self::song_cell(ui, &song.duration, playing, false);
                     })
                     .1;
                 if row.double_clicked() {
                     let song = self.songs[song_index].clone();
-                    self.play_song(song, true);
+                    self.play_song(&song, true);
                 }
                 ui.context_menu(&row).children(|ui| {
                     if ui.menu_item(self.t("Edit metadata…")).clicked() {
@@ -147,8 +147,8 @@ impl App {
     }
 
     /// One 33% column, its text indented 40% as in the reference.
-    fn song_cell(&self, ui: &mut Ui<'_>, text: &str, playing: bool, truncate: bool) {
-        let p = self.palette(ui);
+    fn song_cell(ui: &mut Ui<'_>, text: &str, playing: bool, truncate: bool) {
+        let p = Self::palette(ui);
         ui.row().w(Sizing::Percent(1.0 / 3.0)).h_fill().children(|ui| {
             ui.container(Style::default().w(Sizing::Percent(0.4)));
             ui.text(text)
@@ -159,14 +159,14 @@ impl App {
                     p.foreground
                 })
                 .w(Sizing::Percent(0.6))
-                .when(playing, |label| label.font_semibold())
-                .when(truncate, |label| label.truncate());
+                .when(playing, cpui::Element::font_semibold)
+                .when(truncate, <cpui::Element<'_, '_, cpui::Text>>::truncate);
         });
     }
 
     /// What the list shows when the folder has no songs.
     fn empty_library(&mut self, ui: &mut Ui<'_>) {
-        let p = self.palette(ui);
+        let p = Self::palette(ui);
         let loading = self.loading;
         ui.container(Style::column().fill().items_center().justify_center().gap(8)).children(
             |ui| {

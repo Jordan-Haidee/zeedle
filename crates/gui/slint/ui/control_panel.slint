@@ -1,8 +1,7 @@
 import { Theme } from "theme.slint";
 import { Slider } from "std-widgets.slint";
 import { SongInfo, PlayMode } from "types.slint";
-import { IconDisplay, IconSet } from "@lucide";
-
+import { IconDisplay } from "icons.slint";
 export component SkipButton inherits Rectangle {
     callback clicked();
     in property <bool> forward: true;
@@ -30,11 +29,9 @@ export component SkipButton inherits Rectangle {
     IconDisplay {
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
-        icon: root.forward ? IconSet.SkipForward : IconSet.SkipBack;
+        icon: root.forward ? @image-url("../../assets/icons/skip-forward.svg") : @image-url("../../assets/icons/skip-back.svg");
         size: min(parent.width, parent.height) * 0.72;
-        stroke: root.icon-color;
-        stroke-width: 2.2;
-        absolute-stroke-width: true;
+        tint: root.icon-color;
     }
 }
 
@@ -65,11 +62,9 @@ export component PlayPauseButton inherits Rectangle {
     IconDisplay {
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
-        icon: root.paused ? IconSet.Play : IconSet.Pause;
+        icon: root.paused ? @image-url("../../assets/icons/play.svg") : @image-url("../../assets/icons/pause.svg");
         size: min(parent.width, parent.height) * 0.72;
-        stroke: root.icon-color;
-        stroke-width: 2.2;
-        absolute-stroke-width: true;
+        tint: root.icon-color;
     }
 }
 
@@ -89,10 +84,9 @@ export component PlayModeButton inherits Rectangle {
     IconDisplay {
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
-        icon: root.recursive ? IconSet.Repeat2 : IconSet.Repeat;
+        icon: root.recursive ? @image-url("../../assets/icons/repeat-2.svg") : @image-url("../../assets/icons/repeat.svg");
         size: min(parent.width, parent.height) * 0.9;
-        stroke: root.selected ? Theme.accent : Theme.text;
-        stroke-width: 1.8;
+        tint: root.selected ? Theme.accent : Theme.text;
     }
 }
 
@@ -126,10 +120,9 @@ export component RandomButton inherits Rectangle {
         IconDisplay {
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
-            icon: IconSet.Shuffle;
+            icon: @image-url("../../assets/icons/shuffle.svg");
             size: min(parent.width, parent.height) * 0.9;
-            stroke: root.selected ? Theme.accent : Theme.text;
-            stroke-width: 1.8;
+            tint: root.selected ? Theme.accent : Theme.text;
         }
     }
 }
@@ -164,10 +157,9 @@ export component MusicVolumeButton inherits Rectangle {
             IconDisplay {
                 x: (parent.width - self.width) / 2;
                 y: (parent.height - self.height) / 2;
-                icon: IconSet.Volume2;
+                icon: @image-url("../../assets/icons/volume-2.svg");
                 size: root.icon-height;
-                stroke: root.selected ? Theme.accent : Theme.text;
-                stroke-width: 1.8;
+                tint: root.selected ? Theme.accent : Theme.text;
             }
         }
     }

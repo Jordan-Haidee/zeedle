@@ -11,7 +11,7 @@ use crate::{
 
 impl App {
     pub fn sidebar(&mut self, ui: &mut Ui<'_>) {
-        let p = self.palette(ui);
+        let p = Self::palette(ui);
         let motion = if ui.theme().motion_enabled(MotionEffect::Feedback) {
             MOTION_SIDEBAR
         } else {
@@ -94,7 +94,7 @@ impl App {
         page: Page,
         label_alpha: f32,
     ) {
-        let p = self.palette(ui);
+        let p = Self::palette(ui);
         let selected = self.page == page;
         let expanded = self.sidebar_expanded;
         let translated = self.t(label);

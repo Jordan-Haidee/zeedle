@@ -120,11 +120,13 @@ pub struct AppConfig;
 #[module]
 impl AppConfig {
     /// The settings the last session saved, or the defaults on a first run.
+    #[must_use]
     pub fn load() -> config::AppSettings {
         config::Config::load().into()
     }
 
     /// Match the original app's CJK-capable UI font on each desktop platform.
+    #[must_use]
     pub fn default_font_family() -> String {
         #[cfg(target_os = "windows")]
         {
@@ -159,9 +161,10 @@ impl AppConfig {
     }
 
     /// Save a complete settings snapshot. An empty result means it was saved.
+    #[must_use]
     pub fn save(settings: config::AppSettings) -> String {
         let config: config::Config = settings.into();
-        config.save().map_or_else(|error| error.to_string(), |_| String::new())
+        config.save().map_or_else(|error| error.to_string(), |()| String::new())
     }
 }
 
@@ -237,7 +240,7 @@ pub struct Music;
 impl Music {
     /// Queue a transport command. The status signal reports the worker's actual state.
     pub fn set_paused(paused: bool) {
-        audio::set_paused(paused);
+        let _ = audio::set_paused(paused);
     }
     /// Scan one directory for supported music files and read their Lofty tags.
     pub async fn scan(directory: String) -> Vec<SongInfo> {
@@ -313,11 +316,12 @@ impl Music {
                 log::error!("failed to delete {path}: {error}");
                 error.to_string()
             },
-            |_| String::new(),
+            |()| String::new(),
         )
     }
 
     /// The default Music directory for this user.
+    #[must_use]
     pub fn default_directory() -> String {
         library::default_music_dir()
     }
@@ -361,6 +365,7 @@ impl Music {
     /// One snapshot of the audio worker: position, duration, pause state,
     /// volume, last error and the spectrum bars. The page reads the signals
     /// below; this is for tests and diagnostics that want values at once.
+    #[must_use]
     pub fn state() -> PlaybackState {
         let s = audio::snapshot();
         PlaybackState {

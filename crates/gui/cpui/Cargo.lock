@@ -5026,6 +5026,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "zeedle-assets"
+version = "0.8.0"
+
+[[package]]
 name = "zeedle-core"
 version = "0.1.0"
 dependencies = [
@@ -5055,6 +5059,7 @@ dependencies = [
  "single-instance",
  "tray-icon",
  "winresource",
+ "zeedle-assets",
  "zeedle-core",
 ]
 

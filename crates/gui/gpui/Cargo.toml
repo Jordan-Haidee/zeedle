@@ -11,6 +11,7 @@ repository = "https://github.com/Jordan-Haidee/zeedle-gpui"
 offscreen = ["gpui-kit/test-support", "dep:rodio", "dep:rustfft"]
 
 [dependencies]
+zeedle-assets = { path = "../assets" }
 zeedle-core = { path = "../../core" }
 async-channel = "2"
 crossbeam-channel = "0.5"
@@ -45,3 +46,29 @@ gpui-kit = { version = "1.1.0", default-features = false, features = ["gpui-fast
 
 [build-dependencies]
 embed-resource = "3"
+zeedle-assets = { path = "../assets" }
+
+# Strict Clippy (mirrors the root workspace table; this crate is excluded
+# from the root workspace and published/built standalone). Only structural
+# exceptions are allowed: clamped geometry casts, grouped hex colour
+# literals, immediate-mode UI state/builders, exact float comparisons, and
+# internal-crate documentation conventions.
+[lints.clippy]
+all = { level = "deny", priority = 1 }
+pedantic = { level = "deny", priority = 1 }
+cast_possible_truncation = { level = "allow", priority = 2 }
+cast_possible_wrap = { level = "allow", priority = 2 }
+cast_sign_loss = { level = "allow", priority = 2 }
+cast_precision_loss = { level = "allow", priority = 2 }
+unreadable_literal = { level = "allow", priority = 2 }
+too_many_lines = { level = "allow", priority = 2 }
+struct_excessive_bools = { level = "allow", priority = 2 }
+large_types_passed_by_value = { level = "allow", priority = 2 }
+many_single_char_names = { level = "allow", priority = 2 }
+float_cmp = { level = "allow", priority = 2 }
+missing_panics_doc = { level = "allow", priority = 2 }
+missing_errors_doc = { level = "allow", priority = 2 }
+doc_markdown = { level = "allow", priority = 2 }
+
+# GPUI builder APIs take owned strings/themes by value.
+needless_pass_by_value = { level = "allow", priority = 2 }

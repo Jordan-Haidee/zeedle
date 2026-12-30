@@ -16,7 +16,7 @@ impl App {
             self.edit.song = None;
             return;
         }
-        let p = self.palette(ui);
+        let p = Self::palette(ui);
         let (window_width, window_height) = ui.window_size();
         let width = 520.0_f32.min(window_width * 0.96);
         let height = 450.0_f32.min(window_height * 0.96);
@@ -125,9 +125,8 @@ impl App {
                                             self.edit.cover_preview = Some(bitmap);
                                             self.edit.error.clear();
                                         } else {
-                                            self.edit.error = self
-                                                .t("Could not read that image file.")
-                                                .to_owned();
+                                            self.t("Could not read that image file.")
+                                                .clone_into(&mut self.edit.error);
                                         }
                                     }
                                     ui.text(if self.edit.cover_path.is_empty() {
@@ -215,9 +214,8 @@ impl App {
                                                 self.edit.error.clear();
                                             }
                                             Err(_) => {
-                                                self.edit.error = self
-                                                    .t("Could not read that LRC file.")
-                                                    .to_owned();
+                                                self.t("Could not read that LRC file.")
+                                                    .clone_into(&mut self.edit.error);
                                             }
                                         }
                                     }
@@ -326,7 +324,7 @@ impl App {
             self.delete_target = None;
             return;
         }
-        let p = self.palette(ui);
+        let p = Self::palette(ui);
         let Some(target) = self.delete_target.clone() else {
             return;
         };

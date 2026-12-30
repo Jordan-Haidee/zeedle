@@ -3,8 +3,7 @@ import { LineEdit } from "std-widgets.slint";
 import { ListView } from "std-widgets.slint";
 import { SongItem } from "song_list.slint";
 import { SongInfo, TriggerSource } from "types.slint";
-import { IconDisplay, IconSet } from "@lucide";
-
+import { IconDisplay } from "icons.slint";
 export component SearchPanel inherits Rectangle {
     in-out property <string> search-query;
     in property <[SongInfo]> all-songs;
@@ -124,10 +123,9 @@ export component SearchPanel inherits Rectangle {
 
                     IconDisplay {
                         x: (parent.width - self.width) / 2;
-                        icon: IconSet.Search;
+                        icon: @image-url("../../assets/icons/search.svg");
                         size: 44px;
-                        stroke: Theme.text-tertiary;
-                        stroke-width: 1.8;
+                        tint: Theme.text-tertiary;
                     }
 
                     Text {

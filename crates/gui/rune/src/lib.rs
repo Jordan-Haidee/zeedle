@@ -23,7 +23,7 @@ use rune::{
 use types::*;
 use zeedle_core::{audio, spectrum};
 
-const COVER: &[u8] = include_bytes!("../assets/cover.png");
+const COVER: &[u8] = zeedle_assets::COVER_PNG;
 fn pixels(bytes: &[u8]) -> Option<Pixels> {
     let img = image::load_from_memory(bytes).ok()?.thumbnail(480, 480).into_rgba8();
     Some(Pixels::from_rgba(img.width(), img.height(), img.into_raw()))
@@ -108,8 +108,8 @@ impl State {
             order: vec![],
             results: vec![],
             current: None,
-            attempts: Default::default(),
-            scan_id: Default::default(),
+            attempts: rune::machine::Seq::default(),
+            scan_id: rune::machine::Attempt::default(),
             loading: false,
             query: TextEdit::new(""),
             history: vec![],
@@ -173,13 +173,13 @@ impl State {
         job: impl FnOnce() -> T + Send + 'static,
         done: impl FnOnce(&mut State, T, &mut Tx) + Send + 'static,
     ) {
-        if let Some(handle) = self.app.clone() {
-            if let Err(e) = rune::task::spawn("zeedle-io", move || {
+        if let Some(handle) = self.app.clone()
+            && let Err(e) = rune::task::spawn("zeedle-io", move || {
                 let value = job();
                 handle.update(move |s, tx| done(s, value, tx));
-            }) {
-                log::error!("worker unavailable: {e}");
-            }
+            })
+        {
+            log::error!("worker unavailable: {e}");
         }
     }
     fn scan(&mut self) {
@@ -380,10 +380,12 @@ pub fn run() {
     #[cfg(windows)]
     let session_handle = handle.clone();
     app.keep_running()
-        .on_window(move |_window| {
+        .on_window(move |window| {
+            #[cfg(not(windows))]
+            let _ = &window;
             #[cfg(windows)]
             {
-                let m = media::Session::new(_window, session_handle.clone());
+                let m = media::Session::new(window, session_handle.clone());
                 session_handle.update(move |s, _| {
                     s.media = m;
                     s.sync_media()

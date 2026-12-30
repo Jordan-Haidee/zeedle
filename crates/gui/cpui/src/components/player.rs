@@ -11,7 +11,7 @@ use crate::{
 
 impl App {
     pub fn player_panel(&mut self, ui: &mut Ui<'_>) {
-        let p = self.palette(ui);
+        let p = Self::palette(ui);
         ui.container(Style::column().w_fill().h(PLAYER_HEIGHT).min_h(PLAYER_HEIGHT).bg(p.page))
             .children(|ui| {
                 self.seek_row(ui);
@@ -29,7 +29,7 @@ impl App {
     }
 
     fn seek_row(&mut self, ui: &mut Ui<'_>) {
-        let p = self.palette(ui);
+        let p = Self::palette(ui);
         let position = self.position();
         let duration = self.duration();
         let preview = self.seek_preview;
@@ -114,7 +114,7 @@ impl App {
     }
 
     fn player_song_info(&mut self, ui: &mut Ui<'_>) {
-        let p = self.palette(ui);
+        let p = Self::palette(ui);
         let title = match &self.current {
             Some(song) => format!("{} - {}", song.song_name, song.singer),
             None => self.t("No song selected").to_owned(),
@@ -158,7 +158,7 @@ impl App {
     }
 
     fn player_repeat(&mut self, ui: &mut Ui<'_>) {
-        let p = self.palette(ui);
+        let p = Self::palette(ui);
         let selected = self.mode != PlayMode::Random;
         ui.row().w(Sizing::Percent(0.06)).justify_center().children(|ui| {
             let response = ui
@@ -195,7 +195,7 @@ impl App {
     }
 
     fn player_previous(&mut self, ui: &mut Ui<'_>) {
-        if self.transport_button(ui, "previous", Lucide::SkipBack, 8.0, false) {
+        if Self::transport_button(ui, "previous", Lucide::SkipBack, 8.0, false) {
             self.play_previous();
         }
     }
@@ -206,27 +206,26 @@ impl App {
         } else {
             Lucide::Pause
         };
-        if self.transport_button(ui, "play", icon, 9.0, true) {
+        if Self::transport_button(ui, "play", icon, 9.0, true) {
             self.toggle_play();
         }
     }
 
     fn player_next(&mut self, ui: &mut Ui<'_>) {
-        if self.transport_button(ui, "next", Lucide::SkipForward, 8.0, false) {
+        if Self::transport_button(ui, "next", Lucide::SkipForward, 8.0, false) {
             self.play_next();
         }
     }
 
     /// A 36 × 36 transport button in its 6% column; returns whether it was clicked.
     fn transport_button(
-        &mut self,
         ui: &mut Ui<'_>,
         key: &'static str,
         icon: Lucide,
         radius: f32,
         lit: bool,
     ) -> bool {
-        let p = self.palette(ui);
+        let p = Self::palette(ui);
         let was_hovered = ui.local(("transport-hover", key), || false);
         let color = if lit || was_hovered {
             p.primary
@@ -252,7 +251,7 @@ impl App {
     }
 
     fn player_shuffle(&mut self, ui: &mut Ui<'_>) {
-        let p = self.palette(ui);
+        let p = Self::palette(ui);
         let selected = self.mode == PlayMode::Random;
         ui.row().w(Sizing::Percent(0.06)).justify_center().children(|ui| {
             let response = ui
@@ -281,7 +280,7 @@ impl App {
     }
 
     fn player_time(&mut self, ui: &mut Ui<'_>) {
-        let p = self.palette(ui);
+        let p = Self::palette(ui);
         let label = format!("{} / {}", time_label(self.position()), time_label(self.duration()));
         let response = ui
             .row()
@@ -298,7 +297,7 @@ impl App {
     }
 
     fn player_volume(&mut self, ui: &mut Ui<'_>) {
-        let p = self.palette(ui);
+        let p = Self::palette(ui);
         let volume = self.volume;
         let mut next_volume = None;
 

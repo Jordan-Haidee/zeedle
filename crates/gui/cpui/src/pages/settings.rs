@@ -10,7 +10,7 @@ use crate::{
 
 impl App {
     pub fn settings_page(&mut self, ui: &mut Ui<'_>) {
-        let p = self.palette(ui);
+        let p = Self::palette(ui);
         // The scroll content is as wide as the pane: a vertical scroll sizes
         // its content to fit, so a filling column would shrink to its cards.
         let content_width = ui.window_size().0 - 2.0 - self.sidebar_width.max(1.0);
@@ -79,7 +79,7 @@ impl App {
                                 });
                             });
                             let spectrum_checked = self.show_spectrum;
-                            if self.check_row(ui, spectrum_checked, self.t("Spectrum display")) {
+                            if Self::check_row(ui, spectrum_checked, self.t("Spectrum display")) {
                                 self.show_spectrum = !spectrum_checked;
                                 if self.audio_enabled {
                                     zeedle_core::audio::set_spectrum_enabled(self.show_spectrum);
@@ -98,7 +98,7 @@ impl App {
                                 .text_color(p.text_tertiary);
                             ui.container(Style::default().h(1).w_fill().bg(p.divider));
                             let tray_checked = self.close_to_tray;
-                            if self.check_row(
+                            if Self::check_row(
                                 ui,
                                 tray_checked,
                                 self.t("Keep in system tray when closing"),
@@ -118,7 +118,7 @@ impl App {
                                 .text_color(p.text_tertiary);
                             ui.container(Style::default().h(1).w_fill().bg(p.divider));
                             let follow_checked = self.follow_system_theme;
-                            if self.check_row(ui, follow_checked, self.t("Follow system theme")) {
+                            if Self::check_row(ui, follow_checked, self.t("Follow system theme")) {
                                 if follow_checked {
                                     let dark = ui.theme().is_dark();
                                     self.follow_system_theme = false;
@@ -188,8 +188,8 @@ impl App {
     }
 
     /// A checkbox and its label, both toggling; returns whether it was pressed.
-    fn check_row(&self, ui: &mut Ui<'_>, checked: bool, label: &str) -> bool {
-        let p = self.palette(ui);
+    fn check_row(ui: &mut Ui<'_>, checked: bool, label: &str) -> bool {
+        let p = Self::palette(ui);
         ui.row()
             .gap(10)
             .items_center()

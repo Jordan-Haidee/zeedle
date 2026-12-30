@@ -4,7 +4,7 @@
   "version": "0.8.0",
   "build": 12,
   "theme": "theme.json",
-  "icon": "assets/cover.png",
+  "icon": "../assets/cover.png",
   "window": {
     "defaultSize": { "width": 900, "height": 510 },
     "defaultPosition": "center",

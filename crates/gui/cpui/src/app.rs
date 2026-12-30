@@ -17,7 +17,7 @@ use crate::{
     types::{EditorMetadata, LyricItem, Page, PlayMode, SongInfo, SortField},
 };
 /// The shared cover art shown when a song has none.
-pub const COVER_PNG: &[u8] = include_bytes!("assets/cover.png");
+pub const COVER_PNG: &[u8] = zeedle_assets::COVER_PNG;
 
 /// The metadata editor's transient state.
 #[derive(Default)]
@@ -225,7 +225,7 @@ impl App {
     }
 
     /// The colors of the current appearance.
-    pub fn palette(&self, ui: &Ui<'_>) -> Palette {
+    pub fn palette(ui: &Ui<'_>) -> Palette {
         Palette::for_dark(ui.theme().is_dark())
     }
 
@@ -456,7 +456,7 @@ impl App {
     }
 
     /// Plays `song`, adding it to the history unless `add_history` is false.
-    pub fn play_song(&mut self, song: SongInfo, add_history: bool) {
+    pub fn play_song(&mut self, song: &SongInfo, add_history: bool) {
         self.current = Some(song.clone());
         self.last_auto_lyric = None;
         self.seek_preview = Some(0.0);
@@ -504,10 +504,10 @@ impl App {
             && next_history_song.as_ref().is_some_and(|next| next.song_path == song.song_path)
         {
             self.history_index = next_history_index;
-            self.play_song(song, false);
+            self.play_song(&song, false);
             return;
         }
-        self.play_song(song, self.mode != PlayMode::Recursive);
+        self.play_song(&song, self.mode != PlayMode::Recursive);
     }
 
     pub fn play_previous(&mut self) {
@@ -526,7 +526,7 @@ impl App {
             && let Some(previous) = previous_history_song
         {
             self.history_index = previous_history_index;
-            self.play_song(previous, false);
+            self.play_song(&previous, false);
             return;
         }
         let song = crate::components::playback::select_previous_song(
@@ -537,7 +537,7 @@ impl App {
             self.history_index,
         );
         if let Some(song) = song {
-            self.play_song(song, true);
+            self.play_song(&song, true);
         }
     }
 
@@ -546,7 +546,7 @@ impl App {
             let order = self.displayed_order();
             if let Some(&first) = order.first() {
                 let song = self.songs[first as usize].clone();
-                self.play_song(song, true);
+                self.play_song(&song, true);
             }
             return;
         }
@@ -689,15 +689,12 @@ impl App {
         if self.tray.is_some() || self.tray_failed {
             return;
         }
-        match crate::tray::Tray::new(self.language, waker) {
-            Some(tray) => {
-                self.tray = Some(tray);
-                self.tray_language = Some(self.language);
-            }
-            None => {
-                self.tray_failed = true;
-                log::warn!("system tray unavailable on this platform");
-            }
+        if let Some(tray) = crate::tray::Tray::new(self.language, waker) {
+            self.tray = Some(tray);
+            self.tray_language = Some(self.language);
+        } else {
+            self.tray_failed = true;
+            log::warn!("system tray unavailable on this platform");
         }
     }
 
@@ -742,7 +739,7 @@ impl cpui::App for App {
         }
         self.poll_scan();
         self.poll_playback();
-        let palette = self.palette(ui);
+        let palette = Self::palette(ui);
         ui.container(cpui::Style::column().fill().bg(palette.page).border(1.0, palette.border))
             .children(|ui| {
                 self.title_bar(ui);
@@ -929,8 +926,7 @@ pub fn fastrand() -> f32 {
         if state == 0 {
             state = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_nanos() as u64)
-                .unwrap_or(0x9e3779b97f4a7c15)
+                .map_or(0x9e3779b97f4a7c15, |d| d.as_nanos() as u64)
                 | 1;
         }
         state ^= state << 13;
@@ -1196,8 +1192,8 @@ mod tests {
             song("Silent", "Someone"),
         ];
         assert_eq!(search_indices(&songs, "nova"), vec![0, 1, 2, 3]);
-        assert!(search_indices(&songs, "  ").is_empty());
-        assert!(search_indices(&songs, "missing").is_empty());
+        assert_eq!(search_indices(&songs, "  "), Vec::new());
+        assert_eq!(search_indices(&songs, "missing"), Vec::new());
     }
 
     #[test]
@@ -1212,8 +1208,9 @@ mod tests {
         let png = cpui_render::png::encode(width, height, &pixels);
         let bitmap = bitmap_from_bytes(&png).expect("a decodable PNG");
         assert_eq!(bitmap.size(), (MAX_COVER_EDGE, MAX_COVER_EDGE / 2));
-        // The bundled cover is below the cap and keeps its exact pixels.
+        // The shared bundled cover (1024x1024 in zeedle-assets) exceeds the
+        // cap and is downscaled to it on decode.
         let cover = bitmap_from_bytes(crate::app::COVER_PNG).expect("the bundled cover");
-        assert_eq!(cover.size(), (420, 420));
+        assert_eq!(cover.size(), (MAX_COVER_EDGE, MAX_COVER_EDGE));
     }
 }

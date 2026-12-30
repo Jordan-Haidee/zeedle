@@ -1,8 +1,36 @@
 [workspace]
-members = ["crates/core", "crates/gui/slint"]
+members = ["crates/core", "crates/gui/assets", "crates/gui/slint"]
 default-members = [".", "crates/core"]
 exclude = ["crates/gui/cpui", "crates/gui/gpui", "crates/gui/nsh", "crates/gui/qt", "crates/gui/rune"]
 resolver = "3"
+
+# Strict Clippy: every crate in this workspace (and, with the same table
+# duplicated, every standalone GUI crate) must pass `clippy::all` and
+# `clippy::pedantic` at deny level. The allowances below are the only
+# exceptions, each for a structural reason rather than convenience:
+# - cast_*: pixel/time geometry casts at already-clamped boundaries.
+# - unreadable_literal: hex colour literals are grouped by channel.
+# - too_many_lines / struct_excessive_bools / large_types_passed_by_value /
+#   many_single_char_names: immediate-mode UI state and builder functions.
+# - float_cmp: exact comparisons of layout/DSP values are intentional.
+# - missing_panics_doc / missing_errors_doc / doc_markdown: internal crates
+#   without a public-API documentation contract.
+[workspace.lints.clippy]
+all = { level = "deny", priority = 1 }
+pedantic = { level = "deny", priority = 1 }
+cast_possible_truncation = { level = "allow", priority = 2 }
+cast_possible_wrap = { level = "allow", priority = 2 }
+cast_sign_loss = { level = "allow", priority = 2 }
+cast_precision_loss = { level = "allow", priority = 2 }
+unreadable_literal = { level = "allow", priority = 2 }
+too_many_lines = { level = "allow", priority = 2 }
+struct_excessive_bools = { level = "allow", priority = 2 }
+large_types_passed_by_value = { level = "allow", priority = 2 }
+many_single_char_names = { level = "allow", priority = 2 }
+float_cmp = { level = "allow", priority = 2 }
+missing_panics_doc = { level = "allow", priority = 2 }
+missing_errors_doc = { level = "allow", priority = 2 }
+doc_markdown = { level = "allow", priority = 2 }
 
 [package]
 name = "zeedle"
@@ -101,3 +129,6 @@ codegen-backend = "llvm"
 
 [profile.dev.package.i-slint-renderer-skia]
 codegen-backend = "llvm"
+
+[lints]
+workspace = true

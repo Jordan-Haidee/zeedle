@@ -21,16 +21,17 @@ use std::{
     time::{Duration, Instant},
 };
 
+use assets::SharedIcon;
 #[cfg(feature = "offscreen")]
 use gpui_kit::test::{TestEventExt, TestWindowExt};
+#[allow(clippy::wildcard_imports)] // gpui-kit prelude glob is the intended API surface.
 use gpui_kit::{
-    assets::IconName,
     base::{
         Link,
         motion::{Easing, Transition, transition},
     },
     component::{
-        ActiveTheme, Disableable, Icon, Sizable, TitleBar,
+        ActiveTheme, Disableable, Sizable, TitleBar,
         button::{Button, ButtonVariants},
         checkbox::Checkbox,
         input::{Input, InputState},
@@ -324,7 +325,7 @@ impl AppView {
             SortField::Duration => config::SortKey::ByDuration,
         };
         self.config.sort_ascending = self.sort.ascending;
-        self.config.lang = self.language.config_value().to_owned();
+        self.language.config_value().clone_into(&mut self.config.lang);
         self.config.current_song_path = self.current_path.clone();
         self.config.progress = self.position_seconds;
         self.config.play_mode = self.play_mode;
@@ -366,10 +367,10 @@ impl AppView {
             return;
         }
         self.language = language;
-        self.config.lang = language.config_value().to_owned();
+        language.config_value().clone_into(&mut self.config.lang);
         let labels = self.tray_labels();
-        if let Some(tray) = &self.tray {
-            tray.set_labels(labels);
+        if self.tray.is_some() {
+            tray::TrayController::set_labels(labels);
         }
         let placeholder = self.t("Search songs or artists...");
         self.search.update(cx, |input, cx| input.set_placeholder(placeholder, window, cx));
@@ -620,7 +621,7 @@ impl AppView {
         cx.notify();
     }
     fn play_first_visible(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let first = library::sorted(&self.songs, &self.sort).first().cloned();
+        let first = library::sorted(&self.songs, &self.sort).first().copied();
         if let Some(song) = first {
             self.play_song(song.clone(), true, window, cx);
         }
@@ -874,19 +875,18 @@ impl AppView {
             return;
         };
         let read_error = self.t("Could not read that image file.");
-        let cover = match library::read_cover(&path) {
-            Ok(cover) => cover,
-            Err(_) => {
-                if let Some(editor) = self.editor.as_mut() {
-                    editor.error = Some(read_error);
-                }
-                cx.notify();
-                return;
+        let Ok(cover) = library::read_cover(&path) else {
+            if let Some(editor) = self.editor.as_mut() {
+                editor.error = Some(read_error);
             }
+            cx.notify();
+            return;
         };
         if let Some(editor) = self.editor.as_mut() {
-            editor.cover_name =
-                path.file_name().and_then(|name| name.to_str()).unwrap_or_default().to_owned();
+            path.file_name()
+                .and_then(|name| name.to_str())
+                .unwrap_or_default()
+                .clone_into(&mut editor.cover_name);
             editor.cover_path = Some(path);
             editor.cover = Some(cover);
             editor.error = None;
@@ -899,19 +899,18 @@ impl AppView {
             return;
         };
         let read_error = self.t("Could not read that LRC file.");
-        let lyrics = match library::read_external_lyrics(&path) {
-            Ok(lyrics) => lyrics,
-            Err(_) => {
-                if let Some(editor) = self.editor.as_mut() {
-                    editor.error = Some(read_error);
-                }
-                cx.notify();
-                return;
+        let Ok(lyrics) = library::read_external_lyrics(&path) else {
+            if let Some(editor) = self.editor.as_mut() {
+                editor.error = Some(read_error);
             }
+            cx.notify();
+            return;
         };
         if let Some(editor) = self.editor.as_mut() {
-            editor.lyrics_name =
-                path.file_name().and_then(|name| name.to_str()).unwrap_or_default().to_owned();
+            path.file_name()
+                .and_then(|name| name.to_str())
+                .unwrap_or_default()
+                .clone_into(&mut editor.lyrics_name);
             editor.lyrics_path = Some(path);
             editor.lyrics_text = lyrics;
             editor.error = None;
@@ -962,8 +961,8 @@ impl AppView {
                 if let Some(row) =
                     self.songs.iter_mut().find(|row| Self::same_song_path(&row.path, &song.path))
                 {
-                    row.title = title.trim().to_owned();
-                    row.artist = artist.trim().to_owned();
+                    title.trim().clone_into(&mut row.title);
+                    artist.trim().clone_into(&mut row.artist);
                 }
                 if self
                     .current_path
@@ -1032,7 +1031,7 @@ impl AppView {
         &self,
         id: &'static str,
         label: String,
-        icon: IconName,
+        icon: SharedIcon,
         page: Page,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
@@ -1057,7 +1056,7 @@ impl AppView {
             .rounded_lg()
             .pl_3p5()
             .pr_2p5()
-            .when(expanded, |row| row.gap_2p5())
+            .when(expanded, gpui_kit::Styled::gap_2p5)
             .when(selected, move |row| row.bg(accent))
             .hover(move |style| style.bg(accent))
             .active(move |style| style.bg(pressed))
@@ -1086,7 +1085,7 @@ impl AppView {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .child(Icon::new(icon).size(rems(18.0 / 16.0)).text_color(if selected {
+                    .child(icon.icon().size(rems(18.0 / 16.0)).text_color(if selected {
                         primary
                     } else {
                         muted
@@ -1115,7 +1114,7 @@ impl AppView {
     }
     fn transport_button(
         id: &'static str,
-        icon: IconName,
+        icon: SharedIcon,
         label: String,
         style: TransportStyle,
         cx: &mut Context<Self>,
@@ -1140,12 +1139,12 @@ impl AppView {
             .hover(move |div| div.bg(hover))
             .active(move |style| style.bg(pressed))
             .on_click(cx.listener(on_click))
-            .child(Icon::new(icon).size(rems(icon_size / 16.0)).text_color(color))
+            .child(icon.icon().size(rems(icon_size / 16.0)).text_color(color))
     }
 
     fn mode_button(
         id: &'static str,
-        icon: IconName,
+        icon: SharedIcon,
         label: String,
         color: gpui_kit::Hsla,
         cx: &mut Context<Self>,
@@ -1163,7 +1162,7 @@ impl AppView {
             .justify_center()
             .rounded(px(9.))
             .on_click(cx.listener(on_click))
-            .child(Icon::new(icon).size(rems(18.0 / 16.0)).text_color(color))
+            .child(icon.icon().size(rems(18.0 / 16.0)).text_color(color))
     }
     fn render_rows(
         &self,
@@ -2035,10 +2034,10 @@ impl AppView {
         };
         let artwork_size =
             (content_height * 0.4).min((content_width * artwork_column_fraction - 32.0).max(0.0));
-        let (artist, title) = self
-            .current_song()
-            .map(|song| (song.artist.clone(), song.title.clone()))
-            .unwrap_or_else(|| (self.t("Unknown"), self.t("No song")));
+        let (artist, title) = self.current_song().map_or_else(
+            || (self.t("Unknown"), self.t("No song")),
+            |song| (song.artist.clone(), song.title.clone()),
+        );
         let artist_label = self.t("Artist:");
         let title_label = self.t("Title:");
         let artwork_source = match self.cover.clone() {
@@ -2207,15 +2206,15 @@ impl AppView {
         };
         let repeat_active = self.play_mode != config::PlayMode::Random;
         let repeat_icon = if self.play_mode == config::PlayMode::Recursive {
-            IconName::Repeat2
+            SharedIcon::Repeat2
         } else {
-            IconName::Repeat
+            SharedIcon::Repeat
         };
         let shuffle_active = self.play_mode == config::PlayMode::Random;
         let play_icon = if self.paused {
-            IconName::Play
+            SharedIcon::Play
         } else {
-            IconName::Pause
+            SharedIcon::Pause
         };
         let play_label = if self.paused {
             self.t("Play")
@@ -2399,7 +2398,7 @@ impl AppView {
                     .child(div().w(relative(0.06)).flex().items_center().justify_center().child(
                         Self::transport_button(
                             "control-previous",
-                            IconName::SkipBack,
+                            SharedIcon::SkipBack,
                             self.t("Previous track"),
                             TransportStyle {
                                 color: muted,
@@ -2429,7 +2428,7 @@ impl AppView {
                     .child(div().w(relative(0.06)).flex().items_center().justify_center().child(
                         Self::transport_button(
                             "control-next",
-                            IconName::SkipForward,
+                            SharedIcon::SkipForward,
                             self.t("Next track"),
                             TransportStyle {
                                 color: muted,
@@ -2444,7 +2443,7 @@ impl AppView {
                     .child(div().w(relative(0.06)).flex().items_center().justify_center().child(
                         Self::mode_button(
                             "control-shuffle",
-                            IconName::Shuffle,
+                            SharedIcon::Shuffle,
                             self.t("Shuffle"),
                             if shuffle_active {
                                 primary
@@ -2608,7 +2607,8 @@ impl AppView {
                                             .items_center()
                                             .justify_center()
                                             .child(
-                                                Icon::new(IconName::Volume2)
+                                                SharedIcon::Volume2
+                                                    .icon()
                                                     .size(rems(20.0 / 16.0))
                                                     .text_color(volume_icon),
                                             ),
@@ -2659,11 +2659,12 @@ impl AppView {
                         )
                         .when(selected, |row| {
                             row.child(
-                                Icon::new(if self.sort.ascending {
-                                    IconName::ArrowUp
+                                (if self.sort.ascending {
+                                    SharedIcon::ArrowUp
                                 } else {
-                                    IconName::ArrowDown
+                                    SharedIcon::ArrowDown
                                 })
+                                .icon()
                                 .size(rems(12.0 / 16.0))
                                 .text_color(muted),
                             )
@@ -2768,11 +2769,12 @@ impl Render for AppView {
                             .items_center()
                             .justify_center()
                             .child(
-                                Icon::new(if self.expanded {
-                                    IconName::PanelLeftClose
+                                (if self.expanded {
+                                    SharedIcon::PanelLeftClose
                                 } else {
-                                    IconName::PanelLeftOpen
+                                    SharedIcon::PanelLeftOpen
                                 })
+                                .icon()
                                 .size(rems(18.0 / 16.0))
                                 .text_color(sidebar_icon),
                             ),
@@ -2782,21 +2784,21 @@ impl Render for AppView {
             .child(self.sidebar_item(
                 "Gallery",
                 self.t("Gallery"),
-                IconName::ListMusic,
+                SharedIcon::ListMusic,
                 Page::Gallery,
                 cx,
             ))
             .child(self.sidebar_item(
                 "Search",
                 self.t("Search"),
-                IconName::Search,
+                SharedIcon::Search,
                 Page::Search,
                 cx,
             ))
             .child(self.sidebar_item(
                 "Lyrics",
                 self.t("Lyrics"),
-                IconName::Captions,
+                SharedIcon::Captions,
                 Page::Lyrics,
                 cx,
             ))
@@ -2805,14 +2807,14 @@ impl Render for AppView {
             .child(self.sidebar_item(
                 "Settings",
                 self.t("Settings"),
-                IconName::Settings,
+                SharedIcon::Settings,
                 Page::Settings,
                 cx,
             ))
             .child(self.sidebar_item(
                 "About",
                 self.t("About"),
-                IconName::CircleQuestionMark,
+                SharedIcon::CircleHelp,
                 Page::About,
                 cx,
             ));
@@ -2828,47 +2830,45 @@ impl Render for AppView {
             self.t("{count} results found").replace("{count}", &matches.len().to_string());
         let search_rows = self.render_rows(matches, false, window, cx);
         let content = match self.page {
-            Page::Gallery => {
-                div()
-                    .flex()
-                    .flex_col()
-                    .flex_1()
-                    .min_h_0()
-                    .child(headers)
-                    .when(!self.songs.is_empty(), |d| d.child(gallery_rows))
-                    .when(self.songs.is_empty(), |d| {
-                        d.child(
-                            div()
-                                .flex()
-                                .flex_col()
-                                .flex_1()
-                                .items_center()
-                                .justify_center()
-                                .gap_2()
-                                .on_mouse_down(
-                                    MouseButton::Left,
-                                    cx.listener(|this, _, window, cx| {
-                                        window.focus(&this.focus, cx);
-                                    }),
-                                )
-                                .child(
-                                    Icon::new(IconName::Search)
-                                        .size(rems(24.0 / 16.0))
-                                        .text_color(muted),
-                                )
-                                .child(div().text_size(rems(13.0 / 16.0)).text_color(muted).child(
-                                    if self.loading {
-                                        self.t("Reading your music library…")
-                                    } else {
-                                        self.t("No songs found in this folder")
-                                    },
-                                ))
-                                .child(div().text_size(rems(12.0 / 16.0)).text_color(muted).child(
+            Page::Gallery => div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_h_0()
+                .child(headers)
+                .when(!self.songs.is_empty(), |d| d.child(gallery_rows))
+                .when(self.songs.is_empty(), |d| {
+                    d.child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .flex_1()
+                            .items_center()
+                            .justify_center()
+                            .gap_2()
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(|this, _, window, cx| {
+                                    window.focus(&this.focus, cx);
+                                }),
+                            )
+                            .child(
+                                SharedIcon::Search.icon().size(rems(24.0 / 16.0)).text_color(muted),
+                            )
+                            .child(div().text_size(rems(13.0 / 16.0)).text_color(muted).child(
+                                if self.loading {
+                                    self.t("Reading your music library…")
+                                } else {
+                                    self.t("No songs found in this folder")
+                                },
+                            ))
+                            .child(
+                                div().text_size(rems(12.0 / 16.0)).text_color(muted).child(
                                     self.t("Choose a folder with MP3, FLAC, WAV or OGG files"),
-                                )),
-                        )
-                    })
-            }
+                                ),
+                            ),
+                    )
+                }),
             Page::Search => div()
                 .flex()
                 .flex_col()
@@ -2931,7 +2931,8 @@ impl Render for AppView {
                                     }),
                                 )
                                 .child(
-                                    Icon::new(IconName::Search)
+                                    SharedIcon::Search
+                                        .icon()
                                         .size(rems(24.0 / 16.0))
                                         .text_color(muted),
                                 )
@@ -2964,9 +2965,7 @@ impl Render for AppView {
                                 cx.listener(|this, _, window, cx| window.focus(&this.focus, cx)),
                             )
                             .child(
-                                Icon::new(IconName::Search)
-                                    .size(rems(44.0 / 16.0))
-                                    .text_color(muted),
+                                SharedIcon::Search.icon().size(rems(44.0 / 16.0)).text_color(muted),
                             )
                             .child(
                                 div()
@@ -3104,11 +3103,12 @@ impl Render for AppView {
                                 cx.notify();
                             }))
                             .child(
-                                Icon::new(if cx.theme().mode.is_dark() {
-                                    IconName::Moon
+                                (if cx.theme().mode.is_dark() {
+                                    SharedIcon::Moon
                                 } else {
-                                    IconName::Sun
+                                    SharedIcon::Sun
                                 })
+                                .icon()
                                 .size(rems(18.0 / 16.0))
                                 .text_color(cx.theme().secondary_foreground),
                             ),
@@ -3172,8 +3172,8 @@ impl Render for AppView {
                         }),
                 ),
             )
-            .when_some(metadata_overlay, |root, overlay| root.child(overlay))
-            .when_some(delete_overlay, |root, overlay| root.child(overlay))
+            .when_some(metadata_overlay, gpui_kit::ParentElement::child)
+            .when_some(delete_overlay, gpui_kit::ParentElement::child)
     }
 }
 
@@ -3413,9 +3413,7 @@ pub fn run() {
                             let position = view.position_seconds;
                             view.spectrum = view
                                 .current_path
-                                .as_deref()
-                                .map(|path| capture_spectrum(path, position))
-                                .unwrap_or_else(default_spectrum);
+                                .as_deref().map_or_else(default_spectrum, |path| capture_spectrum(path, position));
                             if view.page == Page::Settings {
                                 // Match the reference capture: the settings
                                 // screen is shown without an active spectrum.
@@ -3645,7 +3643,7 @@ mod ui_tests {
     fn test_window(width: f32, height: f32) -> WindowOptions {
         WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(Bounds::new(
-                Default::default(),
+                gpui_kit::Point::default(),
                 size(px(width), px(height)),
             ))),
             ..Default::default()
@@ -4073,7 +4071,7 @@ mod ui_tests {
             assert!((album.size.width.as_f32() - 178.0).abs() < 1.0);
             assert!((album.size.height.as_f32() - 178.0).abs() < 1.0);
             assert!((album.center().x.as_f32() - artwork.center().x.as_f32()).abs() < 1.0);
-            let group_center = (album.origin.y.as_f32() + metadata.bottom().as_f32()) * 0.5;
+            let group_center = f32::midpoint(album.origin.y.as_f32(), metadata.bottom().as_f32());
             assert!(
                 (group_center - artwork.center().y.as_f32()).abs() < 1.0,
                 "artwork and metadata should be vertically centered as a block"
@@ -4244,9 +4242,7 @@ mod ui_tests {
             let slider = window.find("volume-seek-slider").bounds();
             assert!(
                 slider.size.height.as_f32() >= 39.0,
-                "volume slider should be 40px tall, got {:?} in {:?}",
-                slider,
-                area
+                "volume slider should be 40px tall, got {slider:?} in {area:?}"
             );
             let x = slider.center().x;
             let start = point(x, slider.bottom() - px(4.));
@@ -4369,8 +4365,7 @@ mod ui_tests {
             let thumb = window.find("volume-thumb").bounds();
             assert!(
                 (track.size.height.as_f32() - 40.0).abs() < 0.6,
-                "volume track should stay 40px tall, got {:?}",
-                track
+                "volume track should stay 40px tall, got {track:?}"
             );
             assert!(
                 track.origin.y.as_f32() >= control.origin.y.as_f32() - 0.5
@@ -4530,7 +4525,7 @@ mod ui_tests {
                                 view.songs = scroll_test_songs();
                                 if page == Page::Search {
                                     view.search.update(cx, |input, cx| {
-                                        input.set_value("Song".to_owned(), window, cx)
+                                        input.set_value("Song".to_owned(), window, cx);
                                     });
                                 }
                             }

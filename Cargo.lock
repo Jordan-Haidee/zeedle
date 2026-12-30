@@ -5457,12 +5457,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "lucide-slint"
-version = "1.61.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f1bc6233e403b3105f77d361af1ae67c769d1a4108a970a3e0194812505c3ef6"
-
-[[package]]
 name = "lyon_algorithms"
 version = "1.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -12821,6 +12815,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "zeedle-assets"
+version = "0.8.0"
+
+[[package]]
 name = "zeedle-core"
 version = "0.1.0"
 dependencies = [
@@ -12849,6 +12847,7 @@ dependencies = [
  "single-instance",
  "tray-icon",
  "winresource",
+ "zeedle-assets",
  "zeedle-core",
 ]
 
@@ -12872,6 +12871,7 @@ dependencies = [
  "tray-icon",
  "windows-sys 0.61.2",
  "xcb",
+ "zeedle-assets",
  "zeedle-core",
 ]
 
@@ -12911,6 +12911,7 @@ dependencies = [
  "single-instance",
  "tray-icon",
  "winres",
+ "zeedle-assets",
  "zeedle-core",
 ]
 
@@ -12928,6 +12929,7 @@ dependencies = [
  "serde",
  "single-instance",
  "windows",
+ "zeedle-assets",
  "zeedle-core",
 ]
 
@@ -12939,7 +12941,6 @@ dependencies = [
  "image",
  "lofty",
  "log",
- "lucide-slint",
  "open",
  "pinyin",
  "rand 0.9.2",
@@ -12950,6 +12951,7 @@ dependencies = [
  "slint",
  "slint-build",
  "winresource",
+ "zeedle-assets",
  "zeedle-core",
 ]
 

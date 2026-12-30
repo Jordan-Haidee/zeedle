@@ -10,7 +10,7 @@ use crate::{
 
 impl App {
     pub fn search_page(&mut self, ui: &mut Ui<'_>) {
-        let p = self.palette(ui);
+        let p = Self::palette(ui);
         let language = self.language;
         let placeholder = tr(language, "Search songs or artists...");
         let results = self.search_order();

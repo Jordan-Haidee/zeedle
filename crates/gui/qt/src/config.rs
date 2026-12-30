@@ -9,6 +9,7 @@ pub enum PlayMode {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[allow(clippy::enum_variant_names)] // Variant names match the shared config schema.
 pub enum SortKey {
     #[default]
     BySongName,

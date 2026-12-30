@@ -42,7 +42,7 @@ pub fn round_window(
             let hr = DwmSetWindowAttribute(
                 hwnd,
                 33,
-                &preference as *const i32 as *const c_void,
+                (&raw const preference).cast::<c_void>(),
                 std::mem::size_of::<i32>() as u32,
             );
             log::info!("DWM rounded corners applied (hr=0x{hr:x})");
@@ -81,7 +81,7 @@ pub fn set_window_icon(title: &str) {
                 return;
             }
             let instance = GetModuleHandleW(std::ptr::null());
-            let icon_id = 1usize as *const u16;
+            let icon_id = std::ptr::dangling::<u16>();
             // IMAGE_ICON=1, LR_DEFAULTSIZE | LR_SHARED
             let icon = LoadImageW(instance, icon_id, 1, 0, 0, 0x8000 | 0x40);
             if icon.is_null() {

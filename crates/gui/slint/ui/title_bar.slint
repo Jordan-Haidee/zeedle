@@ -1,6 +1,5 @@
 import { Theme } from "theme.slint";
-import { IconDisplay, IconSet } from "@lucide";
-
+import { IconDisplay } from "icons.slint";
 export component TitleBar inherits Rectangle {
     in-out property <bool> is_light_theme: false;
     in-out property <bool> theme_toggle_enabled: true;
@@ -27,7 +26,7 @@ export component TitleBar inherits Rectangle {
             width: 130px;
 
             Image {
-                source: @image-url("cover.svg");
+                source: @image-url("../../assets/cover.svg");
                 width: 18px;
                 height: 18px;
                 x: 10px;
@@ -60,10 +59,9 @@ export component TitleBar inherits Rectangle {
             IconDisplay {
                 x: (parent.width - self.width) / 2;
                 y: (parent.height - self.height) / 2;
-                icon: root.is_light_theme ? IconSet.Sun : IconSet.Moon;
+                icon: root.is_light_theme ? @image-url("../../assets/icons/sun.svg") : @image-url("../../assets/icons/moon.svg");
                 size: 18px;
-                stroke: (root.theme_toggle_enabled && theme-touch.has-hover) ? Theme.text : Theme.text-secondary;
-                stroke-width: 1.8;
+                tint: (root.theme_toggle_enabled && theme-touch.has-hover) ? Theme.text : Theme.text-secondary;
             }
 
             theme-touch := TouchArea {
@@ -90,10 +88,9 @@ export component TitleBar inherits Rectangle {
             IconDisplay {
                 x: (parent.width - self.width) / 2;
                 y: (parent.height - self.height) / 2;
-                icon: IconSet.Minus;
+                icon: @image-url("../../assets/icons/minus.svg");
                 size: 16px;
-                stroke: min-touch.has-hover ? Theme.text : Theme.text-secondary;
-                stroke-width: 2.2;
+                tint: min-touch.has-hover ? Theme.text : Theme.text-secondary;
             }
 
             min-touch := TouchArea {
@@ -112,10 +109,9 @@ export component TitleBar inherits Rectangle {
             IconDisplay {
                 x: (parent.width - self.width) / 2;
                 y: (parent.height - self.height) / 2;
-                icon: IconSet.Square;
+                icon: @image-url("../../assets/icons/square.svg");
                 size: 16px;
-                stroke: max-touch.has-hover ? Theme.text : Theme.text-secondary;
-                stroke-width: 2.2;
+                tint: max-touch.has-hover ? Theme.text : Theme.text-secondary;
             }
 
             max-touch := TouchArea {
@@ -134,10 +130,9 @@ export component TitleBar inherits Rectangle {
             IconDisplay {
                 x: (parent.width - self.width) / 2;
                 y: (parent.height - self.height) / 2;
-                icon: IconSet.X;
+                icon: @image-url("../../assets/icons/x.svg");
                 size: 16px;
-                stroke: close-touch.has-hover ? white : Theme.text-secondary;
-                stroke-width: 2.2;
+                tint: close-touch.has-hover ? white : Theme.text-secondary;
             }
 
             close-touch := TouchArea {

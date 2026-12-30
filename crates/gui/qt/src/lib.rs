@@ -47,6 +47,7 @@ fn demo_songs() -> serde_json::Value {
     )
 }
 
+#[allow(clippy::large_stack_arrays)] // include_bytes_qml! embeds all QML resources here.
 pub fn run() {
     zeedle_core::logger::init_default_logger(None);
 

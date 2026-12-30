@@ -93,7 +93,7 @@ impl TrayController {
         self.commands.clone()
     }
 
-    pub fn set_labels(&self, labels: TrayLabels) {
+    pub fn set_labels(labels: TrayLabels) {
         let TrayLabels {
             show_window,
             rescan_songs,
@@ -167,8 +167,8 @@ fn install_tray(state: TrayState) -> Result<(), String> {
 }
 
 fn decode_tray_icon() -> Result<(Vec<u8>, u32, u32), String> {
-    let icon = include_bytes!("../assets/tray-icon.png");
-    let decoder = png::Decoder::new(Cursor::new(icon.as_slice()));
+    let icon = zeedle_assets::TRAY_ICON_PNG;
+    let decoder = png::Decoder::new(Cursor::new(icon));
     let mut reader =
         decoder.read_info().map_err(|error| format!("failed to read tray icon PNG: {error}"))?;
     let buffer_size =
@@ -280,10 +280,12 @@ pub fn show_window(native_window: Option<NativeWindow>, window: &mut Window) {
 
 #[cfg(windows)]
 impl NativeWindow {
+    #[allow(clippy::trivially_copy_pass_by_ref)] // Signature mirrors the other platforms.
     fn hide(&self, _window: &mut Window) {
         win32::set_visible(self.win32, false);
     }
 
+    #[allow(clippy::trivially_copy_pass_by_ref)] // Signature mirrors the other platforms.
     fn show(&self, _window: &mut Window) {
         win32::set_visible(self.win32, true);
     }

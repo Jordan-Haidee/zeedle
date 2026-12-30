@@ -8,7 +8,7 @@ use crate::{app::App, theme::LYRIC_ROW_HEIGHT, types::Page};
 
 impl App {
     pub fn lyrics_page(&mut self, ui: &mut Ui<'_>) {
-        let p = self.palette(ui);
+        let p = Self::palette(ui);
         let panel_height = ui.local("lyrics-panel-height", || 470.0_f32);
         let artwork_width = ui.local("lyrics-artwork-width", || 0.0_f32);
         let album_size = (panel_height * 0.4).min((artwork_width - 32.0).max(0.0));

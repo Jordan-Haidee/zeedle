@@ -39,7 +39,7 @@ pub struct SongEditMetadata {
 
 /// Open an audio file and detect its type, returning a configured [`Probe`] ready to read.
 fn open_audio_probe(path: &Path) -> Result<Probe<BufReader<File>>, LoftyError> {
-    Probe::open(path)?.guess_file_type().map_err(|e| e.into())
+    Probe::open(path)?.guess_file_type().map_err(std::convert::Into::into)
 }
 
 /// Read meta info from audio file `fp`, return a SongInfo
@@ -53,32 +53,29 @@ pub fn read_meta_info(path: impl AsRef<Path>) -> Result<SongInfo, LoftyError> {
             let dura = tagged.properties().duration().as_secs_f32();
             let dura_str =
                 format!("{:02}:{:02}", (dura as u32) / 60, (dura as u32) % 60).to_shared_string();
-            match tagged.primary_tag() {
-                Some(tag) => {
-                    let song_name = tag.title();
-                    let song_name = song_name.as_deref().unwrap_or(file_stem);
-                    let singer_name = tag.artist();
-                    let singer_name = singer_name.as_deref().unwrap_or("unknown");
+            if let Some(tag) = tagged.primary_tag() {
+                let song_name = tag.title();
+                let song_name = song_name.as_deref().unwrap_or(file_stem);
+                let singer_name = tag.artist();
+                let singer_name = singer_name.as_deref().unwrap_or("unknown");
 
-                    let item = SongInfo {
-                        id: 0,
-                        song_path: path.display().to_shared_string(),
-                        song_name: song_name.into(),
-                        singer: singer_name.into(),
-                        duration: dura_str,
-                    };
-                    Ok(item)
-                }
-                None => {
-                    let item = SongInfo {
-                        id: 0,
-                        song_path: path.display().to_shared_string(),
-                        song_name: file_stem.into(),
-                        singer: "unknown".into(),
-                        duration: dura_str,
-                    };
-                    Ok(item)
-                }
+                let item = SongInfo {
+                    id: 0,
+                    song_path: path.display().to_shared_string(),
+                    song_name: song_name.into(),
+                    singer: singer_name.into(),
+                    duration: dura_str,
+                };
+                Ok(item)
+            } else {
+                let item = SongInfo {
+                    id: 0,
+                    song_path: path.display().to_shared_string(),
+                    song_name: file_stem.into(),
+                    singer: "unknown".into(),
+                    duration: dura_str,
+                };
+                Ok(item)
             }
         }
         Err(e) => Err(e),
@@ -89,7 +86,7 @@ pub fn read_meta_info(path: impl AsRef<Path>) -> Result<SongInfo, LoftyError> {
 pub fn read_song_edit_metadata(path: impl AsRef<Path>) -> Result<SongEditMetadata, LoftyError> {
     let tagged_file = lofty::read_from_path(path.as_ref())?;
     let tag = tagged_file.primary_tag();
-    let album = tag.and_then(Accessor::album).map(|value| value.into_owned()).unwrap_or_default();
+    let album = tag.and_then(Accessor::album).map_or_default(std::borrow::Cow::into_owned);
     let lyrics = tag
         .and_then(|tag| tag.get(ItemKey::UnsyncLyrics).or_else(|| tag.get(ItemKey::Lyrics)))
         .and_then(|item| item.value().text())
@@ -223,13 +220,12 @@ pub fn read_song_list(
     let entries = std::fs::read_dir(audio_dir)
         .into_iter()
         .flatten()
-        .filter_map(|x| x.ok())
+        .filter_map(std::result::Result::ok)
         .filter(|x| {
             x.path()
                 .extension()
                 .and_then(|e| e.to_str())
-                .map(|e| matches!(e, "mp3" | "flac" | "wav" | "ogg"))
-                .unwrap_or(false)
+                .is_some_and(|e| matches!(e, "mp3" | "flac" | "wav" | "ogg"))
         })
         .collect::<Vec<_>>();
     let mut songs = entries
@@ -401,7 +397,7 @@ pub fn read_album_cover(path: impl AsRef<Path>) -> Option<(Vec<u8>, u32, u32)> {
 }
 
 pub fn get_default_album_cover() -> slint::Image {
-    slint::Image::load_from_svg_data(include_bytes!("../ui/cover.svg")).unwrap()
+    slint::Image::load_from_svg_data(zeedle_assets::COVER_SVG).unwrap()
 }
 
 /// Get about info string
@@ -432,12 +428,7 @@ pub fn get_chars(s: &str) -> (u8, String) {
         }
         Some(c) if is_chinese(c) => {
             // cn: second group
-            let pinyin = s
-                .to_pinyin()
-                .flatten()
-                .map(|p| p.plain().to_string())
-                .collect::<Vec<String>>()
-                .join("");
+            let pinyin = s.to_pinyin().flatten().map(|p| p.plain().to_string()).collect::<String>();
             (1, pinyin)
         }
         _ => {
@@ -455,15 +446,15 @@ fn is_chinese(c: char) -> bool {
 /// Search songs by query text, returns results sorted by relevance.
 /// Matches against song_name and singer (case-insensitive).
 pub fn search_songs(query: &str, songs: &[SongInfo]) -> Vec<SongInfo> {
-    if query.is_empty() {
-        return Vec::new();
-    }
-    let query_lower = query.to_lowercase();
-
     struct Scored {
         song: SongInfo,
         score: i32,
     }
+
+    if query.is_empty() {
+        return Vec::new();
+    }
+    let query_lower = query.to_lowercase();
 
     let mut scored: Vec<Scored> = songs
         .par_iter()
@@ -603,7 +594,7 @@ mod metadata_upload_tests {
         let first_lrc = temp.path("first.lrc");
         let second_lrc = temp.path("second.lrc");
         write_minimal_wav(&audio);
-        let png_bytes = include_bytes!("../ui/cover.png");
+        let png_bytes = zeedle_assets::COVER_PNG;
         std::fs::write(&png, png_bytes).unwrap();
         write_lrc(&first_lrc, "[00:01.00]First line\n[00:02.00]Second line\n");
 

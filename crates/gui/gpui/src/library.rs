@@ -37,11 +37,11 @@ fn meta(path: &Path) -> Option<Song> {
     let file_stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("Unknown");
     let tag = tagged.primary_tag();
     let title = tag
-        .and_then(|tag| tag.title())
-        .map_or_else(|| file_stem.to_owned(), |value| value.into_owned());
+        .and_then(lofty::tag::Accessor::title)
+        .map_or_else(|| file_stem.to_owned(), std::borrow::Cow::into_owned);
     let artist = tag
-        .and_then(|tag| tag.artist())
-        .map_or_else(|| "Unknown artist".to_owned(), |value| value.into_owned());
+        .and_then(lofty::tag::Accessor::artist)
+        .map_or_else(|| "Unknown artist".to_owned(), std::borrow::Cow::into_owned);
     let duration_secs = tagged.properties().duration().as_secs_f32();
     let path = path.to_path_buf();
     Some(Song {
@@ -77,9 +77,9 @@ pub(crate) fn metadata(path: &Path) -> Option<Metadata> {
     let tagged = lofty::read_from_path(path).ok()?;
     let tag = tagged.primary_tag().or_else(|| tagged.tags().iter().next())?;
     Some(Metadata {
-        title: tag.title().map_or_else(String::new, |value| value.into_owned()),
-        artist: tag.artist().map_or_else(String::new, |value| value.into_owned()),
-        album: tag.album().map_or_else(String::new, |value| value.into_owned()),
+        title: tag.title().map_or_else(String::new, std::borrow::Cow::into_owned),
+        artist: tag.artist().map_or_else(String::new, std::borrow::Cow::into_owned),
+        album: tag.album().map_or_else(String::new, std::borrow::Cow::into_owned),
         lyrics: lyrics_text(tag).unwrap_or_default(),
         has_cover: cover_picture(tag).is_some(),
     })
@@ -217,22 +217,23 @@ pub(crate) fn sorted<'a>(songs: &'a [Song], sort: &Sort) -> Vec<&'a Song> {
     rows
 }
 
+fn score(value: &str, term: &str, exact: u32, prefix: u32, contains: u32) -> u32 {
+    let value = value.to_lowercase();
+    if value == term {
+        exact
+    } else if value.starts_with(term) {
+        prefix
+    } else if value.contains(term) {
+        contains
+    } else {
+        0
+    }
+}
+
 pub(crate) fn search<'a>(songs: &'a [Song], query: &str) -> Vec<&'a Song> {
     let term = query.trim().to_lowercase();
     if term.is_empty() {
         return Vec::new();
-    }
-    fn score(value: &str, term: &str, exact: u32, prefix: u32, contains: u32) -> u32 {
-        let value = value.to_lowercase();
-        if value == term {
-            exact
-        } else if value.starts_with(term) {
-            prefix
-        } else if value.contains(term) {
-            contains
-        } else {
-            0
-        }
     }
     let mut rows: Vec<_> = songs
         .iter()
