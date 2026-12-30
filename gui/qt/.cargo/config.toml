@@ -1,11 +1,8 @@
-[build]
-rustflags = ["-Zunstable-options", "--jobs-frontend=8"]
-
 # mold makes linking the LTO/fat release and test binaries much faster on
 # Linux. CI installs it via apt (see .github/workflows/release.yml); on a local
 # Linux host run `apt install mold`. These sections are target-specific, so
 # Windows/macOS hosts ignore them. The frontend-jobs flags are repeated
-# because target-specific rustflags *replace* build.rustflags in cargo
+# because target-specific rustflags *replace* the root build.rustflags
 # rather than extending them.
 [target.x86_64-unknown-linux-gnu]
 rustflags = ["-Zunstable-options", "--jobs-frontend=8", "-C", "link-arg=-fuse-ld=mold"]

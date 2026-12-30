@@ -12771,7 +12771,9 @@ dependencies = [
 name = "zeedle"
 version = "0.7.7"
 dependencies = [
+ "fontique",
  "rodio",
+ "zed-font-kit",
  "zeedle-core",
  "zeedle-cpui",
  "zeedle-gpui",

@@ -22,12 +22,18 @@ panic = "abort"
 
 [features]
 default = ["slint"]
-slint = ["dep:zeedle-slint"]
-cpui = ["dep:zeedle-cpui"]
-gpui = ["dep:zeedle-gpui"]
+slint = ["dep:zeedle-slint", "dep:fontique"]
+cpui = ["dep:zeedle-cpui", "fontique?/fontconfig-dlopen", "zed-font-kit?/source-fontconfig-dlopen"]
+gpui = ["dep:zeedle-gpui", "dep:zed-font-kit"]
 qt = ["dep:zeedle-qt"]
 rune = ["dep:zeedle-rune"]
 nsh = ["dep:zeedle-nsh"]
+
+# CPUI enables dlopen on the shared Fontconfig bindings. Match that ABI
+# only for the Linux font backends selected alongside CPUI.
+[target.'cfg(target_os = "linux")'.dependencies]
+fontique = { version = "0.12", default-features = false, optional = true }
+zed-font-kit = { version = "0.14.1-zed", default-features = false, optional = true }
 
 [dependencies.zeedle-slint]
 path = "gui/slint"
