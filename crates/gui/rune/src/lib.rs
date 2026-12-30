@@ -318,8 +318,11 @@ pub fn run() {
         scenes: scenes::SCENES,
         ..AppSpec::new("Zeedle Rune", (900., 510.), || State::new(Config::default()), ui::view)
     };
-    let app =
-        spec.with_state(state).titlebar(rune::Titlebar::new(40.).controls(false)).media_keys();
+    let app = spec
+        .with_state(state)
+        .titlebar(rune::Titlebar::new(40.).controls(false))
+        .media_keys()
+        .centered();
     // Use native glyph hinting for small YaHei UI text at Windows display scales.
     #[cfg(windows)]
     let app = app.font_smoothing(rune::FontSmoothing::DirectWrite);
