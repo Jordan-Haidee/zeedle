@@ -136,7 +136,7 @@ $previous = $env:ZEEDLE_CONFIG_PATH
 try {
     foreach ($file in "App.test.tsx", "tests/config-persistence.test.tsx", "ui/playback.test.ts", "tests/platform-render.test.tsx", "tests/windows-visual.test.tsx", "tests/readme-screenshots.test.tsx") {
         $env:ZEEDLE_CONFIG_PATH = Join-Path $PWD "target/test-$([guid]::NewGuid()).toml"
-        if ($file -in "App.test.tsx", "tests/config-persistence.test.tsx") {
+        if ($file -in "App.test.tsx", "tests/config-persistence.test.tsx", "ui/playback.test.ts") {
             nsh test $file
         } else {
             nsh test $file --target windows --headless

@@ -107,7 +107,8 @@ jobs:
           bun run typecheck
 
       - name: Test playback selection
-        run: nsh test ui/playback.test.ts --target ${{ matrix.target }} --headless
+        # The test file calls Music.selectTrack directly in the native runner.
+        run: nsh test ui/playback.test.ts
 
       - name: Render TSX UI
         run: nsh test tests/platform-render.test.tsx --target ${{ matrix.target }} --headless
