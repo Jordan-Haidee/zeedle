@@ -431,11 +431,19 @@ impl Player {
             );
         } else {
             let mut header = row![];
-            for (label, key, field) in [
+            let corner = if self.maximized {
+                0.
+            } else {
+                10.
+            };
+            for (idx, (label, key, field)) in [
                 (self.tr("Title"), "BySongName", SortField::Title),
                 (self.tr("Artist"), "BySinger", SortField::Artist),
                 (self.tr("Duration"), "ByDuration", SortField::Duration),
-            ] {
+            ]
+            .into_iter()
+            .enumerate()
+            {
                 let mut content =
                     row![text(label).size(14).color(c.muted)].align_y(Center).spacing(5);
                 if self.config.sort_key == key {
@@ -460,14 +468,23 @@ impl Player {
                     )
                     .padding(0)
                     .width(Fill)
-                    // Square header cells: no rounded hover wash.
+                    // Square header cells: no rounded hover wash — except
+                    // the first cell's top-left follows the pane corner so
+                    // the wash is clipped by the frame instead of spilling past it.
                     .style(move |_, status| button::Style {
                         background: matches!(
                             status,
                             button::Status::Hovered | button::Status::Pressed
                         )
                         .then_some(c.raised.into()),
-                        border: border::rounded(0),
+                        border: if idx == 0 {
+                            border::rounded(border::Radius {
+                                top_left: corner,
+                                ..Default::default()
+                            })
+                        } else {
+                            border::rounded(0)
+                        },
                         ..Default::default()
                     })
                     .on_press(M::Sort(key, field)),
@@ -1108,9 +1125,12 @@ impl Player {
         if !self.state.error.is_empty() {
             body = body.push(text(&self.state.error).color(color!(0xef7378)));
         }
-        // Like NSH, the player panel shows only on the gallery page.
+        // Like NSH, the player panel shows only on the gallery page. It sits
+        // in its own stack layer above the list's scrollable layer so the
+        // slider thumb (which overflows upward onto the last row) paints
+        // over the hovered row's wash instead of being covered by it.
         if self.config.current_page == 0 {
-            body = body.push(self.controls(c));
+            body = body.push(stack![Space::new().width(Fill).height(72), self.controls(c)]);
         }
         let mut content =
             stack![container(body).width(Fill).height(Fill).style(move |_| container::Style {

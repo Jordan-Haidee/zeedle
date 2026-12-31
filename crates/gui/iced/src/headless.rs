@@ -187,7 +187,56 @@ fn window_corners_are_transparent() {
     assert_eq!(px(450, 255)[3], 255);
 }
 #[test]
-fn gallery_header_hover_is_square() {
+fn hovered_last_row_does_not_cover_progress_thumb() {
+    let mut p = fixture();
+    p.tracks = Arc::new(
+        (0..100)
+            .map(|i| SongInfo {
+                song_name: format!("Song {i}"),
+                singer: "Artist".into(),
+                duration: "03:00".into(),
+                song_path: format!("song{i}"),
+                ..SongInfo::default()
+            })
+            .collect(),
+    );
+    p.visible = matches(&p.tracks, "");
+    p.current = None;
+    // Row 12 straddles the list fold (its top sliver is the last thing
+    // visible above the player panel); hovering it must not paint over
+    // the progress thumb, which overflows upward into the same pixels.
+    let mut ui = sim(&p);
+    ui.point_at((110., 434.));
+    ui.simulate([iced::Event::Mouse(iced::mouse::Event::CursorMoved {
+        position: iced::Point::new(110., 434.),
+    })]);
+    for msg in ui.into_messages() {
+        let _ = p.update(msg);
+    }
+    assert_eq!(p.hover, Some(12));
+    let dir = PathBuf::from("target/headless-progress").join(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_millis()
+            .to_string(),
+    );
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut ui = sim(&p);
+    ui.point_at((110., 434.));
+    ui.simulate([iced::Event::Mouse(iced::mouse::Event::CursorMoved {
+        position: iced::Point::new(110., 434.),
+    })]);
+    assert!(ui.snapshot(&Theme::Dark).unwrap().matches_image(dir.join("fold")).unwrap());
+    let img = image::open(dir.join("fold-tiny-skia.png")).unwrap().to_rgb8();
+    let px = |x: u32, y: u32| img.get_pixel(x * img.width() / 900, y * img.height() / 510).0;
+    // Thumb core (center ~118,440 after the radius inset) above the track
+    // line stays accent-colored, not washed over by the hovered row.
+    assert_eq!(px(118, 434), [108, 196, 255]);
+    assert_eq!(px(80, 440), [108, 196, 255]);
+}
+#[test]
+fn gallery_header_hover_clipped_at_pane_corner() {
     use iced::mouse;
 
     let p = fixture();
@@ -207,9 +256,11 @@ fn gallery_header_hover_is_square() {
     assert!(ui.snapshot(&Theme::Dark).unwrap().matches_image(dir.join("hover")).unwrap());
     let img = image::open(dir.join("hover-tiny-skia.png")).unwrap().to_rgb8();
     let px = |x: u32, y: u32| img.get_pixel(x * img.width() / 900, y * img.height() / 510).0;
-    // The first header cell's hover wash is square: raised color reaches
-    // both left corners of the cell (no rounding cut-outs).
-    assert_eq!(px(56, 41), [50, 50, 50]);
+    // The first header cell's hover wash is square — except its top-left,
+    // which follows the pane corner so the wash is clipped by the frame
+    // instead of spilling square past the radius.
+    assert_eq!(px(56, 41), [39, 39, 39]);
+    assert_eq!(px(80, 41), [50, 50, 50]);
     assert_eq!(px(56, 69), [50, 50, 50]);
 }
 #[test]
