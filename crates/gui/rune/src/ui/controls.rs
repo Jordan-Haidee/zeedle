@@ -112,13 +112,25 @@ pub fn player(s: &State, t: Theme, w: f32) -> El {
         } else {
             36.
         };
+        // Reference geometry: mode buttons are bare 20px boxes with no
+        // hover/pressed wash; transport buttons are 36px with radius 9 for
+        // play/pause and 8 for skip, washed on hover/pressed via `button`.
+        let control = if small {
+            row().role("button").center()
+        } else {
+            button(t)
+        };
         body = body.child(
             row().w_frac(0.06).center().child(
-                button(t)
+                control
                     .key(key)
                     .label(s.t(name))
                     .size(size, size)
-                    .radius(9.)
+                    .radius(if i == 2 {
+                        9.
+                    } else {
+                        8.
+                    })
                     .on_press(move |s: &mut State, tx: &mut Tx| match i {
                         0 => {
                             s.cfg.play_mode = if s.cfg.play_mode == PlayMode::InOrder {

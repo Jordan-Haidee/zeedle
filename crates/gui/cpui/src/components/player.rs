@@ -195,7 +195,7 @@ impl App {
     }
 
     fn player_previous(&mut self, ui: &mut Ui<'_>) {
-        if Self::transport_button(ui, "previous", Lucide::SkipBack, 8.0, false) {
+        if Self::transport_button(ui, Lucide::SkipBack, 8.0, false) {
             self.play_previous();
         }
     }
@@ -206,28 +206,24 @@ impl App {
         } else {
             Lucide::Pause
         };
-        if Self::transport_button(ui, "play", icon, 9.0, true) {
+        if Self::transport_button(ui, icon, 9.0, true) {
             self.toggle_play();
         }
     }
 
     fn player_next(&mut self, ui: &mut Ui<'_>) {
-        if Self::transport_button(ui, "next", Lucide::SkipForward, 8.0, false) {
+        if Self::transport_button(ui, Lucide::SkipForward, 8.0, false) {
             self.play_next();
         }
     }
 
-    /// A 36 × 36 transport button in its 6% column; returns whether it was clicked.
-    fn transport_button(
-        ui: &mut Ui<'_>,
-        key: &'static str,
-        icon: Lucide,
-        radius: f32,
-        lit: bool,
-    ) -> bool {
+    /// A 36 × 36 transport button (26px icon, radius 9 for play/pause and 8
+    /// for skip) in its 6% column; returns whether it was clicked.
+    fn transport_button(ui: &mut Ui<'_>, icon: Lucide, radius: f32, lit: bool) -> bool {
         let p = Self::palette(ui);
-        let was_hovered = ui.local(("transport-hover", key), || false);
-        let color = if lit || was_hovered {
+        // Like the reference: the tint is fixed (primary for play/pause,
+        // secondary for skip) and hover/pressed only wash the background.
+        let color = if lit {
             p.primary
         } else {
             p.text_secondary
@@ -242,10 +238,9 @@ impl App {
                 .hover(|s| s.bg(p.hover))
                 .active(|s| s.bg(p.pressed))
                 .children_with_response(|ui| {
-                    lucide(ui, icon, 18.0, color);
+                    lucide(ui, icon, 26.0, color);
                 })
                 .1;
-            ui.local_mut(("transport-hover", key), || false, |value| *value = response.hovered());
             response.clicked()
         })
     }
@@ -313,7 +308,7 @@ impl App {
                 .h_fill()
                 .justify_center()
                 .children_with_response(|ui| {
-                    ui.row().size(30, 28).justify_center().items_center().children(|ui| {
+                    ui.row().size(28, 30).justify_center().items_center().children(|ui| {
                         lucide(
                             ui,
                             Lucide::Volume2,

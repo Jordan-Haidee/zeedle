@@ -10,7 +10,9 @@ export component SkipButton inherits Rectangle {
     border-width: 0px;
     property <bool> hovered: touch.has-hover;
     property <bool> pressed: touch.pressed;
-    property <color> icon-color: pressed ? Theme.accent : (hovered ? Theme.text : Theme.text-secondary);
+    // Tint stays secondary like the reference: hover/pressed only wash the
+    // background, they do not recolor the icon.
+    property <color> icon-color: Theme.text-secondary;
     background: pressed ? Theme.press : (hovered ? Theme.hover : transparent);
     animate background {
         duration: 120ms;
@@ -30,7 +32,7 @@ export component SkipButton inherits Rectangle {
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
         icon: root.forward ? @image-url("../../assets/icons/skip-forward.svg") : @image-url("../../assets/icons/skip-back.svg");
-        size: min(parent.width, parent.height) * 0.72;
+        size: 26px;
         tint: root.icon-color;
     }
 }
@@ -63,7 +65,7 @@ export component PlayPauseButton inherits Rectangle {
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
         icon: root.paused ? @image-url("../../assets/icons/play.svg") : @image-url("../../assets/icons/pause.svg");
-        size: min(parent.width, parent.height) * 0.72;
+        size: 26px;
         tint: root.icon-color;
     }
 }
@@ -76,6 +78,7 @@ export component PlayModeButton inherits Rectangle {
     TouchArea {
         width: 100%;
         height: 100%;
+        mouse-cursor: pointer;
         clicked => {
             root.clicked();
         }
@@ -85,8 +88,8 @@ export component PlayModeButton inherits Rectangle {
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
         icon: root.recursive ? @image-url("../../assets/icons/repeat-2.svg") : @image-url("../../assets/icons/repeat.svg");
-        size: min(parent.width, parent.height) * 0.9;
-        tint: root.selected ? Theme.accent : Theme.text;
+        size: 18px;
+        tint: root.selected ? Theme.accent : Theme.text-secondary;
     }
 }
 
@@ -113,6 +116,7 @@ export component RandomButton inherits Rectangle {
     TouchArea {
         width: 100%;
         height: 100%;
+        mouse-cursor: pointer;
         clicked => {
             root.clicked();
         }
@@ -121,8 +125,8 @@ export component RandomButton inherits Rectangle {
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
             icon: @image-url("../../assets/icons/shuffle.svg");
-            size: min(parent.width, parent.height) * 0.9;
-            tint: root.selected ? Theme.accent : Theme.text;
+            size: 18px;
+            tint: root.selected ? Theme.accent : Theme.text-secondary;
         }
     }
 }
@@ -135,6 +139,7 @@ export component MusicVolumeButton inherits Rectangle {
     callback change-volume(float);
 
     icon := TouchArea {
+        mouse-cursor: pointer;
         if selected:
             Rectangle {
             z: 10;
@@ -159,7 +164,7 @@ export component MusicVolumeButton inherits Rectangle {
                 y: (parent.height - self.height) / 2;
                 icon: @image-url("../../assets/icons/volume-2.svg");
                 size: root.icon-height;
-                tint: root.selected ? Theme.accent : Theme.text;
+                tint: root.selected ? Theme.accent : Theme.text-secondary;
             }
         }
     }

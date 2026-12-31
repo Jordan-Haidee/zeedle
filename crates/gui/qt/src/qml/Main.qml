@@ -49,6 +49,7 @@ ApplicationWindow {
         readonly property color primary: dark ? "#6cc4ff" : "#005fb8"
         readonly property color primaryText: dark ? "#141414" : "#ffffff"
         readonly property color hover: dark ? "#323232" : "#e8e9ec"
+        readonly property color pressed: dark ? "#4a4a4d" : "#d6d6d6"
         readonly property color songHover: dark ? "#2a2a2c" : "#fafafa"
         readonly property color track: dark ? "#2a2a2a" : "#dddddd"
         readonly property color thumbBorder: dark ? "#3b3b3b" : "#e8e8e8"
@@ -1437,28 +1438,30 @@ ApplicationWindow {
                             Item {
                                 width: parent.width * 0.06; height: parent.height
                                 Icon { anchors.centerIn: parent; name: mode === "repeat" ? "repeat2" : "repeat"; size: 18; tint: mode !== "random" ? ui.primary : ui.secondary }
-                                MouseArea { anchors.fill: parent; onClicked: mode = mode === "order" ? "repeat" : "order" }
+                                MouseArea { width: 20; height: 20; anchors.centerIn: parent; cursorShape: Qt.PointingHandCursor; onClicked: mode = mode === "order" ? "repeat" : "order" }
                             }
                             Item {
                                 width: parent.width * 0.06; height: parent.height
-                                Icon { anchors.centerIn: parent; name: "skipBack"; size: 18; tint: ui.secondary }
-                                MouseArea { anchors.fill: parent; onClicked: prevSong() }
+                                Rectangle { width: 36; height: 36; anchors.centerIn: parent; radius: 8; color: prevArea.pressed ? ui.pressed : (prevArea.containsMouse ? ui.hover : "transparent"); Behavior on color { ColorAnimation { duration: 120 } } }
+                                Icon { anchors.centerIn: parent; name: "skipBack"; size: 26; tint: ui.secondary }
+                                MouseArea { id: prevArea; width: 36; height: 36; anchors.centerIn: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: prevSong() }
                             }
                             Item {
                                 width: parent.width * 0.06; height: parent.height
-                                Rectangle { width: 36; height: 36; anchors.centerIn: parent; radius: 9; color: playArea.containsMouse ? ui.hover : "transparent" }
+                                Rectangle { width: 36; height: 36; anchors.centerIn: parent; radius: 9; color: playArea.pressed ? ui.pressed : (playArea.containsMouse ? ui.hover : "transparent"); Behavior on color { ColorAnimation { duration: 120 } } }
                                 Icon { anchors.centerIn: parent; name: paused ? "play" : "pause"; size: 26; tint: ui.primary }
-                                MouseArea { id: playArea; anchors.fill: parent; hoverEnabled: true; onClicked: togglePlay() }
+                                MouseArea { id: playArea; width: 36; height: 36; anchors.centerIn: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: togglePlay() }
                             }
                             Item {
                                 width: parent.width * 0.06; height: parent.height
-                                Icon { anchors.centerIn: parent; name: "skipForward"; size: 18; tint: ui.secondary }
-                                MouseArea { anchors.fill: parent; onClicked: nextSong() }
+                                Rectangle { width: 36; height: 36; anchors.centerIn: parent; radius: 8; color: nextArea.pressed ? ui.pressed : (nextArea.containsMouse ? ui.hover : "transparent"); Behavior on color { ColorAnimation { duration: 120 } } }
+                                Icon { anchors.centerIn: parent; name: "skipForward"; size: 26; tint: ui.secondary }
+                                MouseArea { id: nextArea; width: 36; height: 36; anchors.centerIn: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: nextSong() }
                             }
                             Item {
                                 width: parent.width * 0.06; height: parent.height
                                 Icon { anchors.centerIn: parent; name: "shuffle"; size: 18; tint: mode === "random" ? ui.primary : ui.secondary }
-                                MouseArea { anchors.fill: parent; onClicked: mode = "random" }
+                                MouseArea { width: 20; height: 20; anchors.centerIn: parent; cursorShape: Qt.PointingHandCursor; onClicked: mode = "random" }
                             }
                             Item {
                                 width: parent.width * 0.25; height: parent.height
