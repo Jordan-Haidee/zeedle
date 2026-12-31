@@ -88,6 +88,7 @@ struct Player {
     sidebar_labels: f32,
     sidebar_anim: Option<SidebarAnim>,
     system_ticks: u32,
+    last_theme_check: Option<Instant>,
 
     config: Config,
     tracks: Arc<Vec<SongInfo>>,
@@ -240,10 +241,17 @@ impl Player {
         Subscription::batch([
             window::resize_events().map(|(_, size)| Message::Resized(size.height)),
             window::close_requests().map(|_| Message::Close),
+            // Every Tick costs a full view/layout/draw cycle, so pace it to
+            // what actually changes: sidebar animation at 60fps, the
+            // spectrum at the FFT worker's 80ms analysis interval, progress
+            // at 160ms while playing without it, and a slow 500ms idle
+            // (tray/theme polls) while paused with nothing on screen moving.
             iced::time::every(Duration::from_millis(if self.sidebar_anim.is_some() {
                 16
-            } else if self.config.show_spectrum && !self.state.paused {
-                33
+            } else if self.state.paused {
+                500
+            } else if self.config.show_spectrum {
+                80
             } else {
                 160
             }))
@@ -691,14 +699,11 @@ impl Player {
                     return self.update(msg);
                 }
                 if self.config.follow_system_theme
-                    && self.system_ticks.is_multiple_of(
-                        if self.state.paused || !self.config.show_spectrum {
-                            6
-                        } else {
-                            30
-                        },
-                    )
+                    && self
+                        .last_theme_check
+                        .is_none_or(|t| t.elapsed() >= Duration::from_millis(950))
                 {
+                    self.last_theme_check = Some(Instant::now());
                     self.config.light_ui = system_light();
                 }
                 let completed = self.state.completed;
