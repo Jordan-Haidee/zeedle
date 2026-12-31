@@ -21,7 +21,7 @@ def matrix(gui, target):
         for name in NAMES
         for platform, runner in RUNNERS.items()
         if gui in ("all", name) and target in ("all", platform)
-        and (platform != "macos-x64" or name in ("slint", "cpui", "gpui", "nsh"))
+        and (platform != "macos-x64" or name in ("slint", "cpui", "iced", "gpui", "nsh"))
     ]
 
 

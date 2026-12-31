@@ -20,7 +20,7 @@ Instructions for AI coding agents working in this repository.
 - `crates/core/src/audio.rs` owns Rodio playback and the worker thread. `crates/core/src/spectrum.rs` implements the live FFT.
 - `crates/core/src/config.rs` owns the shared TOML schema. Frontend type aliases provide serializable mode and sort enums.
 - `crates/core/src/logger.rs` initializes console and file logging.
-- The root workspace includes `crates/core`, `crates/gui/assets` and Slint. CPUI, GPUI, Qt, Rune and NSH retain standalone manifests and lockfiles for packaging. All crates live under `crates/` (`crates/gui/<name>` for frontends).
+- The root workspace includes `crates/core`, `crates/gui/assets` and Slint. CPUI, Iced, GPUI, Qt, Rune and NSH retain standalone manifests and lockfiles for packaging. All crates live under `crates/` (`crates/gui/<name>` for frontends).
 - `crates/gui/assets` (`zeedle-assets`) is the single source for shared static resources: `cover.svg` (canonical logo; `cover.png`/`cover.ico`/`icon.icns`/`tray-icon.png` are derived from it) and `icons/*.svg` (Lucide, formerly NSH's copies). Rust frontends use its `COVER_*`/`icon_svg()` constants and `*_PATH` build-script paths; Slint and NSH reference the same files by relative path. Do not add per-frontend copies.
 - Run `cargo test --locked --manifest-path crates/gui/<name>/Cargo.toml` for standalone frontends. Add `--features offscreen` for GPUI. Run `nsh check` from `crates/gui/nsh` before TypeScript tests.
 - Slint paths below are relative to `crates/gui/slint/`. The app entry is `src/lib.rs`. Its generated bridge is in `src/slint_types.rs`, media helpers in `src/utils.rs`, and UI entry in `ui/app.slint`.
@@ -81,3 +81,17 @@ Instructions for AI coding agents working in this repository.
 - [README.md](README.md) — English overview
 - [README-zh.md](README-zh.md) — Chinese overview
 - Local skills live in the ignored `.agents/skills/` directory. Track external skill revisions in `skills-lock.json`.
+
+# Iced Development Rules
+
+- Target Iced 0.14.0 exclusively.
+- Do not use APIs from Iced 0.15-dev.
+- Use iced::application() for application initialization.
+- Use Task instead of legacy Command.
+- Follow Elm Architecture.
+- Use tiny-skia for CPU-only rendering.
+- Do not introduce wgpu unless explicitly required.
+- Verify APIs against Iced 0.14.0 documentation.
+- Run cargo check after every implementation.
+- Never invent undocumented widget or renderer APIs.
+- Run all Iced screenshot and interaction tests with the headless Iced simulator and tiny-skia. Never open a foreground window or drive the system mouse for these tests.

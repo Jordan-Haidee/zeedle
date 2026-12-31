@@ -11,7 +11,7 @@ on:
         default: false
       gui:
         type: choice
-        options: [all, slint, cpui, gpui, qt, rune, nsh]
+        options: [all, slint, cpui, iced, gpui, qt, rune, nsh]
         default: all
       target:
         type: choice

@@ -17,6 +17,7 @@ Install Rust with rustup. The [toolchain file](rust-toolchain.toml) selects the 
 ```sh
 cargo run
 cargo run --no-default-features --features cpui --bin zeedle-cpui
+cargo run --no-default-features --features iced --bin zeedle-iced
 cargo run --no-default-features --features gpui --bin zeedle-gpui
 cargo run --no-default-features --features qt --bin zeedle-qt
 cargo run --no-default-features --features rune --bin zeedle-rune
@@ -29,6 +30,7 @@ Cargo features are additive. Use `--no-default-features` to exclude Slint and `-
 | --- | --- | --- |
 | [Slint](crates/gui/slint/) | Bundled translations | `slint` |
 | [CPUI](crates/gui/cpui/README.md) | Includes render tests | `cpui` |
+| [Iced 0.14.0](crates/gui/iced/) | Experimental, tiny-skia CPU rendering | `iced` |
 | [GPUI](crates/gui/gpui/README.md) | Use `offscreen` for UI tests | `gpui` |
 | [Qt](crates/gui/qt/README.md) | Requires Qt SDK and qmake | `qt` |
 | [Rune](crates/gui/rune/README.md) | Pinned Git dependency | `rune` |
@@ -51,6 +53,7 @@ The workspace covers the root package, core and Slint. The other five frontends 
 ```sh
 cargo test --locked --workspace
 cargo test --locked --manifest-path crates/gui/cpui/Cargo.toml
+cargo test --locked --manifest-path crates/gui/iced/Cargo.toml
 cargo test --locked --manifest-path crates/gui/gpui/Cargo.toml --features offscreen
 cargo test --locked --manifest-path crates/gui/qt/Cargo.toml
 cargo test --locked --manifest-path crates/gui/rune/Cargo.toml -- --include-ignored

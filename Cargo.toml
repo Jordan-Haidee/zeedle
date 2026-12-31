@@ -1,7 +1,7 @@
 [workspace]
 members = ["crates/core", "crates/gui/assets", "crates/gui/slint"]
 default-members = [".", "crates/core"]
-exclude = ["crates/gui/cpui", "crates/gui/gpui", "crates/gui/nsh", "crates/gui/qt", "crates/gui/rune"]
+exclude = ["crates/gui/iced", "crates/gui/cpui", "crates/gui/gpui", "crates/gui/nsh", "crates/gui/qt", "crates/gui/rune"]
 resolver = "3"
 
 # Strict Clippy: every crate in this workspace (and, with the same table
@@ -49,6 +49,7 @@ strip = true
 panic = "abort"
 
 [features]
+iced = ["dep:zeedle-iced"]
 default = ["slint"]
 slint = ["dep:zeedle-slint", "dep:fontique"]
 cpui = ["dep:zeedle-cpui", "fontique?/fontconfig-dlopen", "zed-font-kit?/source-fontconfig-dlopen"]
@@ -132,3 +133,12 @@ codegen-backend = "llvm"
 
 [lints]
 workspace = true
+
+[dependencies.zeedle-iced]
+path = "crates/gui/iced"
+optional = true
+
+[[bin]]
+name = "zeedle-iced"
+path = "crates/gui/iced/src/main.rs"
+required-features = ["iced"]

@@ -13,7 +13,7 @@ import tomllib
 ROOT = Path(__file__).resolve().parents[1]
 TOOLS = ROOT / "packager"
 DIST = ROOT / "target/dist"
-NAMES = dict(slint="Slint", cpui="CPUI", gpui="GPUI", qt="Qt", rune="Rune", nsh="NSH")
+NAMES = dict(slint="Slint", cpui="CPUI", iced="Iced", gpui="GPUI", qt="Qt", rune="Rune", nsh="NSH")
 VERSION = tomllib.loads((ROOT / "crates/gui/slint/Cargo.toml").read_text("utf-8"))["package"]["version"]
 OS = {"Darwin": "macos", "Linux": "linux", "Windows": "windows"}[platform.system()]
 ARCH = {"aarch64": "arm64", "arm64": "arm64", "amd64": "x64", "x86_64": "x64"}[
