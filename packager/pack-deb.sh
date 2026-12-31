@@ -28,7 +28,7 @@ case "$GUI" in
     nsh) deps+=", libgtk-4-1, libwebkitgtk-6.0-4, libgstreamer-plugins-base1.0-0" ;;
     gpui|rune) deps+=", libgl1, libegl1, libvulkan1, libx11-xcb1, libxcb1, libxcb-xfixes0" ;;
     # winit opens these with dlopen, so dpkg-shlibdeps cannot discover them.
-    slint|cpui) deps+=", libgl1, libx11-xcb1, libxcursor1, libxi6" ;;
+    slint|cpui|iced) deps+=", libgl1, libx11-xcb1, libxcursor1, libxi6" ;;
 esac
 # Derive minimum system library versions from the actual ELF files. Qt and
 # NSH ship private libraries alongside the executable.
