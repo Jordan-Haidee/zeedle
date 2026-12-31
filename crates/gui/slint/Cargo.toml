@@ -1,14 +1,14 @@
 [package]
 name = "zeedle-slint"
 version = "0.8.2"
-edition = "2024"
-license = "MIT"
-description = "Music at the speed of a blink, designed for pure simplicity\nBuilt by [Rodio](https://github.com/RustAudio/rodio) and [Slint UI](https://slint.dev)"
-repository = "https://github.com/Jordan-Haidee/Zeedle"
+edition.workspace = true
+license.workspace = true
+description.workspace = true
+repository.workspace = true
 
 [dependencies]
 zeedle-assets = { path = "../assets" }
-zeedle-core = { path = "../../core" }
+zeedle-core.workspace = true
 dark-light = "2"
 image = "0.25.8"
 lofty = "0.24.0"
