@@ -163,6 +163,56 @@ fn pages() {
     assert_eq!(mpx(1, 1), [39; 3]);
 }
 #[test]
+fn window_corners_are_transparent() {
+    // With the app's real (transparent-background) theme, snapshot corners
+    // outside the frame radius stay fully transparent, inside is opaque.
+    let p = fixture();
+    let dir = PathBuf::from("target/headless-corners").join(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_millis()
+            .to_string(),
+    );
+    std::fs::create_dir_all(&dir).unwrap();
+    assert!(
+        sim(&p).snapshot(&app_theme(false)).unwrap().matches_image(dir.join("corners")).unwrap()
+    );
+    let img = image::open(dir.join("corners-tiny-skia.png")).unwrap().to_rgba8();
+    let px = |x: u32, y: u32| img.get_pixel(x * img.width() / 900, y * img.height() / 510).0;
+    for (x, y) in [(1, 1), (898, 1), (1, 508), (898, 508)] {
+        assert_eq!(px(x, y)[3], 0, "corner ({x},{y}) should be transparent");
+    }
+    assert_eq!(px(5, 5)[3], 255);
+    assert_eq!(px(450, 255)[3], 255);
+}
+#[test]
+fn gallery_header_hover_is_square() {
+    use iced::mouse;
+
+    let p = fixture();
+    let dir = PathBuf::from("target/headless-header").join(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_millis()
+            .to_string(),
+    );
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut ui = sim(&p);
+    ui.point_at((195., 55.));
+    ui.simulate([iced::Event::Mouse(mouse::Event::CursorMoved {
+        position: iced::Point::new(195., 55.),
+    })]);
+    assert!(ui.snapshot(&Theme::Dark).unwrap().matches_image(dir.join("hover")).unwrap());
+    let img = image::open(dir.join("hover-tiny-skia.png")).unwrap().to_rgb8();
+    let px = |x: u32, y: u32| img.get_pixel(x * img.width() / 900, y * img.height() / 510).0;
+    // The first header cell's hover wash is square: raised color reaches
+    // both left corners of the cell (no rounding cut-outs).
+    assert_eq!(px(56, 41), [50, 50, 50]);
+    assert_eq!(px(56, 69), [50, 50, 50]);
+}
+#[test]
 fn scrollbar_has_no_track_strip() {
     let mut p = fixture();
     p.tracks = Arc::new(

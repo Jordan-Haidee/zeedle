@@ -35,13 +35,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                 ..Default::default()
             })
             .default_font(ui::FONT)
-            .theme(|p: &Player| {
-                if p.config.light_ui {
-                    iced::Theme::Light
-                } else {
-                    iced::Theme::Dark
-                }
-            })
+            .theme(|p: &Player| app_theme(p.config.light_ui))
             .subscription(Player::subscription)
             .run()?;
     }
@@ -177,6 +171,22 @@ fn lyric_scroll_y(active_count: usize) -> f32 {
 fn timestamp(seconds: f32) -> String {
     let s = seconds as u32;
     format!("{:02}:{:02}", s / 60, s % 60)
+}
+
+/// The app theme: stock Light/Dark palettes with a transparent background,
+/// so the compositor's clear color is transparent and the rounded window
+/// frame drawn in view() really cuts the corners out of the (transparent)
+/// OS window. Widgets that rely on theme-derived colors are restyled
+/// explicitly (scrollbar thumb, text inputs).
+fn app_theme(light: bool) -> iced::Theme {
+    let (name, base) = if light {
+        ("light", iced::Theme::Light)
+    } else {
+        ("dark", iced::Theme::Dark)
+    };
+    let mut palette = base.palette();
+    palette.background = iced::Color::TRANSPARENT;
+    iced::Theme::custom(name, palette)
 }
 
 fn system_light() -> bool {

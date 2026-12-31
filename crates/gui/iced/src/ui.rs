@@ -121,7 +121,27 @@ fn trackless(theme: &Theme, status: scrollable::Status) -> scrollable::Style {
     let mut style = scrollable::default(theme, status);
     style.vertical_rail.background = None;
     style.horizontal_rail.background = None;
+    // The runtime theme's background is transparent (rounded window), which
+    // would fade the default thumb derivation; pin it to the text color.
+    if matches!(status, scrollable::Status::Active { .. }) {
+        let thumb = theme.palette().text.scale_alpha(0.38);
+        style.vertical_rail.scroller.background = thumb.into();
+        style.horizontal_rail.scroller.background = thumb.into();
+    }
     style
+}
+
+/// Explicit text-input colors: the runtime theme's derived input colors
+/// would go translucent with a transparent palette background.
+fn input_style(c: Colors) -> impl Fn(&Theme, text_input::Status) -> text_input::Style {
+    move |_, _| text_input::Style {
+        background: c.raised.into(),
+        border: border::rounded(4).width(1).color(c.input_border),
+        icon: c.muted,
+        placeholder: c.muted,
+        value: c.fg,
+        selection: c.accent,
+    }
 }
 
 fn thin_scrollbar() -> scrollable::Direction {
@@ -377,6 +397,7 @@ impl Player {
                     text_input(self.tr("Search songs or artists..."), &self.query)
                         .id("query")
                         .size(14)
+                        .style(input_style(c))
                         .on_input(M::Search),
                     button(icon("x", 14., c.muted))
                         .style(flat(c, false))
@@ -439,7 +460,16 @@ impl Player {
                     )
                     .padding(0)
                     .width(Fill)
-                    .style(flat(c, false))
+                    // Square header cells: no rounded hover wash.
+                    .style(move |_, status| button::Style {
+                        background: matches!(
+                            status,
+                            button::Status::Hovered | button::Status::Pressed
+                        )
+                        .then_some(c.raised.into()),
+                        border: border::rounded(0),
+                        ..Default::default()
+                    })
                     .on_press(M::Sort(key, field)),
                 );
             }
@@ -1150,6 +1180,7 @@ impl Player {
                             row![
                                 text(self.tr(label)).size(14).width(112),
                                 text_input("", value)
+                                    .style(input_style(c))
                                     .on_input(move |v| M::Dialog(Action::Field(i, v)))
                             ]
                             .align_y(Center),
