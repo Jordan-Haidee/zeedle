@@ -137,11 +137,56 @@ fn pages() {
         pixel(470, 476),
         pixel(484, 476)
     );
+    // Window corners are rounded (10px): outside the arc the clear color
+    // shows, inside it is the panel color, at every corner.
+    assert_ne!(pixel(1, 1), [39; 3]);
+    assert_eq!(pixel(898, 1), pixel(1, 1));
+    assert_eq!(pixel(1, 508), pixel(1, 1));
+    assert_eq!(pixel(5, 5), [39; 3]);
     p.config.sidebar_expanded = true;
     p.config.light_ui = true;
     p.config.current_page = 0;
     p.config.lang = "zh-CN".into();
     assert!(sim(&p).snapshot(&Theme::Light).unwrap().matches_image(dir.join("light")).unwrap());
+    // Maximized: corners go square (panel color reaches the corner).
+    p.maximized = true;
+    p.config.light_ui = false;
+    assert!(sim(&p).snapshot(&Theme::Dark).unwrap().matches_image(dir.join("max")).unwrap());
+    let maxed = image::open(dir.join("max-tiny-skia.png")).unwrap().to_rgb8();
+    let mpx = |x: u32, y: u32| maxed.get_pixel(x * maxed.width() / 900, y * maxed.height() / 510).0;
+    assert_eq!(mpx(1, 1), [39; 3]);
+}
+#[test]
+fn title_close_hover_is_square_red() {
+    use iced::mouse;
+
+    let mut p = fixture();
+    let mut ui = sim(&p);
+    ui.point_at((879., 20.));
+    ui.simulate([iced::Event::Mouse(mouse::Event::CursorMoved {
+        position: iced::Point::new(879., 20.),
+    })]);
+    for msg in ui.into_messages() {
+        let _ = p.update(msg);
+    }
+    assert_eq!(p.title_hover, Some(3));
+    let dir = PathBuf::from("target/headless-title").join(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_millis()
+            .to_string(),
+    );
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut ui = sim(&p);
+    ui.point_at((879., 20.));
+    assert!(ui.snapshot(&Theme::Dark).unwrap().matches_image(dir.join("close-hover")).unwrap());
+    let img = image::open(dir.join("close-hover-tiny-skia.png")).unwrap().to_rgb8();
+    let px = |x: u32, y: u32| img.get_pixel(x * img.width() / 900, y * img.height() / 510).0;
+    // Square hover: the red wash reaches the top edge of the button...
+    assert_eq!(px(890, 1), [232, 17, 35]);
+    // ...but the extreme corner is clipped by the window radius.
+    assert_ne!(px(899, 1), [232, 17, 35]);
 }
 #[test]
 fn theme_sidebar_sort_and_scrub() {

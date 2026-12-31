@@ -183,11 +183,55 @@ impl Player {
             .into()
     }
     fn title(&self, c: Colors) -> View<'_> {
-        let control = |name: &str, size, msg| {
-            button(container(icon(name, size, c.muted)).center_x(45).center_y(38))
-                .style(flat(c, false))
-                .padding(0)
-                .on_press(msg)
+        // Full-height square title buttons (like Slint): square hover washes
+        // with no rounding; close hovers Windows-red with a white icon.
+        // IDs: 0 theme, 1 minimize, 2 maximize, 3 close.
+        let corner_radius = if self.maximized {
+            0.
+        } else {
+            10.
+        };
+        let control = |name: &str, size, id: u8, msg| {
+            let hovered = self.title_hover == Some(id);
+            let close = id == 3;
+            let tint = if close && hovered {
+                Color::WHITE
+            } else if hovered {
+                c.fg
+            } else {
+                c.muted
+            };
+            mouse_area(
+                button(container(icon(name, size, tint)).center_x(42).center_y(40))
+                    .style(move |_, status| button::Style {
+                        background: match status {
+                            button::Status::Hovered | button::Status::Pressed => Some(
+                                if close {
+                                    Color::from_rgb8(0xe8, 0x11, 0x23)
+                                } else {
+                                    c.raised
+                                }
+                                .into(),
+                            ),
+                            _ => None,
+                        },
+                        // Square everywhere, except the close button's hover
+                        // follows the window's top-right corner radius.
+                        border: if close {
+                            border::rounded(border::Radius {
+                                top_right: corner_radius,
+                                ..Default::default()
+                            })
+                        } else {
+                            border::rounded(0)
+                        },
+                        ..Default::default()
+                    })
+                    .padding(0)
+                    .on_press(msg),
+            )
+            .on_enter(M::TitleHover(Some(id)))
+            .on_exit(M::TitleHover(None))
         };
         row![
             mouse_area(
@@ -215,12 +259,18 @@ impl Player {
                     "moon"
                 },
                 18.,
+                0,
                 M::Theme
             ),
-            control("minus", 14., M::Minimize),
-            control("square", 12., M::Maximize),
-            control("x", 14., M::Close)
+            container(Space::new())
+                .width(1)
+                .height(16)
+                .style(move |_| container::background(c.divider)),
+            control("minus", 14., 1, M::Minimize),
+            control("square", 12., 2, M::Maximize),
+            control("x", 14., 3, M::Close)
         ]
+        .align_y(Center)
         .height(40)
         .into()
     }
@@ -961,6 +1011,13 @@ impl Player {
     }
     pub(super) fn view(&self) -> View<'_> {
         let c = colors(self.config.light_ui);
+        // Window corner radius (the OS window is transparent, so the frame
+        // is drawn by the outer container below); square when maximized.
+        let radius = if self.maximized {
+            0.
+        } else {
+            10.
+        };
         let link = |label: &'static str, url| {
             button(text(label).size(14).color(c.accent))
                 .style(button::text)
@@ -1016,7 +1073,7 @@ impl Player {
         let mut content =
             stack![container(body).width(Fill).height(Fill).style(move |_| container::Style {
                 background: Some(c.bg.into()),
-                border: border::rounded(border::top_left(10)),
+                border: border::rounded(radius),
                 ..Default::default()
             })];
         if self.config.show_spectrum {
@@ -1024,13 +1081,20 @@ impl Player {
         }
         let content = content.width(Fill).height(Fill);
         let mut screen = stack![
-            container(column![self.title(c), row![self.sidebar(c), content].height(Fill)]).style(
-                move |_| container::Style {
+            container(column![self.title(c), row![self.sidebar(c), content].height(Fill)])
+                .clip(true)
+                .style(move |_| container::Style {
                     background: Some(c.panel.into()),
                     text_color: Some(c.fg),
+                    border: border::rounded(radius)
+                        .width(if radius == 0. {
+                            0.
+                        } else {
+                            1.
+                        })
+                        .color(c.border),
                     ..Default::default()
-                }
-            )
+                })
         ];
         if let Some(dialog) = &self.dialog {
             use iced::widget::opaque;
@@ -1117,11 +1181,11 @@ impl Player {
                     ..Default::default()
                 });
             screen = screen.push(opaque(
-                mouse_area(
-                    container(opaque(card))
-                        .center(Fill)
-                        .style(|_| container::background(Color::BLACK.scale_alpha(0.5))),
-                )
+                mouse_area(container(opaque(card)).center(Fill).style(move |_| container::Style {
+                    background: Some(Color::BLACK.scale_alpha(0.5).into()),
+                    border: border::rounded(radius),
+                    ..Default::default()
+                }))
                 .on_press(M::Dialog(Action::Cancel)),
             ));
         }

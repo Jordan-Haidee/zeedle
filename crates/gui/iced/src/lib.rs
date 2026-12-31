@@ -30,6 +30,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                 size: (900., 510.).into(),
                 min_size: Some((850., 500.).into()),
                 decorations: false,
+                transparent: true,
                 exit_on_close_request: false,
                 ..Default::default()
             })
@@ -87,6 +88,8 @@ struct Player {
     sidebar_width: f32,
     sidebar_labels: f32,
     sidebar_anim: Option<SidebarAnim>,
+    maximized: bool,
+    title_hover: Option<u8>,
     system_ticks: u32,
     last_theme_check: Option<Instant>,
 
@@ -121,6 +124,7 @@ enum Message {
     Sort(&'static str, SortField),
     Mode(bool),
     Hover(Option<usize>),
+    TitleHover(Option<u8>),
     Drag,
     Maximize,
     Minimize,
@@ -416,7 +420,10 @@ impl Player {
                 });
             }
             Message::Minimize => return window::latest().and_then(|id| window::minimize(id, true)),
-            Message::Maximize => return window::latest().and_then(window::toggle_maximize),
+            Message::Maximize => {
+                self.maximized = !self.maximized;
+                return window::latest().and_then(window::toggle_maximize);
+            }
             Message::Link(url) => {
                 let _ = open::that_detached(url);
             }
@@ -521,6 +528,7 @@ impl Player {
                 .into();
             }
             Message::Hover(i) => self.hover = i,
+            Message::TitleHover(i) => self.title_hover = i,
             Message::Sort(key, field) => {
                 self.config.sort_ascending =
                     self.config.sort_key != key || !self.config.sort_ascending;
