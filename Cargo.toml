@@ -131,6 +131,69 @@ codegen-backend = "llvm"
 [profile.dev.package.i-slint-renderer-skia]
 codegen-backend = "llvm"
 
+# The Iced frontend rasterizes with tiny-skia on the CPU; at dev opt-level 0
+# a single frame costs tens of milliseconds and the UI crawls. Build the
+# graphics stack optimized in dev (our own crates stay unoptimized).
+[profile.dev.package.iced_tiny_skia]
+opt-level = 3
+debug = false
+debug-assertions = false
+
+[profile.dev.package.iced_graphics]
+opt-level = 3
+debug = false
+debug-assertions = false
+
+[profile.dev.package.iced_core]
+opt-level = 3
+debug = false
+debug-assertions = false
+
+[profile.dev.package.iced_widget]
+opt-level = 3
+debug = false
+debug-assertions = false
+
+[profile.dev.package.cosmic-text]
+opt-level = 3
+debug = false
+debug-assertions = false
+
+[profile.dev.package.tiny-skia]
+opt-level = 3
+debug = false
+debug-assertions = false
+
+[profile.dev.package.resvg]
+opt-level = 3
+debug = false
+debug-assertions = false
+
+[profile.dev.package.usvg]
+opt-level = 3
+debug = false
+debug-assertions = false
+
+[profile.dev.package.rustybuzz]
+opt-level = 3
+debug = false
+debug-assertions = false
+
+[profile.dev.package.iced_program]
+opt-level = 3
+debug = false
+debug-assertions = false
+
+[profile.dev.package.iced_winit]
+opt-level = 3
+debug = false
+debug-assertions = false
+
+[profile.dev.package.iced_renderer]
+opt-level = 3
+debug = false
+debug-assertions = false
+
 [lints]
 workspace = true
 

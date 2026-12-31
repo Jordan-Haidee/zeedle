@@ -29,6 +29,69 @@ codegen-units = 1
 strip = true
 panic = "abort"
 
+# tiny-skia rasterizes on the CPU; at dev opt-level 0 a frame costs tens of
+# milliseconds and the UI crawls. Mirror the root manifest: build the
+# graphics stack optimized in dev (our own crate stays unoptimized).
+[profile.dev.package.iced_tiny_skia]
+opt-level = 3
+debug = false
+debug-assertions = false
+
+[profile.dev.package.iced_graphics]
+opt-level = 3
+debug = false
+debug-assertions = false
+
+[profile.dev.package.iced_core]
+opt-level = 3
+debug = false
+debug-assertions = false
+
+[profile.dev.package.iced_widget]
+opt-level = 3
+debug = false
+debug-assertions = false
+
+[profile.dev.package.cosmic-text]
+opt-level = 3
+debug = false
+debug-assertions = false
+
+[profile.dev.package.tiny-skia]
+opt-level = 3
+debug = false
+debug-assertions = false
+
+[profile.dev.package.resvg]
+opt-level = 3
+debug = false
+debug-assertions = false
+
+[profile.dev.package.usvg]
+opt-level = 3
+debug = false
+debug-assertions = false
+
+[profile.dev.package.rustybuzz]
+opt-level = 3
+debug = false
+debug-assertions = false
+
+[profile.dev.package.iced_program]
+opt-level = 3
+debug = false
+debug-assertions = false
+
+[profile.dev.package.iced_winit]
+opt-level = 3
+debug = false
+debug-assertions = false
+
+[profile.dev.package.iced_renderer]
+opt-level = 3
+debug = false
+debug-assertions = false
+
 [lints.clippy]
 all = { level = "deny", priority = 1 }
 pedantic = { level = "deny", priority = 1 }
