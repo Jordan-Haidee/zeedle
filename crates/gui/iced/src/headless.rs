@@ -10,6 +10,8 @@ fn fixture() -> Player {
     p.config.show_spectrum = true;
     p.config.sidebar_expanded = false;
     p.config.sort_key = "BySongName".into();
+    p.viewport_width = 900.;
+    p.viewport_height = 510.;
     p.state.duration = 236.;
     p.state.position = 13.;
     p.state.paused = false;
@@ -120,6 +122,10 @@ fn pages() {
     assert_eq!(pixel(115, 339), [50; 3]);
     assert_eq!(pixel(115, 340), [20; 3]);
     assert_eq!(pixel(80, 438), [108, 196, 255]);
+    // The 72px panel starts at y=438: page background above it, the 4px
+    // progress track (NSH track token #2A2A2A) at its very top.
+    assert_eq!(pixel(400, 437), [20; 3]);
+    assert_eq!(pixel(400, 439), [42; 3]);
     p.config.sidebar_expanded = true;
     p.config.light_ui = true;
     p.config.current_page = 0;
@@ -141,7 +147,7 @@ fn theme_sidebar_sort_and_scrub() {
     }
     assert!(!p.config.sort_ascending);
     assert_eq!(p.tracks[p.current.unwrap()].song_name, "Love Story");
-    let messages = tap(&p, 550., 438.);
+    let messages = tap(&p, 550., 440.);
     assert!(messages.iter().any(|m| matches!(m,Message::Preview(t) if (t-118.).abs()<1.)));
     assert!(messages.iter().any(|m| matches!(m, Message::Commit)));
 }
@@ -226,6 +232,84 @@ fn settings_label_toggles_spectrum() {
         let _ = p.update(msg);
     }
     assert!(p.config.close_to_tray);
+}
+#[test]
+fn lyrics_line_seeks() {
+    let mut p = fixture();
+    p.config.current_page = 2;
+    p.details = Arc::new(media::Details {
+        lines: vec![
+            (0., "First line".into()),
+            (10., "Current line".into()),
+            (20., "Next line".into()),
+        ],
+        ..Default::default()
+    });
+    let mut ui = sim(&p);
+    ui.click("Next line").unwrap();
+    assert!(
+        ui.into_messages().any(|m| matches!(m, Message::Seek(t) if t == 20.)),
+        "clicking a lyric line must seek to its timestamp"
+    );
+}
+#[test]
+fn volume_slider_preview_then_commit() {
+    use iced::mouse;
+
+    let mut p = fixture();
+    // Hovering the volume corner opens the slider (NSH hover behavior).
+    let mut ui = sim(&p);
+    ui.point_at((857., 476.));
+    ui.simulate([iced::Event::Mouse(mouse::Event::CursorMoved {
+        position: iced::Point::new(857., 476.),
+    })]);
+    let msgs: Vec<Message> = ui.into_messages().collect();
+    assert!(
+        msgs.iter().any(|m| matches!(m, Message::VolumePanel(true))),
+        "hover must open the volume slider: {msgs:?}"
+    );
+    for m in msgs {
+        let _ = p.update(m);
+    }
+    assert!(p.volume_open);
+    // Snapshot the opened slider (right edge, vertically centered in the bar).
+    let dir = PathBuf::from("target/headless-volume").join(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_millis()
+            .to_string(),
+    );
+    std::fs::create_dir_all(&dir).unwrap();
+    assert!(sim(&p).snapshot(&Theme::Dark).unwrap().matches_image(dir.join("open")).unwrap());
+    // Dragging the vertical slider up previews rising values; releasing commits.
+    let mut ui = sim(&p);
+    ui.point_at((888., 486.));
+    ui.simulate([iced::Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))]);
+    ui.simulate([iced::Event::Mouse(mouse::Event::CursorMoved {
+        position: iced::Point::new(888., 466.),
+    })]);
+    ui.simulate([iced::Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))]);
+    let msgs: Vec<Message> = ui.into_messages().collect();
+    let values: Vec<f32> = msgs
+        .iter()
+        .filter_map(|m| {
+            if let Message::Volume(v) = m {
+                Some(*v)
+            } else {
+                None
+            }
+        })
+        .collect();
+    assert!(!values.is_empty(), "drag must preview volume: {msgs:?}");
+    assert!(
+        values.windows(2).all(|w| w[1] >= w[0]),
+        "dragging up must not decrease volume: {values:?}"
+    );
+    assert!(
+        msgs.iter().any(|m| matches!(m, Message::VolumeCommit)),
+        "releasing the slider must commit: {msgs:?}"
+    );
 }
 #[test]
 fn context_menu_cancel() {

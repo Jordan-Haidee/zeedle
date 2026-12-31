@@ -1,4 +1,8 @@
-use std::{path::PathBuf, sync::Arc, time::Duration};
+use std::{
+    path::PathBuf,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 mod editor;
 mod media;
@@ -56,7 +60,13 @@ struct Player {
     hover: Option<usize>,
     preview: Option<f32>,
     search_y: f32,
+    viewport_width: f32,
     viewport_height: f32,
+    last_auto_lyric: usize,
+    lyrics_last_offset: Option<f32>,
+    lyrics_manual_until: Option<Instant>,
+    lyrics_ignore_until: Option<Instant>,
+    volume_left: bool,
     system_ticks: u32,
 
     config: Config,
@@ -75,7 +85,8 @@ enum Message {
     Ignored,
     Page(i32),
     Scrolled(bool, f32),
-    Resized(f32),
+    LyricsScrolled(f32),
+    Resized(f32, f32),
     Expand,
     Theme,
     Follow,
@@ -131,6 +142,13 @@ fn matches(tracks: &[SongInfo], query: &str) -> Vec<usize> {
     }
 }
 
+/// Scroll offset that puts line (active - 5) at the top, as NSH's
+/// scrollToIndex does: content has 4px top padding, rows are 40px, and
+/// `active_count` is a partition count (active index + 1).
+fn lyric_scroll_y(active_count: usize) -> f32 {
+    4. + active_count.saturating_sub(1).saturating_sub(5) as f32 * 40.
+}
+
 fn timestamp(seconds: f32) -> String {
     let s = seconds as u32;
     format!("{:02}:{:02}", s / 60, s % 60)
@@ -145,19 +163,36 @@ impl Player {
             .lines
             .partition_point(|(t, _)| *t <= self.preview.unwrap_or(self.state.position))
     }
-    fn scroll_lyrics(&self) -> Task<Message> {
+    /// NSH's autoScrollLyrics: only while playing, never within 5s of a
+    /// manual scroll, and only when the active line actually changed. The
+    /// 350ms ignore window keeps the resulting on_scroll events from being
+    /// mistaken for manual scrolling.
+    fn autoscroll_lyrics(&mut self) -> Task<Message> {
+        if self.config.current_page != 2 || self.state.paused {
+            return Task::none();
+        }
+        let now = Instant::now();
+        if self.lyrics_manual_until.is_some_and(|until| now < until) {
+            return Task::none();
+        }
+        let active = self.active_line();
+        if active == 0 || active == self.last_auto_lyric {
+            return Task::none();
+        }
+        self.last_auto_lyric = active;
+        self.lyrics_ignore_until = Some(now + Duration::from_millis(350));
         iced::widget::operation::scroll_to(
             "lyrics",
             iced::widget::scrollable::AbsoluteOffset {
                 x: 0.,
-                y: self.active_line().saturating_sub(5) as f32 * 40.,
+                y: lyric_scroll_y(active),
             },
         )
     }
     fn subscription(&self) -> Subscription<Message> {
         use keyboard::key::Named;
         Subscription::batch([
-            window::resize_events().map(|(_, size)| Message::Resized(size.height)),
+            window::resize_events().map(|(_, size)| Message::Resized(size.width, size.height)),
             window::close_requests().map(|_| Message::Close),
             iced::time::every(Duration::from_millis(
                 if self.config.show_spectrum && !self.state.paused {
@@ -220,6 +255,8 @@ impl Player {
     fn play(&mut self, i: usize, autoplay: bool) -> Task<Message> {
         self.preview = None;
         self.details = Arc::default();
+        self.last_auto_lyric = 0;
+        self.lyrics_last_offset = None;
         self.current = Some(i);
         let path = self.tracks[i].song_path.clone();
         audio::play(path.clone(), autoplay);
@@ -327,7 +364,22 @@ impl Player {
                     self.config.gallery_viewport_y = y;
                 }
             }
-            Message::Resized(height) => self.viewport_height = height,
+            // NSH's observeLyricsScroll: a real offset change outside the
+            // programmatic-ignore window counts as manual scrolling.
+            Message::LyricsScrolled(y) => {
+                let now = Instant::now();
+                let changed = self.lyrics_last_offset.is_some_and(|last| (y - last).abs() > 2.);
+                self.lyrics_last_offset = Some(y);
+                let ignored = self.lyrics_ignore_until.is_some_and(|until| now < until);
+                if changed && !ignored {
+                    self.lyrics_manual_until = Some(now + Duration::from_secs(5));
+                    self.last_auto_lyric = 0;
+                }
+            }
+            Message::Resized(width, height) => {
+                self.viewport_width = width;
+                self.viewport_height = height;
+            }
             Message::Page(page) => {
                 self.config.current_page = page;
                 self.hover = None;
@@ -337,14 +389,28 @@ impl Player {
                 }
                 self.search_y = 0.;
                 if page == 2 {
-                    return self.scroll_lyrics();
+                    self.last_auto_lyric = 0;
+                    self.lyrics_last_offset = None;
+                    self.lyrics_ignore_until = Some(Instant::now() + Duration::from_millis(500));
+                    return self.autoscroll_lyrics();
                 }
                 if page == 1 {
                     return iced::widget::operation::focus("query");
                 }
             }
             Message::Expand => self.config.sidebar_expanded ^= true,
-            Message::VolumePanel(open) => self.volume_open = open,
+            Message::VolumePanel(open) => {
+                if open {
+                    self.volume_open = true;
+                    self.volume_left = false;
+                } else if self.volume_preview.is_some() {
+                    // Dragging: NSH keeps the slider up even if the pointer
+                    // leaves; it hides once the drag commits outside.
+                    self.volume_left = true;
+                } else {
+                    self.volume_open = false;
+                }
+            }
             Message::Language(lang) => {
                 self.config.lang = lang.into();
                 if self.tray.is_some() {
@@ -396,20 +462,29 @@ impl Player {
                 if self.current.is_some_and(|i| self.tracks[i].song_path == path) {
                     self.details = data;
                     if self.config.current_page == 2 {
-                        return self.scroll_lyrics();
+                        return self.autoscroll_lyrics();
                     }
                 }
             }
             Message::Jump(next) => {
                 let pos = self.state.position;
                 let to = if self.config.current_page == 2 && !self.details.lines.is_empty() {
-                    let index = self.details.lines.partition_point(|(t, _)| *t <= pos);
-                    self.details.lines[if next {
-                        index.min(self.details.lines.len() - 1)
+                    // NSH's seekBy on the lyrics page: snap with a 0.5s grace
+                    // so tapping again near a line boundary moves one line.
+                    if next {
+                        self.details
+                            .lines
+                            .iter()
+                            .find(|(t, _)| *t > pos + 0.5)
+                            .map_or(pos, |(t, _)| *t)
                     } else {
-                        index.saturating_sub(2)
-                    }]
-                    .0
+                        self.details
+                            .lines
+                            .iter()
+                            .rev()
+                            .find(|(t, _)| *t < pos - 0.5)
+                            .map_or(0., |(t, _)| *t)
+                    }
                 } else {
                     pos + if next {
                         15.
@@ -530,6 +605,10 @@ impl Player {
                     self.config.volume = v;
                     audio::set_volume(v);
                 }
+                if self.volume_left {
+                    self.volume_left = false;
+                    self.volume_open = false;
+                }
             }
             Message::Tick => {
                 if self.system_ticks == 0 && self.persist {
@@ -550,14 +629,13 @@ impl Player {
                 {
                     self.config.light_ui = system_light();
                 }
-                let before = self.active_line();
                 let completed = self.state.completed;
                 audio::snapshot_into(&mut self.state);
                 if self.current.is_some() && self.state.completed != completed {
                     return self.step(true);
                 }
-                if self.config.current_page == 2 && before != self.active_line() {
-                    return self.scroll_lyrics();
+                if self.config.current_page == 2 {
+                    return self.autoscroll_lyrics();
                 }
             }
         }
@@ -599,6 +677,55 @@ mod tests {
         ];
         assert_eq!(matches(&songs, "artist"), [1]);
         assert_eq!(matches(&songs, " "), [0, 1]);
+    }
+    #[test]
+    fn lyric_scroll_targets_active_minus_five() {
+        assert_eq!(lyric_scroll_y(0), 4.);
+        assert_eq!(lyric_scroll_y(3), 4.);
+        assert_eq!(lyric_scroll_y(6), 4.); // active index 5 -> first row on top
+        assert_eq!(lyric_scroll_y(7), 44.); // active index 6 -> second row on top
+        assert_eq!(lyric_scroll_y(12), 244.);
+    }
+    #[test]
+    fn lyrics_autoscroll_skips_when_paused_or_manual() {
+        let mut p = Player::default();
+        p.config.current_page = 2;
+        p.details = Arc::new(media::Details {
+            lines: (0..20).map(|i| (i as f32 * 10., format!("L{i}"))).collect(),
+            ..Default::default()
+        });
+        p.state.paused = false;
+        p.state.position = 115.; // active count 12
+        let _ = p.autoscroll_lyrics();
+        assert_eq!(p.last_auto_lyric, 12);
+        // Same line again: no re-scroll.
+        let _ = p.autoscroll_lyrics();
+        assert_eq!(p.last_auto_lyric, 12);
+        // Paused follows NSH: never auto-scrolls, even onto a new line.
+        p.state.paused = true;
+        p.state.position = 165.;
+        let _ = p.autoscroll_lyrics();
+        assert_eq!(p.last_auto_lyric, 12);
+        // A manual scroll (past the programmatic-ignore window) suppresses
+        // auto-scroll and resets the target, like NSH.
+        p.state.paused = false;
+        p.lyrics_ignore_until = None;
+        let _ = p.update(Message::LyricsScrolled(100.));
+        let _ = p.update(Message::LyricsScrolled(160.));
+        assert_eq!(p.last_auto_lyric, 0);
+        let _ = p.autoscroll_lyrics();
+        assert_eq!(p.last_auto_lyric, 0);
+    }
+    #[test]
+    fn volume_slider_stays_open_while_dragging_outside() {
+        let mut p = Player::default();
+        p.volume_open = true;
+        p.volume_preview = Some(0.4);
+        let _ = p.update(Message::VolumePanel(false));
+        assert!(p.volume_open);
+        let _ = p.update(Message::VolumeCommit);
+        assert_eq!(p.config.volume, 0.4);
+        assert!(!p.volume_open);
     }
 }
 

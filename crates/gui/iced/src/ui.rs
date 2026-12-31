@@ -1,5 +1,5 @@
 use iced::{
-    Center, Color, Element, Fill, FillPortion, Font, Theme, border, color, font,
+    Center, Color, ContentFit, Element, Fill, FillPortion, Font, Theme, border, color, font,
     widget::{
         Space, button, checkbox, column, container, image, mouse_area, row, scrollable, slider,
         stack, svg, text, text_input,
@@ -24,16 +24,31 @@ const MEDIUM: Font = Font {
     weight: font::Weight::Medium,
     ..FONT
 };
+const SEMIBOLD: Font = Font {
+    weight: font::Weight::Semibold,
+    ..FONT
+};
+/// Values mirror NSH's theme.json tokens (page, panel, primary, song-hover,
+/// divider, input-border, ...) so the same surfaces land in the same colors.
 #[derive(Clone, Copy)]
 struct Colors {
     bg: Color,
     panel: Color,
     fg: Color,
     muted: Color,
+    faint: Color,
     accent: Color,
     raised: Color,
-    hover: Color,
+    song_hover: Color,
     track: Color,
+    border: Color,
+    divider: Color,
+    input_border: Color,
+    checkbox_border: Color,
+    thumb_border: Color,
+    press: Color,
+    button_bg: Color,
+    shadow: Color,
 }
 fn colors(light: bool) -> Colors {
     if light {
@@ -42,10 +57,19 @@ fn colors(light: bool) -> Colors {
             panel: color!(0xf5f5f6),
             fg: color!(0x1a1a1a),
             muted: color!(0x666666),
+            faint: color!(0x999999),
             accent: color!(0x005fb8),
             raised: color!(0xe8e9ec),
-            hover: color!(0xfafafa),
-            track: color!(0xd6d6d6),
+            song_hover: color!(0xfafafa),
+            track: color!(0xdddddd),
+            border: color!(0xdedfe2),
+            divider: color!(0xebebeb),
+            input_border: color!(0xd0d0d0),
+            checkbox_border: color!(0x888888),
+            thumb_border: color!(0xe8e9ec),
+            press: color!(0xd6d6d6),
+            button_bg: color!(0xe9e9e9),
+            shadow: Color::BLACK.scale_alpha(0.094),
         }
     } else {
         Colors {
@@ -53,10 +77,19 @@ fn colors(light: bool) -> Colors {
             panel: color!(0x272727),
             fg: Color::WHITE,
             muted: color!(0xc4c4c4),
+            faint: color!(0xc4c4c4),
             accent: color!(0x6cc4ff),
             raised: color!(0x323232),
-            hover: color!(0x2a2a2c),
+            song_hover: color!(0x2a2a2c),
             track: color!(0x2a2a2a),
+            border: color!(0x3b3b3b),
+            divider: color!(0x464646),
+            input_border: color!(0x454545),
+            checkbox_border: color!(0x9b9b9b),
+            thumb_border: color!(0x3b3b3b),
+            press: color!(0x4a4a4d),
+            button_bg: color!(0x2b2b2b),
+            shadow: Color::BLACK.scale_alpha(0.33),
         }
     }
 }
@@ -99,12 +132,13 @@ fn clip(value: &str, tint: Color, bold: bool) -> View<'_> {
 }
 fn rail(c: Colors) -> impl Fn(&Theme, slider::Status) -> slider::Style {
     move |theme, status| {
-        let mut style = slider::default(theme, status).with_circular_handle(9);
+        // NSH's progress thumb: 20px circle, 3px track-thumb-border ring.
+        let mut style = slider::default(theme, status).with_circular_handle(10);
         style.rail.backgrounds = (c.accent.into(), c.track.into());
         style.rail.width = 4.;
         style.handle.background = c.accent.into();
-        style.handle.border_color = c.raised;
-        style.handle.border_width = 2.5;
+        style.handle.border_color = c.thumb_border;
+        style.handle.border_width = 3.;
         style
     }
 }
@@ -130,12 +164,23 @@ impl Player {
         };
         CATALOG.get(&(key, locale)).copied().unwrap_or(key)
     }
-    fn logo(&self, size: f32) -> View<'_> {
-        if let Some(handle) = &self.details.cover {
-            image(handle.clone()).width(size).height(size).into()
+    /// Track artwork in a clipped, rounded square (NSH clips its panel and
+    /// lyrics images the same way). Falls back to the shared cover SVG.
+    fn artwork(&self, size: f32, radius: f32, fit: ContentFit) -> View<'_> {
+        let inner: View<'_> = if let Some(handle) = &self.details.cover {
+            image(handle.clone()).width(size).height(size).content_fit(fit).into()
         } else {
             cover(size)
-        }
+        };
+        container(inner)
+            .width(size)
+            .height(size)
+            .clip(true)
+            .style(move |_| container::Style {
+                border: border::rounded(radius),
+                ..Default::default()
+            })
+            .into()
     }
     fn title(&self, c: Colors) -> View<'_> {
         let control = |name: &str, size, msg| {
@@ -146,11 +191,20 @@ impl Player {
         };
         row![
             mouse_area(
-                row![Space::new().width(5), cover(18.), text("Zeedle Iced").size(14).font(BOLD)]
-                    .spacing(6)
-                    .align_y(Center)
-                    .height(40)
-                    .width(Fill)
+                row![
+                    Space::new().width(5),
+                    container(cover(18.)).width(18.).height(18.).clip(true).style(|_| {
+                        container::Style {
+                            border: border::rounded(4),
+                            ..Default::default()
+                        }
+                    }),
+                    text("Zeedle Iced").size(13).font(SEMIBOLD)
+                ]
+                .spacing(6)
+                .align_y(Center)
+                .height(40)
+                .width(Fill)
             )
             .on_press(M::Drag)
             .on_double_click(M::Maximize),
@@ -191,8 +245,20 @@ impl Player {
             .align_y(Center)
             .height(38);
             if expanded {
-                content =
-                    content.push(Space::new().width(14)).push(text(label).size(14).color(tint));
+                content = content.push(Space::new().width(14)).push(
+                    text(label)
+                        .size(14)
+                        .font(if active {
+                            SEMIBOLD
+                        } else {
+                            FONT
+                        })
+                        .color(if active {
+                            c.fg
+                        } else {
+                            tint
+                        }),
+                );
             }
             button(content).width(Fill).padding([0, 4]).style(flat(c, active)).on_press(
                 if page < 0 {
@@ -220,7 +286,7 @@ impl Player {
             container(Space::new())
                 .width(Fill)
                 .height(1)
-                .style(move |_| container::background(c.raised)),
+                .style(move |_| container::background(c.border)),
             item("settings", self.tr("Settings"), 3),
             item("circle-help", self.tr("About"), 4)
         ]
@@ -360,7 +426,7 @@ impl Player {
             let bg = if active {
                 c.raised
             } else if self.hover == Some(i) {
-                c.hover
+                c.song_hover
             } else {
                 Color::TRANSPARENT
             };
@@ -401,15 +467,59 @@ impl Player {
         .into()
     }
     fn lyrics(&self, c: Colors) -> View<'_> {
-        let mut info = column![self.logo(194.)].spacing(6).align_x(Center);
-        if let Some(i) = self.current {
-            let s = &self.tracks[i];
-            for value in [&s.song_name, &s.singer, &self.details.album] {
-                info = info.push(text(value).size(14));
-            }
+        let has_lines = !self.details.lines.is_empty();
+        // NSH measures the pane and caps the artwork at 40% of its height and
+        // the artwork column width minus 32px of padding. The pane here is
+        // everything below the 40px title bar (no player panel on this page).
+        let sidebar_w = if self.config.sidebar_expanded {
+            200.
+        } else {
+            54.
+        };
+        let content_w = (self.viewport_width - sidebar_w).max(0.);
+        let column_w = if has_lines {
+            content_w * 0.3
+        } else {
+            content_w
+        };
+        let mut art_size =
+            ((self.viewport_height - 40.).max(0.) * 0.4).min((column_w - 32.).max(0.));
+        if self.viewport_width <= 0. || self.viewport_height <= 0. {
+            art_size = 194.;
         }
-        let mut body = row![container(info).center_x(FillPortion(3)).center_y(Fill)];
-        if !self.details.lines.is_empty() {
+        let art = container(self.artwork(art_size, 8., ContentFit::Contain)).style(move |_| {
+            container::Style {
+                border: border::rounded(8),
+                shadow: iced::Shadow {
+                    color: c.shadow,
+                    offset: iced::Vector::new(0., 0.),
+                    blur_radius: 8.,
+                },
+                ..Default::default()
+            }
+        });
+        let (title, artist) = match self.current {
+            Some(i) => (self.tracks[i].song_name.clone(), self.tracks[i].singer.clone()),
+            None => (self.tr("No song").to_owned(), self.tr("Unknown").to_owned()),
+        };
+        let caption = |label: &'static str, value: String| {
+            container(text(format!("{} {}", self.tr(label), value)).size(14).color(c.fg))
+                .width(Fill)
+                .height(25)
+                .align_x(Center)
+                .align_y(iced::Alignment::End)
+        };
+        let info =
+            column![art, column![caption("Artist:", artist), caption("Title:", title)].spacing(0)]
+                .spacing(4)
+                .align_x(Center);
+        let info_box: View<'_> = if has_lines {
+            container(info).center_x(FillPortion(3)).center_y(Fill).into()
+        } else {
+            container(info).center(Fill).into()
+        };
+        let mut body = row![info_box];
+        if has_lines {
             let mut lyrics = column![];
             for (i, (time, line)) in self.details.lines.iter().enumerate() {
                 let active = self.active_line() == i + 1;
@@ -418,9 +528,14 @@ impl Player {
                         container(
                             text(line)
                                 .size(if active {
-                                    18
+                                    20
                                 } else {
-                                    15
+                                    17
+                                })
+                                .font(if active {
+                                    BOLD
+                                } else {
+                                    FONT
                                 })
                                 .color(if active {
                                     c.accent
@@ -432,11 +547,30 @@ impl Player {
                         .center_y(40),
                     )
                     .padding(0)
-                    .style(flat(c, false))
+                    .style(move |_, status| button::Style {
+                        background: matches!(
+                            status,
+                            button::Status::Hovered | button::Status::Pressed
+                        )
+                        .then_some(c.song_hover.into()),
+                        border: border::rounded(5),
+                        ..Default::default()
+                    })
                     .on_press(M::Seek(*time)),
                 );
             }
-            body = body.push(scrollable(lyrics).id("lyrics").width(FillPortion(7)).height(Fill));
+            body = body.push(
+                scrollable(container(lyrics).padding(iced::Padding {
+                    top: 4.,
+                    right: 12.,
+                    bottom: 12.,
+                    left: 12.,
+                }))
+                .id("lyrics")
+                .on_scroll(|v| M::LyricsScrolled(v.absolute_offset().y))
+                .width(FillPortion(7))
+                .height(Fill),
+            );
         }
         mouse_area(body).on_double_click(M::Page(0)).into()
     }
@@ -444,7 +578,7 @@ impl Player {
         let card = move |content: View<'static>| {
             container(content).padding(16).width(Fill).style(move |_| container::Style {
                 background: Some(c.panel.into()),
-                border: border::rounded(8).width(1).color(c.raised),
+                border: border::rounded(8).width(1).color(c.border),
                 ..Default::default()
             })
         };
@@ -468,7 +602,7 @@ impl Player {
                     border: border::rounded(3).width(1).color(if checked {
                         c.accent
                     } else {
-                        c.muted
+                        c.checkbox_border
                     }),
                     text_color: Some(c.fg),
                 })
@@ -482,14 +616,14 @@ impl Player {
         .style(move |_, status| button::Style {
             background: Some(
                 if matches!(status, button::Status::Hovered | button::Status::Pressed) {
-                    c.hover
-                } else {
                     c.raised
+                } else {
+                    c.button_bg
                 }
                 .into(),
             ),
             text_color: c.fg,
-            border: border::rounded(4).width(1).color(c.raised),
+            border: border::rounded(4).width(1).color(c.input_border),
             ..Default::default()
         })
         .on_press(M::Choose);
@@ -523,7 +657,7 @@ impl Player {
                         if selected {
                             c.accent
                         } else {
-                            c.hover
+                            c.raised
                         }
                         .into(),
                     ),
@@ -535,19 +669,19 @@ impl Player {
                     border: border::rounded(4).width(1).color(if selected {
                         c.accent
                     } else {
-                        c.raised
+                        c.input_border
                     }),
                     ..Default::default()
                 })
                 .on_press(M::Language(code)),
             );
         }
-        let title = |key| text(self.tr(key)).size(12).color(c.muted).font(BOLD);
+        let title = |key| text(self.tr(key)).size(12).color(c.faint).font(SEMIBOLD);
         let line = || {
             container(Space::new())
                 .width(Fill)
                 .height(1)
-                .style(move |_| container::background(c.raised))
+                .style(move |_| container::background(c.divider))
         };
         scrollable(
             column![
@@ -571,7 +705,7 @@ impl Player {
                                 .center_y(32)
                                 .style(move |_| container::Style {
                                     background: Some(c.raised.into()),
-                                    border: border::rounded(4).width(1).color(c.raised),
+                                    border: border::rounded(4).width(1).color(c.input_border),
                                     ..Default::default()
                                 }),
                                 browse
@@ -622,6 +756,9 @@ impl Player {
             .padding(24),
         )
         .height(Fill)
+        .direction(scrollable::Direction::Vertical(
+            scrollable::Scrollbar::new().width(4).scroller_width(4),
+        ))
         .into()
     }
     fn controls(&self, c: Colors) -> View<'_> {
@@ -631,30 +768,50 @@ impl Player {
             |i| format!("{} - {}", self.tracks[i].song_name, self.tracks[i].singer),
         );
         let random = self.config.play_mode == "Random";
-        let control = |icon_name: &str, size, active, msg| {
+        // NSH mode buttons are bare 20px icon boxes; transport buttons are
+        // 36px with a 26px icon and a hover/pressed wash (radius 9 for
+        // play/pause, 8 for skip).
+        let mode_control = |icon_name: &str, active: bool, msg: M| {
             container(
                 button(
                     container(icon(
                         icon_name,
-                        size,
+                        18.,
                         if active {
                             c.accent
                         } else {
                             c.muted
                         },
                     ))
-                    .center(38),
+                    .center(20),
                 )
                 .padding(0)
-                .style(flat(c, false))
+                .style(button::text)
                 .on_press(msg),
+            )
+            .center_x(FillPortion(6))
+        };
+        let transport = |icon_name: &str, radius: f32, tint: Color, msg: M| {
+            container(
+                button(container(icon(icon_name, 26., tint)).center(36))
+                    .padding(0)
+                    .style(move |_, status| button::Style {
+                        background: match status {
+                            button::Status::Hovered => Some(c.raised.into()),
+                            button::Status::Pressed => Some(c.press.into()),
+                            _ => None,
+                        },
+                        border: border::rounded(radius),
+                        ..Default::default()
+                    })
+                    .on_press(msg),
             )
             .center_x(FillPortion(6))
         };
         let bar = row![
             mouse_area(
                 row![
-                    container(self.logo(40.)).center_x(FillPortion(1)),
+                    container(self.artwork(40., 4., ContentFit::Fill)).center_x(FillPortion(1)),
                     container(text(name).size(14).wrapping(text::Wrapping::None))
                         .center_x(FillPortion(4))
                         .clip(true)
@@ -663,41 +820,49 @@ impl Player {
                 .align_y(Center)
             )
             .on_double_click(M::Page(2)),
-            control(
+            mode_control(
                 if self.config.play_mode == "Recursive" {
                     "repeat-2"
                 } else {
                     "repeat"
                 },
-                18.,
                 !random,
-                M::Mode(false)
+                M::Mode(false),
             ),
-            control("skip-back", 24., false, M::Step(false)),
-            control(
+            transport("skip-back", 8., c.muted, M::Step(false)),
+            transport(
                 if self.state.paused {
                     "play"
                 } else {
                     "pause"
                 },
-                24.,
-                true,
-                M::Toggle
+                9.,
+                c.accent,
+                M::Toggle,
             ),
-            control("skip-forward", 24., false, M::Step(true)),
-            control("shuffle", 18., random, M::Mode(true)),
+            transport("skip-forward", 8., c.muted, M::Step(true)),
+            mode_control("shuffle", random, M::Mode(true)),
             mouse_area(
                 container(
                     text(format!("{} / {}", timestamp(pos), timestamp(self.state.duration)))
                         .size(14)
                 )
                 .center_x(FillPortion(25))
-                .center_y(64)
+                .center_y(68)
             )
             .on_double_click(M::Page(2)),
             mouse_area(
                 container(stack![
-                    container(icon("volume-2", 20., c.muted)).center(Fill),
+                    container(icon(
+                        "volume-2",
+                        20.,
+                        if self.volume_open || self.volume_preview.is_some() {
+                            c.accent
+                        } else {
+                            c.muted
+                        },
+                    ))
+                    .center(Fill),
                     if self.volume_open || self.volume_preview.is_some() {
                         View::from(
                             container(
@@ -711,9 +876,18 @@ impl Player {
                                 .height(40)
                                 .on_release(M::VolumeCommit)
                                 .style(move |theme, status| {
-                                    rail(c)(theme, status).with_circular_handle(5)
+                                    let mut style = rail(c)(theme, status).with_circular_handle(5);
+                                    style.handle.border_width = 1.;
+                                    style.handle.border_color = c.bg;
+                                    style
                                 }),
                             )
+                            .padding(iced::Padding {
+                                top: 0.,
+                                right: 2.,
+                                bottom: 0.,
+                                left: 0.,
+                            })
                             .align_right(Fill)
                             .center_y(Fill),
                         )
@@ -722,25 +896,27 @@ impl Player {
                     }
                 ])
                 .width(FillPortion(10))
-                .height(64)
+                .height(68)
             )
             .on_enter(M::VolumePanel(true))
             .on_exit(M::VolumePanel(false))
         ]
         .align_y(Center)
-        .height(64);
+        .height(68);
+        // NSH's panel is 72px total: a 4px progress track at the very top
+        // (the 20px thumb overflows above and below it) over a 68px row.
         column![
             container(
                 slider(0.0..=self.state.duration.max(1.), pos, M::Preview)
                     .step(0.1_f32)
                     .on_release(M::Commit)
-                    .height(16)
+                    .height(4)
                     .style(rail(c))
             )
             .padding([0, 10]),
             bar
         ]
-        .height(80)
+        .height(72)
         .into()
     }
     // NSH overlays the spectrum on the bottom of the content pane (half width,
