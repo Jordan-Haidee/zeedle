@@ -30,7 +30,7 @@ Cargo 的 feature 可以叠加。使用 `--no-default-features` 关闭默认的 
 | --- | --- | --- |
 | [Slint](crates/gui/slint/) | 内置多语言翻译 | `slint` |
 | [CPUI](crates/gui/cpui/README.md) | 包含渲染测试 | `cpui` |
-| [Iced 0.14.0](crates/gui/iced/) | 默认使用 WGPU，初始化失败时回退到 tiny-skia | `iced` |
+| [Iced 0.14.0](crates/gui/iced/) | 实验性前端，tiny-skia CPU 渲染 | `iced` |
 | [GPUI](crates/gui/gpui/README.md) | 界面测试需启用 `offscreen` | `gpui` |
 | [Qt](crates/gui/qt/README.md) | 需要 Qt SDK 和 qmake | `qt` |
 | [Rune](crates/gui/rune/README.md) | 使用固定版本的 Git 依赖 | `rune` |

@@ -30,7 +30,7 @@ Cargo features are additive. Use `--no-default-features` to exclude Slint and `-
 | --- | --- | --- |
 | [Slint](crates/gui/slint/) | Bundled translations | `slint` |
 | [CPUI](crates/gui/cpui/README.md) | Includes render tests | `cpui` |
-| [Iced 0.14.0](crates/gui/iced/) | WGPU by default with tiny-skia fallback | `iced` |
+| [Iced 0.14.0](crates/gui/iced/) | Experimental, tiny-skia CPU rendering | `iced` |
 | [GPUI](crates/gui/gpui/README.md) | Use `offscreen` for UI tests | `gpui` |
 | [Qt](crates/gui/qt/README.md) | Requires Qt SDK and qmake | `qt` |
 | [Rune](crates/gui/rune/README.md) | Pinned Git dependency | `rune` |

@@ -9,7 +9,7 @@ license = "MIT"
 unicode-segmentation = "1"
 zeedle-core = { path = "../../core" }
 zeedle-assets = { path = "../assets" }
-iced = { version = "=0.14.0", default-features = false, features = ["wgpu", "tiny-skia", "x11", "wayland", "tokio", "svg", "image-without-codecs", "advanced-shaping", "advanced", "lazy"] }
+iced = { version = "=0.14.0", default-features = false, features = ["tiny-skia", "x11", "wayland", "tokio", "svg", "image-without-codecs", "advanced-shaping", "advanced", "lazy"] }
 tokio = { version = "1", features = ["rt"] }
 rfd = "0.15"
 single-instance = "0.3.3"
@@ -204,10 +204,13 @@ debug = false
 debug-assertions = false
 codegen-backend = "llvm"
 
-# Vendored iced_tiny_skia with the glyph-cache fix for empty (space)
-# glyphs; see vendor/iced_tiny_skia/src/text.rs.
+# Keep shared renderer types on a single source with Ferroiced.
 [patch.crates-io]
-iced_tiny_skia = { path = "vendor/iced_tiny_skia" }
+iced_tiny_skia = { git = "https://github.com/FerroApps/ferroiced", rev = "6e81dd64604bd052691a5fa5c58762e6c9d2773a" }
+iced_graphics = { git = "https://github.com/FerroApps/ferroiced", rev = "6e81dd64604bd052691a5fa5c58762e6c9d2773a" }
+iced_core = { git = "https://github.com/FerroApps/ferroiced", rev = "6e81dd64604bd052691a5fa5c58762e6c9d2773a" }
+iced_futures = { git = "https://github.com/FerroApps/ferroiced", rev = "6e81dd64604bd052691a5fa5c58762e6c9d2773a" }
+iced_debug = { git = "https://github.com/FerroApps/ferroiced", rev = "6e81dd64604bd052691a5fa5c58762e6c9d2773a" }
 
 [lints.clippy]
 all = { level = "deny", priority = 1 }

@@ -320,10 +320,13 @@ debug = false
 debug-assertions = false
 codegen-backend = "llvm"
 
-# Vendored iced_tiny_skia with the glyph-cache fix for empty (space)
-# glyphs; see crates/gui/iced/vendor/iced_tiny_skia/src/text.rs.
+# Keep shared renderer types on a single source with Ferroiced.
 [patch.crates-io]
-iced_tiny_skia = { path = "crates/gui/iced/vendor/iced_tiny_skia" }
+iced_tiny_skia = { git = "https://github.com/FerroApps/ferroiced", rev = "6e81dd64604bd052691a5fa5c58762e6c9d2773a" }
+iced_graphics = { git = "https://github.com/FerroApps/ferroiced", rev = "6e81dd64604bd052691a5fa5c58762e6c9d2773a" }
+iced_core = { git = "https://github.com/FerroApps/ferroiced", rev = "6e81dd64604bd052691a5fa5c58762e6c9d2773a" }
+iced_futures = { git = "https://github.com/FerroApps/ferroiced", rev = "6e81dd64604bd052691a5fa5c58762e6c9d2773a" }
+iced_debug = { git = "https://github.com/FerroApps/ferroiced", rev = "6e81dd64604bd052691a5fa5c58762e6c9d2773a" }
 
 [lints]
 workspace = true

@@ -1,6 +1,6 @@
 # Zeedle Iced
 
-This frontend uses Iced 0.14.0 with WGPU by default and tiny-skia as the software fallback. It shares the audio worker, music library, settings and icons with the other players. The translations come from the NSH catalog. The NSH and Iced metadata editors share the tag writer in [metadata.rs](../metadata.rs).
+This frontend uses Iced 0.14.0 with tiny-skia for CPU rendering. It shares the audio worker, music library, settings and icons with the other players. The translations come from the NSH catalog. The NSH and Iced metadata editors share the tag writer in [metadata.rs](../metadata.rs).
 
 ![Headless gallery with sample metadata and simulated spectrum](../../../assets/gui-iced.png)
 
@@ -10,7 +10,10 @@ Double-click a track to play it. Right-click to edit its tags or request deletio
 
 ## Rendering
 
-The launcher requests a low-power adapter by default. Set `WGPU_POWER_PREF=high` to prefer a high-performance adapter or `ICED_BACKEND=tiny-skia` to force CPU rendering. The native window uses vsync with multisampling disabled.
+Both Cargo manifests pin [Ferroiced](https://github.com/FerroApps/ferroiced/commit/6e81dd64604bd052691a5fa5c58762e6c9d2773a)
+for empty-glyph caching and partial redraws. Keep the five patch entries
+at the same revision in both manifests. Mixing renderer and graphics
+sources can produce incompatible traits. The public iced crate stays at 0.14.0.
 
 The UI refreshes at the 80 ms audio analysis interval when showing the spectrum and at 160 ms for playback without it. Paused playback filters unchanged ticks before they reach the UI. Hiding the window in the tray suspends spectrum analysis while continuing to handle tray commands and track completion.
 
