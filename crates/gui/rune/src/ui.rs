@@ -329,7 +329,9 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                 .children(
                     s.bars
                         .iter()
-                        .map(|v| el().grow(1.).h(v.clamp(0., 1.) * 60.).radius(1.).fill(t.accent)),
+                        // Square corners (no radius): per-bar rounding
+                        // notches every step into a separate column.
+                        .map(|v| el().grow(1.).h(v.clamp(0., 1.) * 60.).fill(t.accent)),
                 ),
         )
     }

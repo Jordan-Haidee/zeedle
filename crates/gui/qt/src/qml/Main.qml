@@ -1574,7 +1574,9 @@ ApplicationWindow {
                                     width: parent.width / Math.max(1, spectrum.length)
                                     height: Math.max(0, Math.min(1, modelData)) * 60
                                     anchors.bottom: parent.bottom
-                                    radius: 1
+                                    // Square corners: per-bar rounding notches
+                                    // every step into a separate column; NSH's
+                                    // 1px radius is sub-visible at its scale.
                                     color: ui.primary
                                     opacity: 0.3
                                 }

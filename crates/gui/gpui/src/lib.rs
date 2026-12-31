@@ -2696,7 +2696,9 @@ impl AppView {
                     .id(SharedString::from(format!("spectrum-bar:{index}")))
                     .flex_1()
                     .h(rems(height / 16.0))
-                    .rounded(px(1.))
+                    // Square corners: per-bar rounding notches every step
+                    // into a separate column (NSH's 1px radius is
+                    // sub-visible at its rendering scale).
                     .bg(color),
             );
         }

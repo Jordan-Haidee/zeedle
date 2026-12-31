@@ -14,9 +14,11 @@ export component SpectrumView inherits Rectangle {
         spacing: 0px;
         for v in bins: Rectangle {
             width: parent.width / (root.bins.length * 2);
-            height: parent.height * v;
+            height: max(0px, min(parent.height, parent.height * v));
             y: parent.height - self.height;
-            border-radius: 1px;
+            // Square corners: per-bar rounding notches every step into a
+            // separate column; NSH's 1px radius is sub-visible at its DPR
+            // and square steps tile into the same continuous mound.
             opacity: 0.3;
             background: root.bar-color;
         }

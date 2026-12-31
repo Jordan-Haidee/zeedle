@@ -67,14 +67,14 @@ impl App {
                 let bar_width = area / SPECTRUM_BINS as f32;
                 for (index, value) in bars.iter().take(SPECTRUM_BINS).enumerate() {
                     let bar_height = value.clamp(0.0, 1.0) * height;
-                    painter.rounded(
-                        Rect::new(
-                            left + index as f32 * bar_width,
-                            height - bar_height,
-                            bar_width,
-                            bar_height,
-                        ),
-                        1.0,
+                    // Snap bar edges to whole pixels (shared between
+                    // neighbors) and skip corner rounding: fractional
+                    // edges and per-bar radii leave dark seams between
+                    // bars, where NSH draws one continuous mound.
+                    let x0 = (left + index as f32 * bar_width).round();
+                    let x1 = (left + (index + 1) as f32 * bar_width).round();
+                    painter.rect(
+                        Rect::new(x0, height - bar_height, (x1 - x0).max(1.0), bar_height),
                         color,
                     );
                 }
