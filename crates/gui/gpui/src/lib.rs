@@ -2049,7 +2049,12 @@ impl AppView {
             None => img("cover.png"),
         };
         let label = |text: String| {
-            div().w_full().truncate().text_center().text_size(rems(14.0 / 16.0)).child(text)
+            div()
+                .w_full()
+                .truncate()
+                .text_center()
+                .text_size(rems(14.0 / 16.0))
+                .child(text.replace(['\r', '\n'], " "))
         };
         let artwork = div()
             .id("lyrics-artwork")
@@ -3249,6 +3254,7 @@ fn capture_spectrum(path: &std::path::Path, position: f32) -> Vec<f32> {
 
 pub fn run() {
     zeedle_core::logger::init_default_logger(None);
+    zeedle_core::set_app_identity("dev.zeedle.gpui");
 
     // Keep one running window per user session; a second launch exits at once.
     // The guard lives for the whole of main, so it is released on exit.
@@ -3260,6 +3266,7 @@ pub fn run() {
     }
 
     application().with_assets(assets::AppAssets).run(|cx| {
+        cx.set_app_identity("dev.zeedle.gpui", "Zeedle GPUI");
         init(cx);
         let startup_config = config::Config::load();
         #[cfg(feature = "offscreen")]
@@ -3327,6 +3334,8 @@ pub fn run() {
         };
         let opening = open_window(
             WindowOptions {
+                app_id: Some("dev.zeedle.gpui".into()),
+                icon: image::load_from_memory(zeedle_assets::COVER_PNG).ok().map(|image| image.into_rgba8().into()),
                 show: capture.is_none() && !hidden,
                 focus: capture.is_none() && !hidden,
                 window_min_size: Some(size(px(850.), px(500.))),

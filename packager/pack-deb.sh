@@ -70,12 +70,13 @@ if [[ "$GUI" == qt ]]; then
 fi
 printf 'exec /opt/%s/%s "$@"\n' "$id" "$EXE" >> "$root/usr/bin/$EXE"
 chmod 755 "$root/usr/bin/$EXE" "$app/$EXE"
-cat > "$root/usr/share/applications/$id.desktop" <<EOF
+cat > "$root/usr/share/applications/dev.zeedle.$GUI.desktop" <<EOF
 [Desktop Entry]
 Type=Application
 Name=$TITLE
 Exec=/usr/bin/$EXE
 Icon=$id
+StartupWMClass=dev.zeedle.$GUI
 Categories=AudioVideo;Audio;Player;
 Terminal=false
 EOF

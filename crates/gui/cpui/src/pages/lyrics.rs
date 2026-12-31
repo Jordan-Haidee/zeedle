@@ -22,8 +22,8 @@ impl App {
             .current
             .as_ref()
             .map_or_else(|| self.t("No song").to_owned(), |song| song.song_name.clone());
-        let artist_label = format!("{} {}", self.t("Artist:"), artist);
-        let title_label = format!("{} {}", self.t("Title:"), title);
+        let artist_label = format!("{} {}", self.t("Artist:"), artist).replace(['\r', '\n'], " ");
+        let title_label = format!("{} {}", self.t("Title:"), title).replace(['\r', '\n'], " ");
 
         let response = ui
             .row()

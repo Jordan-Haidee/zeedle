@@ -1,6 +1,6 @@
 [package]
 name = "zeedle-slint"
-version = "0.8.2"
+version = "0.8.3"
 edition.workspace = true
 license.workspace = true
 description.workspace = true
@@ -17,7 +17,7 @@ rand = "0.9.2"
 rfd = "0.15"
 serde = { version = "1.0.223", features = ["derive"] }
 single-instance = "0.3.3"
-slint = { version = "=1.19.0", default-features = false, features = [
+slint = { version = "=1.19.1", default-features = false, features = [
     "backend-winit",
     "renderer-skia-software",
     "system-tray",
@@ -30,7 +30,7 @@ open = "5.4.0"
 
 [build-dependencies]
 zeedle-assets = { path = "../assets" }
-slint-build = { version = "=1.19.0" }
+slint-build = { version = "=1.19.1" }
 
 [target.'cfg(windows)'.build-dependencies]
 winresource = "0.1.17"

@@ -29,8 +29,8 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked
 Source: "{#Payload}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{autoprograms}\{#Product}"; Filename: "{app}\{#ExeName}"; WorkingDir: "{app}"; IconFilename: "{app}\zeedle.ico"
-Name: "{autodesktop}\{#Product}"; Filename: "{app}\{#ExeName}"; WorkingDir: "{app}"; IconFilename: "{app}\zeedle.ico"; Tasks: desktopicon
+Name: "{autoprograms}\{#Product}"; Filename: "{app}\{#ExeName}"; WorkingDir: "{app}"; AppUserModelID: "dev.zeedle.{#Gui}"; IconFilename: "{app}\zeedle.ico"
+Name: "{autodesktop}\{#Product}"; Filename: "{app}\{#ExeName}"; WorkingDir: "{app}"; AppUserModelID: "dev.zeedle.{#Gui}"; IconFilename: "{app}\zeedle.ico"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\{#ExeName}"; WorkingDir: "{app}"; Description: "Launch {#Product}"; Flags: postinstall nowait skipifsilent

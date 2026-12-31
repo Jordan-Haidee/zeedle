@@ -3,10 +3,10 @@
   "skills": {
     "slint": {
       "source": "slint-ui/ai-plugins",
-      "commit": "f5f9c336ede67cfbfd5b23b1facf8594c4db08e4",
+      "commit": "c2991ef3275c01ff92e74e44fecd623ec6aca621",
       "sourceType": "github",
       "skillPath": "skills/slint/SKILL.md",
-      "computedHash": "8440bea4403b7738a3e04ac76aaab9208ad43c322f5a18207360bc496730cbfc"
+      "computedHash": "963937e48cb017008dfd9c153e26069e278a3ee7504e7958ef753fd48a5e6275"
     },
     "gpui-kit": {
       "commit": "b5f9294694dc63f7ff0dc4a6bebb69fefa6146b4",

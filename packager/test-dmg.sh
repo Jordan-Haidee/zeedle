@@ -8,6 +8,7 @@ hdiutil attach -readonly -nobrowse -mountpoint "$mount" "${image[0]}"
 trap 'hdiutil detach "$mount"' EXIT
 bundle=("$mount"/*.app)
 test "${#bundle[@]}" -eq 1
+test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$bundle/Contents/Info.plist")" = "dev.zeedle.$gui"
 test -L "$mount/Applications"
 installed="$HOME/Applications/$(basename "${bundle[0]}")"
 mkdir -p "$HOME/Applications"

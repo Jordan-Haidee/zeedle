@@ -81,7 +81,8 @@ pub fn set_window_icon(title: &str) {
                 return;
             }
             let instance = GetModuleHandleW(std::ptr::null());
-            let icon_id = std::ptr::dangling::<u16>();
+            // MAKEINTRESOURCEW(1), matching WindowsResource::set_icon.
+            let icon_id = std::ptr::without_provenance::<u16>(1);
             // IMAGE_ICON=1, LR_DEFAULTSIZE | LR_SHARED
             let icon = LoadImageW(instance, icon_id, 1, 0, 0, 0x8000 | 0x40);
             if icon.is_null() {

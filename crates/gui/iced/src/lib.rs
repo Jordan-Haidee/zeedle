@@ -20,11 +20,20 @@ type Config = Settings<String, String>;
 
 pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     zeedle_core::logger::init_default_logger(None);
+    zeedle_core::set_app_identity("dev.zeedle.iced");
     let instance = single_instance::SingleInstance::new("Zeedle Iced")?;
     if instance.is_single() {
+        let logo = image::load_from_memory(zeedle_assets::COVER_PNG)?.into_rgba8();
+        let (width, height) = logo.dimensions();
         iced::application(Player::boot, Player::update, Player::view)
-            .title("Zeedle")
+            .title("Zeedle Iced")
+            .settings(iced::Settings {
+                id: Some("dev.zeedle.iced".into()),
+                ..Default::default()
+            })
             .window(window::Settings {
+                position: window::Position::Centered,
+                icon: Some(window::icon::from_rgba(logo.into_raw(), width, height)?),
                 size: (900., 510.).into(),
                 min_size: Some((850., 500.).into()),
                 decorations: false,

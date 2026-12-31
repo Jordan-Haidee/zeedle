@@ -10,7 +10,9 @@ apt-get update -qq
 apt-get install -y --no-install-recommends /dist/"${id}_${2}_$(dpkg --print-architecture).deb" \
     xvfb xauth xdotool x11-utils dbus-x11 fonts-dejavu-core mesa-vulkan-drivers libgl1-mesa-dri
 test "$(dpkg-query -W -f='${Version}' "$id")" = "$2"
-desktop=/usr/share/applications/$id.desktop
+desktop=/usr/share/applications/dev.zeedle.$gui.desktop
+grep -Fx "StartupWMClass=dev.zeedle.$gui" "$desktop"
+grep -Fx "Icon=$id" "$desktop"
 grep -Fx "Exec=/usr/bin/$exe" "$desktop"
 test -f "/usr/share/icons/hicolor/512x512/apps/$id.png"
 if [[ "$gui" == qt ]]; then

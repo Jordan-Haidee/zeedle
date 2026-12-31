@@ -62,7 +62,7 @@ Instructions for AI coding agents working in this repository.
 - Font: auto-selects per platform (Windows: `Microsoft YaHei UI`, Linux: `Noto Sans CJK SC`, macOS: `PingFang SC`).
 
 ## Pitfalls
-- Slint pinned to `=1.19.0` in both `[dependencies]` and `[build-dependencies]` — keep versions aligned.
+- Slint pinned to `=1.19.1` in both `[dependencies]` and `[build-dependencies]` — keep versions aligned.
 - Build-time: `build.rs` uses `slint_build::CompilerConfiguration` with style `fluent` and `with_bundled_translations("lang")`. UI/i18n changes may fail if translations inconsistent.
 - Windows icon embedding via `winresource` in `build.rs` (Windows-only build dep).
 - Debug builds have a visible console window; release builds use `#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]` (Windows only).

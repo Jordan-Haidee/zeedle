@@ -16,6 +16,35 @@ pub(super) const FONT: Font = Font::with_name(if cfg!(windows) {
 } else {
     "Noto Sans CJK SC"
 });
+fn caption_text(value: &str, width: f32) -> String {
+    use iced::advanced::text::{self, Paragraph};
+    use unicode_segmentation::UnicodeSegmentation;
+
+    type Layout = <iced::Renderer as text::Renderer>::Paragraph;
+    let fits = |content: &str| {
+        Layout::with_text(text::Text {
+            content,
+            bounds: iced::Size::INFINITE,
+            size: 14.into(),
+            line_height: text::LineHeight::default(),
+            font: FONT,
+            align_x: text::Alignment::Left,
+            align_y: iced::alignment::Vertical::Top,
+            shaping: text::Shaping::Advanced,
+            wrapping: text::Wrapping::None,
+        })
+        .min_width()
+            <= width
+    };
+    let value = value.replace(['\n', '\r'], " ");
+    if fits(&value) {
+        return value;
+    }
+    let ends: Vec<_> = value.grapheme_indices(true).map(|(index, _)| index).collect();
+    let count = ends.partition_point(|&end| fits(&format!("{}…", &value[..end])));
+    count.checked_sub(1).map_or_else(String::new, |i| format!("{}…", &value[..ends[i]]))
+}
+
 const BOLD: Font = Font {
     weight: font::Weight::Bold,
     ..FONT
@@ -662,11 +691,22 @@ impl Player {
             None => (self.tr("No song").to_owned(), self.tr("Unknown").to_owned()),
         };
         let caption = |label: &'static str, value: String| {
-            container(text(format!("{} {}", self.tr(label), value)).size(14).color(c.fg))
-                .width(Fill)
-                .height(25)
-                .align_x(Center)
-                .align_y(iced::Alignment::End)
+            let caption = format!("{} {}", self.tr(label), value);
+            container(iced::widget::responsive(move |size| {
+                text(caption_text(&caption, size.width))
+                    .size(14)
+                    .color(c.fg)
+                    .width(Fill)
+                    .height(Fill)
+                    .align_x(Center)
+                    .align_y(iced::Alignment::End)
+                    .wrapping(text::Wrapping::None)
+                    .into()
+            }))
+            .width(Fill)
+            .height(25)
+            .align_x(Center)
+            .align_y(iced::Alignment::End)
         };
         let info =
             column![art, column![caption("Artist:", artist), caption("Title:", title)].spacing(0)]
@@ -1329,4 +1369,27 @@ impl Player {
 }
 fn cover(size: f32) -> View<'static> {
     svg(svg::Handle::from_memory(zeedle_assets::COVER_SVG)).width(size).height(size).into()
+}
+
+#[cfg(test)]
+mod caption_tests {
+    use super::caption_text;
+
+    #[test]
+    fn single_line_and_width_sensitive() {
+        assert_eq!(
+            caption_text(
+                "Artist: A
+B",
+                400.
+            ),
+            "Artist: A B"
+        );
+        let label = "Title: 音乐👩‍💻".repeat(12);
+        let short = caption_text(&label, 120.);
+        assert!(short.ends_with('…'));
+        assert_eq!(caption_text(&short, 120.), short);
+        assert_eq!(caption_text(&label, 0.), "");
+        assert_eq!(caption_text(&label, 4000.), label);
+    }
 }

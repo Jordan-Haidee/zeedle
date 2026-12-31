@@ -1,13 +1,15 @@
 [package]
+build = "../../../build.rs"
 name = "zeedle-iced"
-version = "0.8.2"
+version = "0.8.3"
 edition = "2024"
 license = "MIT"
 
 [dependencies]
+unicode-segmentation = "1"
 zeedle-core = { path = "../../core" }
 zeedle-assets = { path = "../assets" }
-iced = { version = "=0.14.0", default-features = false, features = ["tiny-skia", "x11", "wayland", "tokio", "svg", "image-without-codecs", "advanced-shaping"] }
+iced = { version = "=0.14.0", default-features = false, features = ["tiny-skia", "x11", "wayland", "tokio", "svg", "image-without-codecs", "advanced-shaping", "advanced", "lazy"] }
 tokio = { version = "1", features = ["rt"] }
 rfd = "0.15"
 single-instance = "0.3.3"
@@ -231,3 +233,7 @@ tray-icon = "0.28"
 tray-icon = { version = "0.28", default-features = false, features = ["ksni"] }
 muda = { version = "0.22", default-features = false, features = ["snapshot"] }
 
+
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
+zeedle-assets = { path = "../assets" }

@@ -1,6 +1,6 @@
 [package]
 name = "zeedle-gpui"
-version = "0.8.2"
+version = "0.8.3"
 edition = "2024"
 license = "MIT"
 description = "A GPUI Kit port of the Zeedle music player"
@@ -11,6 +11,7 @@ repository = "https://github.com/Jordan-Haidee/zeedle-gpui"
 offscreen = ["gpui-kit/test-support", "dep:rodio", "dep:rustfft"]
 
 [dependencies]
+image = { version = "0.25", default-features = false, features = ["png"] }
 zeedle-assets = { path = "../assets" }
 zeedle-core = { path = "../../core" }
 async-channel = "2"

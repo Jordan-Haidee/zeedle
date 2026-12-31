@@ -81,6 +81,8 @@ export component LyricsPanel inherits Rectangle {
                 Text {
                     width: 100%;
                     height: 25px;
+                    font-size: 14px;
+                    wrap: no-wrap;
                     horizontal-alignment: center;
                     vertical-alignment: bottom;
                     text: @tr("Artist: {}", current_song.singer);
@@ -90,6 +92,8 @@ export component LyricsPanel inherits Rectangle {
                 Text {
                     width: 100%;
                     height: 25px;
+                    font-size: 14px;
+                    wrap: no-wrap;
                     horizontal-alignment: center;
                     vertical-alignment: bottom;
                     text: @tr("Title: {}", current_song.song_name);

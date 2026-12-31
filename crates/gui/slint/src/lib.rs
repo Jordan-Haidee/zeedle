@@ -1225,11 +1225,15 @@ pub fn run() {
 
     // initialize logger
     zeedle_core::logger::init_default_logger(None);
+    zeedle_core::set_app_identity("dev.zeedle.slint");
+
+    #[cfg(target_os = "linux")]
+    slint::set_xdg_app_id("dev.zeedle.slint").expect("failed to set xdg app id");
 
     // prevent multiple instances
-    let ins = single_instance::SingleInstance::new("Zeedle Music Player").unwrap();
+    let ins = single_instance::SingleInstance::new("Zeedle Slint").unwrap();
     if !ins.is_single() {
-        log::warn!("Vanilla player can only run one instance !");
+        log::warn!("Zeedle Slint can only run one instance !");
         return;
     }
 
@@ -1287,10 +1291,6 @@ pub fn run() {
         });
         timer
     };
-
-    // 设置 XDG app_id，让 dock 正确关联窗口图标
-    #[cfg(target_os = "linux")]
-    slint::set_xdg_app_id("Zeedle").expect("failed to set xdg app id");
 
     // 显示 UI，启动事件循环
     log::info!("ui state initialized, take: {:?}", app_start.elapsed());

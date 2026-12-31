@@ -59,11 +59,10 @@ mod single_instance_guard {
 
     static INSTANCE: OnceLock<single_instance::SingleInstance> = OnceLock::new();
 
-    /// Enforces one instance in the packaged app only: tests and `nsh run`
-    /// open several app engines in one process (or run in the test host), and
-    /// must not exit each other.
+    /// Share one guard across engines in both the desktop host and packaged app.
+    /// Test executables must remain independent.
     pub fn enforce() {
-        if !is_packaged_app() {
+        if !is_desktop_app() {
             return;
         }
         let instance = INSTANCE.get_or_init(|| {
@@ -76,7 +75,7 @@ mod single_instance_guard {
         }
     }
 
-    fn is_packaged_app() -> bool {
+    fn is_desktop_app() -> bool {
         std::env::current_exe()
             .ok()
             .and_then(|path| path.file_stem().map(|stem| stem.to_string_lossy().into_owned()))
@@ -84,7 +83,9 @@ mod single_instance_guard {
     }
 
     fn is_app_executable(stem: &str) -> bool {
-        stem.eq_ignore_ascii_case("zeedle-nsh") || stem.eq_ignore_ascii_case("Zeedle NSH")
+        ["zeedle-nsh", "Zeedle NSH", "nsh-windows-host", "nsh-linux-host", "nsh-macos-host"]
+            .iter()
+            .any(|name| stem.eq_ignore_ascii_case(name))
     }
 
     #[cfg(test)]
@@ -92,10 +93,10 @@ mod single_instance_guard {
         use super::is_app_executable;
 
         #[test]
-        fn only_the_packaged_app_executable_is_recognized() {
+        fn desktop_hosts_and_packaged_apps_are_recognized() {
             assert!(is_app_executable("zeedle-nsh"));
             assert!(is_app_executable("Zeedle NSH"));
-            assert!(!is_app_executable("nsh-windows-host"));
+            assert!(is_app_executable("nsh-windows-host"));
             assert!(!is_app_executable("nsh_app_nsh_app_zeedle_nsh_test"));
         }
     }
@@ -104,6 +105,7 @@ mod single_instance_guard {
 #[native_module("zeedle-nsh/native")]
 fn native(registry: &mut Registry) {
     zeedle_core::logger::init_default_logger(None);
+    zeedle_core::set_app_identity("dev.zeedle.nsh");
     #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
     single_instance_guard::enforce();
     registry.module::<Music>();

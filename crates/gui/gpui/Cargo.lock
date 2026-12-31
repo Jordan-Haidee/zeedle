@@ -9762,7 +9762,7 @@ dependencies = [
 
 [[package]]
 name = "zeedle-assets"
-version = "0.8.2"
+version = "0.8.3"
 
 [[package]]
 name = "zeedle-core"
@@ -9784,13 +9784,14 @@ dependencies = [
 
 [[package]]
 name = "zeedle-gpui"
-version = "0.8.2"
+version = "0.8.3"
 dependencies = [
  "async-channel",
  "crossbeam-channel",
  "embed-resource",
  "gpui-fast-platform",
  "gpui-kit",
+ "image",
  "lofty",
  "log",
  "objc2 0.6.5",

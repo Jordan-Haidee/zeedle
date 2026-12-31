@@ -1040,8 +1040,13 @@ ApplicationWindow {
                                                 Item {
                                                     width: parent.width; height: 25
                                                     Text {
-                                                        anchors.centerIn: parent
-                                                        text: modelData
+                                                        anchors.fill: parent
+                                                        horizontalAlignment: Text.AlignHCenter
+                                                        verticalAlignment: Text.AlignBottom
+                                                        textFormat: Text.PlainText
+                                                        maximumLineCount: 1
+                                                        wrapMode: Text.NoWrap
+                                                        text: modelData.replace(/[\r\n]+/g, " ")
                                                         color: ui.foreground
                                                         font.family: "Microsoft YaHei UI"
                                                         font.pixelSize: 14

@@ -294,14 +294,17 @@ pub fn run() {
     let _guard = if headless {
         None
     } else {
-        let guard = single_instance::SingleInstance::new("zeedle-rune").ok();
-        if guard.as_ref().is_some_and(|g| !g.is_single()) {
+        let guard = single_instance::SingleInstance::new("Zeedle Rune")
+            .expect("create single-instance guard");
+        if !guard.is_single() {
             return;
         }
         zeedle_core::logger::init_default_logger(None);
+        zeedle_core::set_app_identity("dev.zeedle.rune");
         #[cfg(not(target_os = "macos"))]
         set_icon();
-        guard
+        rune::set_app_id("dev.zeedle.rune");
+        Some(guard)
     };
     let mut state = State::new(if headless {
         Config::default()

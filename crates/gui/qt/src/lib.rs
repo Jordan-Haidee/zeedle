@@ -50,6 +50,7 @@ fn demo_songs() -> serde_json::Value {
 #[allow(clippy::large_stack_arrays)] // include_bytes_qml! embeds all QML resources here.
 pub fn run() {
     zeedle_core::logger::init_default_logger(None);
+    zeedle_core::set_app_identity("dev.zeedle.qt");
 
     // Prevent multiple instances. The handle must stay alive for the whole
     // process, otherwise the lock is released as soon as it is dropped.
@@ -93,15 +94,22 @@ pub fn run() {
 
     let app_version = env!("CARGO_PKG_VERSION");
 
-    QApp::new()
-        .register::<Backend>()
-        .set_initial_property("shotDir", &QString::from(&shot_dir))
-        .set_initial_property("demoSongs", &QString::from(&demo))
-        .set_initial_property("testMode", &QString::from(&test_mode))
-        .set_initial_property("smokeMode", &QString::from(&smoke_mode))
-        .set_initial_property("smokeDir", &QString::from(&smoke_dir))
-        .set_initial_property("appVersion", &QString::from(app_version))
-        .set_initial_property("capturePosition", &capture_position)
-        .load_qml_from_file("qrc:/zeedle/qml/Main.qml")
-        .run();
+    let mut app = QApp::new();
+    #[cfg(target_os = "linux")]
+    cxx_qt_lib::QGuiApplication::set_desktop_file_name(&QString::from("dev.zeedle.qt"));
+    app.application_name(if cfg!(target_os = "linux") {
+        "dev.zeedle.qt"
+    } else {
+        "Zeedle Qt"
+    })
+    .register::<Backend>()
+    .set_initial_property("shotDir", &QString::from(&shot_dir))
+    .set_initial_property("demoSongs", &QString::from(&demo))
+    .set_initial_property("testMode", &QString::from(&test_mode))
+    .set_initial_property("smokeMode", &QString::from(&smoke_mode))
+    .set_initial_property("smokeDir", &QString::from(&smoke_dir))
+    .set_initial_property("appVersion", &QString::from(app_version))
+    .set_initial_property("capturePosition", &capture_position)
+    .load_qml_from_file("qrc:/zeedle/qml/Main.qml")
+    .run();
 }

@@ -25,6 +25,7 @@ use crate::{
 
 pub fn run() -> Result<(), cpui::Error> {
     zeedle_core::logger::init_default_logger(None);
+    zeedle_core::set_app_identity("dev.zeedle.cpui");
     // Only one player may run at a time: a second launch (double-clicked
     // shortcut, autostart entry, ...) exits quietly instead of opening a
     // second window and a second audio output.
@@ -54,7 +55,7 @@ pub fn run() -> Result<(), cpui::Error> {
         .centered()
         .resizable(true)
         .decorations(false)
-        .app_id("dev.zeedle.music-player")
+        .app_id("dev.zeedle.cpui")
         .fonts(fonts)
         .themes(light, dark)
         .appearance(appearance);

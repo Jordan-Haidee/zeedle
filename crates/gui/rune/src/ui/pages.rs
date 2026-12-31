@@ -277,12 +277,11 @@ pub fn lyrics(s: &State, t: Theme, w: f32, _h: f32) -> El {
         ("Title:", s.song().map_or(s.t("No song"), |v| v.song_name.as_str())),
     ] {
         art = art.child(
-            col()
-                .w_full()
-                .h(25.)
-                .items_center()
-                .justify_end()
-                .child(label(format!("{} {v}", s.t(k)), 14., t.fg).truncate().shrink()),
+            col().w_full().h(25.).items_center().justify_end().child(
+                label(format!("{} {}", s.t(k), v.replace(['\r', '\n'], " ")), 14., t.fg)
+                    .truncate()
+                    .shrink(),
+            ),
         )
     }
     let page = row()

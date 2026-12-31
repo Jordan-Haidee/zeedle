@@ -883,7 +883,7 @@ function AppWindow() {
                 justifyContent: "flex-end",
               }}
             >
-              <Text numberOfLines={1} style={textStyle(14, textColor())}>
+              <Text numberOfLines={1} style={{ ...textStyle(14, textColor()), width: "100%", textAlign: "center" }}>
                 {`${t("Artist:")} ${current()?.singer ?? t("Unknown")}`}
               </Text>
             </View>
@@ -895,7 +895,7 @@ function AppWindow() {
                 justifyContent: "flex-end",
               }}
             >
-              <Text numberOfLines={1} style={textStyle(14, textColor())}>
+              <Text numberOfLines={1} style={{ ...textStyle(14, textColor()), width: "100%", textAlign: "center" }}>
                 {`${t("Title:")} ${current()?.songName ?? t("No song")}`}
               </Text>
             </View>
