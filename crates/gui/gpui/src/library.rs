@@ -6,10 +6,9 @@ use std::{
 
 use gpui_kit::{Image, ImageFormat};
 use lofty::{
-    config::WriteOptions,
     file::TaggedFileExt,
-    picture::{MimeType, Picture, PictureType},
-    tag::{Accessor, ItemKey, Tag, TagExt},
+    picture::{MimeType, PictureType},
+    tag::{Accessor, ItemKey, Tag},
 };
 use zeedle_core::library as shared;
 
@@ -126,6 +125,11 @@ fn cover_file_parts(path: &Path) -> Result<(ImageFormat, MimeType, Vec<u8>), Str
     Ok((format, mime, bytes))
 }
 
+pub(crate) use zeedle_core::metadata::read_external_lyrics;
+
+/// GPUI's editor keeps its `Option` paths and `Result` error; the shared
+/// writer in `zeedle_core::metadata` takes empty paths and returns an
+/// empty string on success.
 pub(crate) fn update_metadata(
     path: &Path,
     title: &str,
@@ -134,57 +138,19 @@ pub(crate) fn update_metadata(
     cover_path: Option<&Path>,
     lyrics_path: Option<&Path>,
 ) -> Result<(), String> {
-    let cover = cover_path
-        .map(|cover| {
-            let (_, mime, bytes) = cover_file_parts(cover)?;
-            Ok::<_, String>(
-                Picture::unchecked(bytes).pic_type(PictureType::CoverFront).mime_type(mime).build(),
-            )
-        })
-        .transpose()?;
-    let lyrics = lyrics_path.map(read_external_lyrics).transpose()?;
-    let mut tagged = lofty::read_from_path(path).map_err(|error| error.to_string())?;
-    let tag_type = tagged.primary_tag_type();
-    if tagged.primary_tag_mut().is_none() {
-        tagged.insert_tag(Tag::new(tag_type));
-    }
-    let Some(tag) = tagged.primary_tag_mut() else {
-        return Err("This audio format has no editable tag".into());
-    };
-    tag.set_title(title.trim().to_owned());
-    tag.set_artist(artist.trim().to_owned());
-    if album.trim().is_empty() {
-        tag.remove_album();
+    let error = zeedle_core::metadata::update_metadata(
+        path,
+        title,
+        artist,
+        album,
+        cover_path.unwrap_or_else(|| Path::new("")),
+        lyrics_path.unwrap_or_else(|| Path::new("")),
+    );
+    if error.is_empty() {
+        Ok(())
     } else {
-        tag.set_album(album.trim().to_owned());
+        Err(error)
     }
-    if let Some(cover) = cover {
-        tag.remove_picture_type(PictureType::CoverFront);
-        tag.push_picture(cover);
-    }
-    if let Some(lyrics) = lyrics
-        && !tag.insert_text(ItemKey::UnsyncLyrics, lyrics)
-    {
-        return Err("This audio format does not support embedded lyrics".into());
-    }
-    tag.save_to_path(path, WriteOptions::default()).map_err(|error| error.to_string())
-}
-
-pub(crate) fn read_external_lyrics(path: &Path) -> Result<String, String> {
-    if !path
-        .extension()
-        .and_then(|value| value.to_str())
-        .is_some_and(|value| value.eq_ignore_ascii_case("lrc"))
-    {
-        return Err("Choose an LRC lyrics file".into());
-    }
-    let bytes = std::fs::read(path).map_err(|error| error.to_string())?;
-    let text = String::from_utf8(bytes).map_err(|error| error.to_string())?;
-    let lyrics = text.strip_prefix('\u{feff}').unwrap_or(&text).trim();
-    if lyrics.is_empty() {
-        return Err("The selected lyrics file is empty".into());
-    }
-    Ok(lyrics.to_owned())
 }
 
 /// Keep virtual lists cheap during playback and animation. The owner resets

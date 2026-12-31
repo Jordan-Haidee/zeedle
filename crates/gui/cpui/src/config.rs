@@ -8,10 +8,6 @@ use crate::types::{PlayMode, SortKey};
 pub type Config = zeedle_core::config::Settings<PlayMode, SortKey>;
 
 #[cfg(test)]
-#[path = "../../config_tests.rs"]
-mod config_tests;
-
-#[cfg(test)]
 mod tests {
     use super::{Config, PlayMode, SortKey};
 

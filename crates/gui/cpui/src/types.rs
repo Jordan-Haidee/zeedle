@@ -1,7 +1,5 @@
 //! Shared application data types, ported from the nsh reference app.
 
-use serde::{Deserialize, Serialize};
-
 /// The five pages of the sidebar, in order.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Page {
@@ -35,25 +33,9 @@ impl Page {
     }
 }
 
-/// How the playlist advances.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum PlayMode {
-    #[default]
-    InOrder,
-    Recursive,
-    Random,
-}
-
-/// The field the library is sorted by. The `By…` spellings are the ones
-/// the config file already uses, so they stay.
-#[allow(clippy::enum_variant_names)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum SortKey {
-    #[default]
-    BySongName,
-    BySinger,
-    ByDuration,
-}
+/// How the playlist advances, and the field the library is sorted by: the
+/// canonical config enums live in `zeedle_core::config`.
+pub use zeedle_core::config::{PlayMode, SortKey};
 
 /// The `SongInfo` property a sort key sorts by.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

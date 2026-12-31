@@ -6111,6 +6111,7 @@ dependencies = [
  "chrono",
  "env_logger",
  "home",
+ "image",
  "lofty",
  "log",
  "pinyin",

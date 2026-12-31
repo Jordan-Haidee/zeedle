@@ -2,7 +2,7 @@ use std::{path::PathBuf, sync::Arc};
 
 use iced::{Task, widget::image::Handle};
 
-use super::{Message, Player, media, metadata};
+use super::{Message, Player, media};
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub enum Kind {
@@ -150,7 +150,7 @@ impl Player {
                                 std::fs::remove_file(path)
                                     .map_or_else(|e| e.to_string(), |()| String::new())
                             } else {
-                                metadata::update_metadata(
+                                zeedle_core::metadata::update_metadata(
                                     &path, &title, &artist, &album, &cover, &lyrics,
                                 )
                             }

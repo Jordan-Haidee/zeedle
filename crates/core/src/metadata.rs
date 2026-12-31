@@ -1,4 +1,8 @@
-//! Shared tag writes and attachment validation for NSH and Iced.
+//! Shared tag writes and attachment validation for the metadata editors.
+//!
+//! Updates title, artist and album, embeds a PNG/JPEG cover and external
+//! LRC lyrics. The empty string means success; anything else is the error
+//! message to show. An empty cover or lyrics path means "leave unchanged".
 use std::path::Path;
 
 use lofty::{
@@ -8,7 +12,8 @@ use lofty::{
     tag::{Accessor, ItemKey, Tag, TagExt},
 };
 
-pub(crate) fn update_metadata(
+#[must_use]
+pub fn update_metadata(
     path: &Path,
     title: &str,
     artist: &str,
@@ -62,7 +67,7 @@ pub(crate) fn update_metadata(
         .map_or_else(|error| error.to_string(), |()| String::new())
 }
 
-pub(crate) fn load_cover_picture(path: &Path) -> Result<Picture, String> {
+pub fn load_cover_picture(path: &Path) -> Result<Picture, String> {
     let extension = path.extension().and_then(|value| value.to_str()).unwrap_or_default();
     let (expected, mime) = match extension.to_ascii_lowercase().as_str() {
         "png" => (image::ImageFormat::Png, MimeType::Png),
@@ -77,7 +82,7 @@ pub(crate) fn load_cover_picture(path: &Path) -> Result<Picture, String> {
     Ok(Picture::unchecked(bytes).pic_type(PictureType::CoverFront).mime_type(mime).build())
 }
 
-pub(crate) fn read_external_lyrics(path: &Path) -> Result<String, String> {
+pub fn read_external_lyrics(path: &Path) -> Result<String, String> {
     if !path
         .extension()
         .and_then(|value| value.to_str())

@@ -9,6 +9,7 @@ repository.workspace = true
 chrono = "0.4"
 env_logger = "0.11"
 home = "0.5"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 log = "0.4"
 lofty = "0.24"
 pinyin = "0.10"

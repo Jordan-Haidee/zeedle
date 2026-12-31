@@ -4,6 +4,26 @@ use serde::{Deserialize, Serialize};
 
 pub trait Setting: Default + Clone + PartialEq + Serialize + serde::de::DeserializeOwned {}
 impl<T: Default + Clone + PartialEq + Serialize + serde::de::DeserializeOwned> Setting for T {}
+
+/// How the playlist advances. The variant spellings are the ones the shared
+/// config file uses, so they stay.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PlayMode {
+    #[default]
+    InOrder,
+    Recursive,
+    Random,
+}
+
+/// The field the library is sorted by, likewise spelled as in the config file.
+#[allow(clippy::enum_variant_names)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SortKey {
+    #[default]
+    BySongName,
+    BySinger,
+    ByDuration,
+}
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Settings<M, S> {
     pub song_dir: PathBuf,
@@ -166,9 +186,33 @@ mod tests {
         time::{SystemTime, UNIX_EPOCH},
     };
 
-    use super::Settings;
+    use super::{PlayMode, Settings, SortKey};
 
     type Config = Settings<String, String>;
+    type CanonicalConfig = Settings<PlayMode, SortKey>;
+
+    #[test]
+    fn playback_and_sort_enums_match_shared_config() {
+        let defaults = CanonicalConfig::default();
+        assert_eq!(defaults.play_mode, PlayMode::InOrder);
+        assert_eq!(defaults.sort_key, SortKey::BySongName);
+
+        for (play_mode, mode_name, sort_key, sort_name) in [
+            (PlayMode::InOrder, "InOrder", SortKey::BySongName, "BySongName"),
+            (PlayMode::Recursive, "Recursive", SortKey::BySinger, "BySinger"),
+            (PlayMode::Random, "Random", SortKey::ByDuration, "ByDuration"),
+        ] {
+            let config = CanonicalConfig {
+                play_mode,
+                sort_key,
+                ..CanonicalConfig::default()
+            };
+            let text = config.to_toml().unwrap();
+            assert!(text.contains(&format!(r#"play_mode = "{mode_name}""#)));
+            assert!(text.contains(&format!(r#"sort_key = "{sort_name}""#)));
+            assert_eq!(CanonicalConfig::from_toml(&text).unwrap(), config);
+        }
+    }
 
     #[test]
     fn default_settings_and_location() {

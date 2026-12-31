@@ -6,8 +6,6 @@ use std::{
 
 mod editor;
 mod media;
-#[path = "../../metadata.rs"]
-mod metadata;
 mod tray;
 mod ui;
 use iced::{Subscription, Task, keyboard, window};

@@ -9,11 +9,7 @@ use lofty::{
     picture::{Picture, PictureType},
     tag::{ItemKey, Tag},
 };
-
-#[path = "../../metadata.rs"]
-mod metadata;
-
-pub(crate) use metadata::{read_external_lyrics, update_metadata};
+pub(crate) use zeedle_core::metadata::{read_external_lyrics, update_metadata};
 
 use crate::{EditorMetadata, LyricItem, TrackDetails};
 
