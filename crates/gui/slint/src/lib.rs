@@ -1227,9 +1227,6 @@ pub fn run() {
     zeedle_core::logger::init_default_logger(None);
     zeedle_core::set_app_identity("dev.zeedle.slint");
 
-    #[cfg(target_os = "linux")]
-    slint::set_xdg_app_id("dev.zeedle.slint").expect("failed to set xdg app id");
-
     // prevent multiple instances
     let ins = single_instance::SingleInstance::new("Zeedle Slint").unwrap();
     if !ins.is_single() {
@@ -1242,6 +1239,10 @@ pub fn run() {
     // 初始化 UI 状态
     let cfg = Config::load();
     let ui = MainWindow::new().expect("failed to create UI");
+    // Slint needs an initialized platform and reads the ID when showing the window.
+    #[cfg(target_os = "linux")]
+    slint::set_xdg_app_id("dev.zeedle.slint").expect("failed to set xdg app id");
+
     let tray = match AppTray::new() {
         Ok(tray) => Some(tray),
         Err(error) => {
