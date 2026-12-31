@@ -146,6 +146,88 @@ fn theme_sidebar_sort_and_scrub() {
     assert!(messages.iter().any(|m| matches!(m, Message::Commit)));
 }
 #[test]
+fn embedded_cover_loads() {
+    use std::io::Cursor;
+
+    let mut p = fixture();
+    p.config.current_page = 2;
+    p.details = Arc::new(media::Details {
+        lines: vec![(0., "Line".into())],
+        ..Default::default()
+    });
+    let dir = PathBuf::from("target/headless-cover").join(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_millis()
+            .to_string(),
+    );
+    std::fs::create_dir_all(&dir).unwrap();
+    for format in [
+        image::ImageFormat::Png,
+        image::ImageFormat::Jpeg,
+        image::ImageFormat::WebP,
+        image::ImageFormat::Bmp,
+        image::ImageFormat::Gif,
+    ] {
+        let solid = image::RgbaImage::from_pixel(16, 16, image::Rgba([255, 0, 0, 255]));
+        let mut bytes = Vec::new();
+        image::DynamicImage::ImageRgba8(solid)
+            .write_to(&mut Cursor::new(&mut bytes), format)
+            .unwrap();
+        p.details = Arc::new(media::Details {
+            cover: Some(iced::widget::image::Handle::from_bytes(bytes)),
+            lines: vec![(0., "Line".into())],
+            ..Default::default()
+        });
+        let shot = sim(&p).snapshot(&Theme::Dark).unwrap();
+        assert!(shot.matches_image(dir.join(format!("cover-{format:?}"))).unwrap());
+        let img =
+            image::open(dir.join(format!("cover-{format:?}-tiny-skia.png"))).unwrap().to_rgb8();
+        let (w, h) = img.dimensions();
+        let mut red = 0u32;
+        for y in 60..340 {
+            for x in 60..300 {
+                let px = img.get_pixel(x * w / 900, y * h / 510).0;
+                if px[0] > 200 && px[1] < 80 && px[2] < 80 {
+                    red += 1;
+                }
+            }
+        }
+        assert!(red > 500, "{format:?} embedded cover was not rendered ({red} red pixels)");
+    }
+}
+#[test]
+fn controls_only_on_gallery() {
+    // NSH renders the player panel only on page 0, so the transport button
+    // exists (and toggles) there and nowhere else.
+    let mut p = fixture();
+    for page in 0..=4 {
+        p.config.current_page = page;
+        let toggles = tap(&p, 477., 480.).iter().any(|m| matches!(m, Message::Toggle));
+        assert_eq!(toggles, page == 0, "page {page}");
+    }
+}
+#[test]
+fn settings_label_toggles_spectrum() {
+    let mut p = fixture();
+    p.config.current_page = 3;
+    p.config.show_spectrum = false;
+    let mut ui = sim(&p);
+    ui.click("Spectrum display").unwrap();
+    for msg in ui.into_messages() {
+        let _ = p.update(msg);
+    }
+    assert!(p.config.show_spectrum);
+    // The checkbox itself toggles back.
+    let mut ui = sim(&p);
+    ui.click("Keep in system tray when closing").unwrap();
+    for msg in ui.into_messages() {
+        let _ = p.update(msg);
+    }
+    assert!(p.config.close_to_tray);
+}
+#[test]
 fn context_menu_cancel() {
     use iced::mouse;
     let mut p = fixture();

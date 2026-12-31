@@ -20,6 +20,10 @@ const BOLD: Font = Font {
     weight: font::Weight::Bold,
     ..FONT
 };
+const MEDIUM: Font = Font {
+    weight: font::Weight::Medium,
+    ..FONT
+};
 #[derive(Clone, Copy)]
 struct Colors {
     bg: Color,
@@ -444,49 +448,97 @@ impl Player {
                 ..Default::default()
             })
         };
-        let check = move |checked: bool| {
-            checkbox(checked).size(18).style(move |_, _| checkbox::Style {
-                background: if checked {
-                    c.accent
+        // NSH's checkRow: an 18px checkbox and a label that also toggles, 10px apart.
+        let check_row = |checked: bool, label: &'static str, msg: M| -> View<'static> {
+            let label_button = button(text(label).size(14).color(c.fg))
+                .style(button::text)
+                .padding(0)
+                .on_press(msg.clone());
+            let toggle_msg = msg.clone();
+            let box_ = checkbox(checked)
+                .size(18)
+                .style(move |_, _| checkbox::Style {
+                    background: if checked {
+                        c.accent
+                    } else {
+                        Color::TRANSPARENT
+                    }
+                    .into(),
+                    icon_color: c.bg,
+                    border: border::rounded(3).width(1).color(if checked {
+                        c.accent
+                    } else {
+                        c.muted
+                    }),
+                    text_color: Some(c.fg),
+                })
+                .on_toggle(move |_| toggle_msg.clone());
+            row![box_, label_button].spacing(10).align_y(Center).into()
+        };
+        let browse = button(
+            container(text(self.tr("Browse…")).size(14).font(MEDIUM).color(c.fg)).center_y(32),
+        )
+        .padding([0, 12])
+        .style(move |_, status| button::Style {
+            background: Some(
+                if matches!(status, button::Status::Hovered | button::Status::Pressed) {
+                    c.hover
                 } else {
-                    Color::TRANSPARENT
+                    c.raised
                 }
                 .into(),
-                icon_color: c.bg,
-                border: border::rounded(3).width(1).color(if checked {
-                    c.accent
-                } else {
-                    c.muted
-                }),
-                text_color: Some(c.fg),
-            })
-        };
-        let action = |label: &'static str, msg| {
-            button(text(label).size(14)).style(flat(c, true)).padding([7, 14]).on_press(msg)
-        };
+            ),
+            text_color: c.fg,
+            border: border::rounded(4).width(1).color(c.raised),
+            ..Default::default()
+        })
+        .on_press(M::Choose);
         let mut languages = row![].spacing(6);
         for (code, label) in [
             ("en", "English"),
-            ("zh-CN", "中文"),
+            ("zh", "中文"),
             ("es", "Español"),
             ("fr", "Français"),
             ("de", "Deutsch"),
             ("ru", "Русский"),
         ] {
+            // NSH saves "zh"; accept the legacy "zh-CN" already written to shared configs.
             let selected = self.config.lang == code
                 || (code == "en" && self.config.lang.is_empty())
-                || (code == "zh-CN" && self.config.lang == "zh");
+                || (code == "zh" && self.config.lang == "zh-CN");
             languages = languages.push(
                 button(
-                    container(text(label).size(13).color(if selected {
-                        c.accent
+                    container(text(label).size(14).color(if selected {
+                        c.bg
                     } else {
                         c.fg
                     }))
-                    .center_x(Fill),
+                    .center_x(Fill)
+                    .center_y(26),
                 )
                 .width(Fill)
-                .style(flat(c, selected))
+                .padding(0)
+                .style(move |_, _| button::Style {
+                    background: Some(
+                        if selected {
+                            c.accent
+                        } else {
+                            c.hover
+                        }
+                        .into(),
+                    ),
+                    text_color: if selected {
+                        c.bg
+                    } else {
+                        c.fg
+                    },
+                    border: border::rounded(4).width(1).color(if selected {
+                        c.accent
+                    } else {
+                        c.raised
+                    }),
+                    ..Default::default()
+                })
                 .on_press(M::Language(code)),
             );
         }
@@ -503,30 +555,36 @@ impl Player {
                     column![
                         title("Playback"),
                         line(),
-                        text(self.tr("Music directory")).size(13).color(c.muted),
-                        row![
-                            container(
-                                text(self.config.song_dir.display().to_string())
-                                    .size(14)
-                                    .wrapping(text::Wrapping::None)
-                            )
-                            .clip(true)
-                            .width(Fill)
-                            .padding([0, 12])
-                            .center_y(32)
-                            .style(move |_| container::Style {
-                                background: Some(c.raised.into()),
-                                border: border::rounded(4),
-                                ..Default::default()
-                            }),
-                            action(self.tr("Browse…"), M::Choose)
+                        column![
+                            text(self.tr("Music directory")).size(13).color(c.muted),
+                            row![
+                                container(
+                                    text(self.config.song_dir.display().to_string())
+                                        .size(13)
+                                        .color(c.muted)
+                                        .wrapping(text::Wrapping::None)
+                                )
+                                .clip(true)
+                                .width(Fill)
+                                .height(32)
+                                .padding([0, 12])
+                                .center_y(32)
+                                .style(move |_| container::Style {
+                                    background: Some(c.raised.into()),
+                                    border: border::rounded(4).width(1).color(c.raised),
+                                    ..Default::default()
+                                }),
+                                browse
+                            ]
+                            .spacing(8)
+                            .align_y(Center)
                         ]
-                        .spacing(8)
-                        .align_y(Center),
-                        check(self.config.show_spectrum)
-                            .label(self.tr("Spectrum display"))
-                            .text_size(14)
-                            .on_toggle(|_| M::Spectrum)
+                        .spacing(6),
+                        check_row(
+                            self.config.show_spectrum,
+                            self.tr("Spectrum display"),
+                            M::Spectrum
+                        )
                     ]
                     .spacing(10)
                     .into()
@@ -535,10 +593,11 @@ impl Player {
                     column![
                         title("Window"),
                         line(),
-                        check(self.config.close_to_tray)
-                            .label(self.tr("Keep in system tray when closing"))
-                            .text_size(14)
-                            .on_toggle(|_| M::KeepTray)
+                        check_row(
+                            self.config.close_to_tray,
+                            self.tr("Keep in system tray when closing"),
+                            M::KeepTray
+                        )
                     ]
                     .spacing(10)
                     .into()
@@ -547,12 +606,13 @@ impl Player {
                     column![
                         title("Appearance"),
                         line(),
-                        check(self.config.follow_system_theme)
-                            .label(self.tr("Follow system theme"))
-                            .text_size(14)
-                            .on_toggle(|_| M::Follow),
-                        text(self.tr("Language")).size(13).color(c.muted),
-                        languages
+                        check_row(
+                            self.config.follow_system_theme,
+                            self.tr("Follow system theme"),
+                            M::Follow
+                        ),
+                        column![text(self.tr("Language")).size(13).color(c.muted), languages]
+                            .spacing(6)
                     ]
                     .spacing(10)
                     .into()
@@ -591,17 +651,6 @@ impl Player {
             )
             .center_x(FillPortion(6))
         };
-        let mut spectrum = row![].align_y(iced::Bottom).height(64).width(Fill);
-        if self.config.show_spectrum {
-            for &bar in &self.state.spectrum {
-                spectrum = spectrum.push(
-                    container(Space::new())
-                        .width(Fill)
-                        .height(bar.clamp(0., 1.) * 60.)
-                        .style(move |_| container::background(c.accent.scale_alpha(0.28))),
-                );
-            }
-        }
         let bar = row![
             mouse_area(
                 row![
@@ -689,9 +738,35 @@ impl Player {
                     .style(rail(c))
             )
             .padding([0, 10]),
-            stack![spectrum, bar]
+            bar
         ]
         .height(80)
+        .into()
+    }
+    // NSH overlays the spectrum on the bottom of the content pane (half width,
+    // centered, bars up to 60px) whatever page is showing.
+    fn spectrum(&self, c: Colors) -> View<'_> {
+        let mut bars = row![].align_y(iced::Bottom).height(60).width(Fill);
+        for &bar in &self.state.spectrum {
+            bars = bars.push(
+                container(Space::new())
+                    .width(Fill)
+                    .height(bar.clamp(0., 1.) * 60.)
+                    .style(move |_| container::background(c.accent.scale_alpha(0.3))),
+            );
+        }
+        container(column![
+            Space::new().height(Fill),
+            row![
+                Space::new().width(FillPortion(1)),
+                bars.width(FillPortion(2)),
+                Space::new().width(FillPortion(1))
+            ]
+            .height(60)
+            .width(Fill)
+        ])
+        .width(Fill)
+        .height(Fill)
         .into()
     }
     pub(super) fn view(&self) -> View<'_> {
@@ -744,12 +819,20 @@ impl Player {
         if !self.state.error.is_empty() {
             body = body.push(text(&self.state.error).color(color!(0xef7378)));
         }
-        let content =
-            container(body.push(self.controls(c))).width(Fill).style(move |_| container::Style {
+        // Like NSH, the player panel shows only on the gallery page.
+        if self.config.current_page == 0 {
+            body = body.push(self.controls(c));
+        }
+        let mut content =
+            stack![container(body).width(Fill).height(Fill).style(move |_| container::Style {
                 background: Some(c.bg.into()),
                 border: border::rounded(border::top_left(10)),
                 ..Default::default()
-            });
+            })];
+        if self.config.show_spectrum {
+            content = content.push(self.spectrum(c));
+        }
+        let content = content.width(Fill).height(Fill);
         let mut screen = stack![
             container(column![self.title(c), row![self.sidebar(c), content].height(Fill)]).style(
                 move |_| container::Style {

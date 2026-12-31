@@ -13,7 +13,9 @@ rfd = "0.15"
 single-instance = "0.3.3"
 
 lofty = "0.24"
-image = { version = "0.25", default-features = false, features = ["jpeg","png","webp"] }
+# iced_graphics decodes Handle::Bytes/Path with this same `image` crate, so the
+# codec features below are what let embedded and picked covers load at all.
+image = { version = "0.25", default-features = false, features = ["bmp","gif","ico","jpeg","png","pnm","qoi","tga","tiff","webp"] }
 rand = "0.9"
 dark-light = "2"
 open = "5"
