@@ -2361,18 +2361,16 @@ impl AppView {
                                 }
                             }))
                             .child(
-                                div()
-                                    .w(relative(0.20))
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .child(
-                                        div()
-                                            .size_10()
-                                            .rounded(px(4.))
-                                            .overflow_hidden()
-                                            .child(artwork.size_10()),
-                                    ),
+                                div().w(relative(0.20)).flex().items_center().child(
+                                    // Left edge aligned with the progress
+                                    // track's mx_2p5 (10px) inset.
+                                    div()
+                                        .ml(px(10.))
+                                        .size_10()
+                                        .rounded(px(4.))
+                                        .overflow_hidden()
+                                        .child(artwork.size_10()),
+                                ),
                             )
                             .child(
                                 div().w(relative(0.80)).min_w_0().child(

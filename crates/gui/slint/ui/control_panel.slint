@@ -189,6 +189,10 @@ export component ControlPanel inherits Rectangle {
     VerticalLayout {
         width: 100%;
         height: 100%;
+        // Panel padding: the progress track and the cover below both start
+        // 10px in from the sidebar edge (and end 10px before the right edge).
+        padding-left: 10px;
+        padding-right: 10px;
 
         Slider {
             minimum: 0;
@@ -224,6 +228,7 @@ export component ControlPanel inherits Rectangle {
                         height: 100%;
 
                         Rectangle {
+                            y: (parent.height - self.height) / 2;
                             width: 40px;
                             height: 40px;
                             border-radius: 4px;

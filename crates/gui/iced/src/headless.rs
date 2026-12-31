@@ -126,6 +126,18 @@ fn pages() {
     // progress track (NSH track token #2A2A2A) at its very top.
     assert_eq!(pixel(400, 437), [20; 3]);
     assert_eq!(pixel(400, 439), [42; 3]);
+    // Cover art starts exactly at the progress track's 10px inset
+    // (content starts at x=54, so the cover's left edge is x=64).
+    assert_eq!(pixel(63, 476), [20; 3]);
+    assert_ne!(pixel(66, 476), [20; 3]);
+    // Play/pause is strictly centered in the panel (content 54..900 -> 477):
+    // an accent pause bar must land just left or right of center.
+    assert!(
+        pixel(470, 476) == [108, 196, 255] || pixel(484, 476) == [108, 196, 255],
+        "pause icon off-center: {:?} {:?}",
+        pixel(470, 476),
+        pixel(484, 476)
+    );
     p.config.sidebar_expanded = true;
     p.config.light_ui = true;
     p.config.current_page = 0;

@@ -808,7 +808,15 @@ impl Player {
         let bar = row![
             mouse_area(
                 row![
-                    container(self.artwork(40., 4., ContentFit::Fill)).center_x(FillPortion(1)),
+                    // Left-aligned at the progress track's 10px inset.
+                    container(self.artwork(40., 4., ContentFit::Fill))
+                        .width(FillPortion(1))
+                        .padding(iced::Padding {
+                            top: 0.,
+                            right: 0.,
+                            bottom: 0.,
+                            left: 10.
+                        }),
                     container(text(name).size(14).wrapping(text::Wrapping::None))
                         .center_x(FillPortion(4))
                         .clip(true)

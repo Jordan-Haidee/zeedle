@@ -126,13 +126,13 @@ impl App {
             .h_fill()
             .gap(3)
             .children_with_response(|ui| {
-                ui.row().w(Sizing::Percent(0.2)).h_fill().justify_center().children(|ui| {
+                ui.row().w(Sizing::Percent(0.2)).h_fill().justify_start().children(|ui| {
                     ui.container(
                         Style::default()
                             .size(40, 40)
-                            // The seek track starts 10 px in; keep the cover on or
-                            // right of that edge instead of hanging past it.
-                            .ml(6)
+                            // Align the cover's left edge with the seek track's
+                            // 10px inset (mx(10) in seek_row) at every width.
+                            .ml(10)
                             .rounded(4)
                             .overflow_hidden(),
                     )

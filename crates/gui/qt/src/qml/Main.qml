@@ -1408,9 +1408,12 @@ ApplicationWindow {
                                     anchors.fill: parent
                                     Item {
                                         width: parent.width * 0.2; height: parent.height
+                                        // Left edge aligned with the progress track (x: 10).
                                         Rectangle {
                                             width: 40; height: 40
-                                            anchors.centerIn: parent
+                                            anchors.left: parent.left
+                                            anchors.leftMargin: 10
+                                            anchors.verticalCenter: parent.verticalCenter
                                             radius: 4; clip: true; color: ui.raised
                                             Image { anchors.fill: parent; source: cover; fillMode: Image.PreserveAspectFit }
                                         }

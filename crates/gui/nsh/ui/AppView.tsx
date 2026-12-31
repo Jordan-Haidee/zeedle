@@ -1132,7 +1132,7 @@ function AppWindow() {
             class="w-[35%] flex-row items-center gap-0.75"
             onPress={(event) => navigateOnDoubleClick(event, 2)}
           >
-            <View class="w-[20%] items-center justify-center">
+            <View class="w-[20%] items-start justify-center pl-2.5">
               <View class="size-10 overflow-hidden rounded">
                 <Image src={art()} class="size-10" />
               </View>

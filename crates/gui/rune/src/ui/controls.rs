@@ -55,7 +55,9 @@ pub fn player(s: &State, t: Theme, w: f32) -> El {
             .w_frac(0.35)
             .items_center()
             .on_double_press(to_lyrics)
-            .child(row().w_frac(0.2).center().child(picture(
+            // Left-aligned at the progress track's 10px inset (px(10) on the
+            // slider wrapper below), not centered in its column.
+            .child(row().w_frac(0.2).px(10.).child(picture(
                 s.art.as_ref().unwrap_or(&s.logo),
                 40.,
                 4.,
