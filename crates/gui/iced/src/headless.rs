@@ -264,6 +264,42 @@ fn gallery_header_hover_clipped_at_pane_corner() {
     assert_eq!(px(56, 69), [50, 50, 50]);
 }
 #[test]
+fn search_page_matches_nsh() {
+    let mut p = fixture();
+    p.config.current_page = 1;
+    // Underline rule under the empty input (2px primary, y≈68..70).
+    let dir = PathBuf::from("target/headless-search").join(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_millis()
+            .to_string(),
+    );
+    std::fs::create_dir_all(&dir).unwrap();
+    assert!(sim(&p).snapshot(&Theme::Dark).unwrap().matches_image(dir.join("empty")).unwrap());
+    let img = image::open(dir.join("empty-tiny-skia.png")).unwrap().to_rgb8();
+    let px = |x: u32, y: u32| img.get_pixel(x * img.width() / 900, y * img.height() / 510).0;
+    assert_eq!(px(200, 69), [108, 196, 255]);
+    // Empty query: type-to-search hint, no count row.
+    {
+        let mut ui = sim(&p);
+        assert!(ui.find("Type to search your music").is_ok());
+    }
+    // One match: singular count text.
+    let _ = p.update(Message::Search("Taylor".into()));
+    {
+        let mut ui = sim(&p);
+        assert!(ui.find("1 result found").is_ok());
+    }
+    // Zero matches: centered "0 results found" empty state.
+    let _ = p.update(Message::Search("zzzz".into()));
+    {
+        let mut ui = sim(&p);
+        assert!(ui.find("0 results found").is_ok());
+        assert!(ui.find("Type to search your music").is_err());
+    }
+}
+#[test]
 fn scrollbar_has_no_track_strip() {
     let mut p = fixture();
     p.tracks = Arc::new(

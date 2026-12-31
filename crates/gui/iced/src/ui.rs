@@ -144,6 +144,19 @@ fn input_style(c: Colors) -> impl Fn(&Theme, text_input::Status) -> text_input::
     }
 }
 
+/// Transparent input for the search field; NSH underlines it with a 2px
+/// primary rule drawn by the container below the input.
+fn underline_input_style(c: Colors) -> impl Fn(&Theme, text_input::Status) -> text_input::Style {
+    move |_, _| text_input::Style {
+        background: Color::TRANSPARENT.into(),
+        border: border::rounded(0).width(0),
+        icon: c.faint,
+        placeholder: c.faint,
+        value: c.fg,
+        selection: c.accent,
+    }
+}
+
 fn thin_scrollbar() -> scrollable::Direction {
     scrollable::Direction::Vertical(scrollable::Scrollbar::new().width(4).scroller_width(4))
 }
@@ -392,29 +405,68 @@ impl Player {
     fn library_view(&self, c: Colors, search: bool) -> View<'_> {
         let mut page = column![];
         if search {
+            // NSH: 40px row, underline-only input with a 2px primary rule,
+            // clear button only while the query is non-empty.
+            let mut input_row = row![
+                text_input(self.tr("Search songs or artists..."), &self.query)
+                    .id("query")
+                    .size(13)
+                    .padding(iced::Padding {
+                        top: 2.,
+                        right: 4.,
+                        bottom: 2.,
+                        left: 4.
+                    })
+                    .style(underline_input_style(c))
+                    .on_input(M::Search)
+                    .width(Fill),
+            ]
+            .align_y(Center);
+            if !self.query.is_empty() {
+                input_row = input_row.push(
+                    button(icon("x", 14., c.faint))
+                        .style(button::text)
+                        .padding(3)
+                        .on_press(M::Search(String::new())),
+                );
+            }
             page = page.push(
-                row![
-                    text_input(self.tr("Search songs or artists..."), &self.query)
-                        .id("query")
-                        .size(14)
-                        .style(input_style(c))
-                        .on_input(M::Search),
-                    button(icon("x", 14., c.muted))
-                        .style(flat(c, false))
-                        .on_press(M::Search(String::new()))
-                ]
-                .align_y(Center)
-                .padding([6, 12]),
+                container(column![
+                    input_row,
+                    container(Space::new())
+                        .height(2)
+                        .width(Fill)
+                        .style(move |_| container::background(c.accent))
+                ])
+                .height(40)
+                .padding(iced::Padding {
+                    top: 7.,
+                    right: 12.,
+                    bottom: 7.,
+                    left: 12.,
+                })
+                .width(Fill),
             );
-            if self.query.trim().is_empty() {
+            // NSH empty states: centered icon + message whenever there is
+            // nothing to list (no query, still loading, or zero matches).
+            // Note visible holds every song for an empty query, unlike
+            // NSH's searchResults which is empty then.
+            if self.query.trim().is_empty() || self.visible.is_empty() {
+                let label: String = if self.query.trim().is_empty() {
+                    self.tr("Type to search your music").to_owned()
+                } else if self.loading {
+                    self.tr("Reading your music library…").to_owned()
+                } else {
+                    self.tr("{count} results found").replace("{count}", "0")
+                };
                 return page
                     .push(
                         container(
                             column![
-                                icon("search", 44., c.muted),
-                                text(self.tr("Type to search your music")).size(14).color(c.muted)
+                                icon("search", 44., c.faint),
+                                text(label).size(14).color(c.faint)
                             ]
-                            .spacing(10)
+                            .spacing(8)
                             .align_x(Center),
                         )
                         .center(Fill),
@@ -422,12 +474,25 @@ impl Player {
                     .into();
             }
             page = page.push(
-                text(
-                    self.tr("{count} results found")
-                        .replace("{count}", &self.visible.len().to_string()),
+                container(
+                    text(if self.visible.len() == 1 {
+                        self.tr("1 result found").to_owned()
+                    } else {
+                        self.tr("{count} results found")
+                            .replace("{count}", &self.visible.len().to_string())
+                    })
+                    .size(12)
+                    .color(c.faint),
                 )
-                .size(14)
-                .color(c.muted),
+                .height(26)
+                .width(Fill)
+                .padding(iced::Padding {
+                    top: 0.,
+                    right: 12.,
+                    bottom: 0.,
+                    left: 12.,
+                })
+                .align_y(Center),
             );
         } else {
             let mut header = row![];
