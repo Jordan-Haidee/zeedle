@@ -1,7 +1,7 @@
 [workspace]
 members = ["crates/core", "crates/gui/assets", "crates/gui/slint"]
 default-members = [".", "crates/core"]
-exclude = ["crates/gui/iced", "crates/gui/cpui", "crates/gui/gpui", "crates/gui/nsh", "crates/gui/qt", "crates/gui/rune"]
+exclude = ["crates/gui/iced", "crates/gui/cpui", "crates/gui/gpui", "crates/gui/nsh", "crates/gui/qt", "crates/gui/rune", "crates/gui/egui"]
 resolver = "3"
 
 # Shared package metadata for workspace members (root, core, assets, slint).
@@ -73,6 +73,7 @@ gpui = ["dep:zeedle-gpui", "dep:zed-font-kit"]
 qt = ["dep:zeedle-qt"]
 rune = ["dep:zeedle-rune"]
 nsh = ["dep:zeedle-nsh"]
+egui = ["dep:zeedle-egui"]
 
 # CPUI enables dlopen on the shared Fontconfig bindings. Match that ABI
 # only for the Linux font backends selected alongside CPUI.
@@ -133,6 +134,15 @@ optional = true
 name = "zeedle-nsh"
 path = "crates/gui/nsh/launcher.rs"
 required-features = ["nsh"]
+
+[dependencies.zeedle-egui]
+path = "crates/gui/egui"
+optional = true
+
+[[bin]]
+name = "zeedle-egui"
+path = "crates/gui/egui/src/main.rs"
+required-features = ["egui"]
 
 [dev-dependencies]
 rodio = "0.22.2"

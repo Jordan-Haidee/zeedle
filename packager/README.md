@@ -6,7 +6,7 @@ Run from the repository root with Python 3.11+, the pinned Rust toolchain and th
 python packager/package.py slint
 ```
 
-Replace `slint` with `cpui`, `iced`, `gpui`, `qt`, `rune` or `nsh`. The command builds a release binary on the host and writes one package to `target/dist/`. Use a native compiler and Python for the intended architecture.
+Replace `slint` with `cpui`, `iced`, `gpui`, `qt`, `rune`, `nsh` or `egui`. The command builds a release binary on the host and writes one package to `target/dist/`. Use a native compiler and Python for the intended architecture.
 
 | Platform | Format | Build tools |
 | --- | --- | --- |

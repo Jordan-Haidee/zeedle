@@ -20,7 +20,7 @@ Instructions for AI coding agents working in this repository.
 - `crates/core/src/audio.rs` owns Rodio playback and the worker thread. `crates/core/src/spectrum.rs` implements the live FFT.
 - `crates/core/src/config.rs` owns the shared TOML schema. Frontend type aliases provide serializable mode and sort enums.
 - `crates/core/src/logger.rs` initializes console and file logging.
-- The root workspace includes `crates/core`, `crates/gui/assets` and Slint. CPUI, Iced, GPUI, Qt, Rune and NSH retain standalone manifests and lockfiles for packaging. All crates live under `crates/` (`crates/gui/<name>` for frontends).
+- The root workspace includes `crates/core`, `crates/gui/assets` and Slint. CPUI, Iced, GPUI, Qt, Rune, NSH and egui retain standalone manifests and lockfiles for packaging. All crates live under `crates/` (`crates/gui/<name>` for frontends).
 - `crates/gui/assets` (`zeedle-assets`) is the single source for shared static resources: `cover.svg` (canonical logo; `cover.png`/`cover.ico`/`icon.icns`/`tray-icon.png` are derived from it) and `icons/*.svg` (Lucide, formerly NSH's copies). Rust frontends use its `COVER_*`/`icon_svg()` constants and `*_PATH` build-script paths; Slint and NSH reference the same files by relative path. Do not add per-frontend copies.
 - Run `cargo test --locked --manifest-path crates/gui/<name>/Cargo.toml` for standalone frontends. Add `--features offscreen` for GPUI. Run `nsh check` from `crates/gui/nsh` before TypeScript tests.
 - Slint paths below are relative to `crates/gui/slint/`. The app entry is `src/lib.rs`. Its generated bridge is in `src/slint_types.rs`, media helpers in `src/utils.rs`, and UI entry in `ui/app.slint`.
