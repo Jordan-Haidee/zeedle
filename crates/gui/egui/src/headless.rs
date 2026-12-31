@@ -1602,3 +1602,20 @@ fn empty_library_shows_nsh_empty_state() {
         find_text(&output.shapes, "Choose a folder with MP3, FLAC, WAV or OGG files").is_some()
     );
 }
+
+#[test]
+fn shuffle_retraces_a_manual_selection_and_repeat_does_not_duplicate_it() {
+    let mut player = fixture();
+    player.play_row(2);
+    player.play_row(5);
+    player.config.play_mode = "Recursive".into();
+    player.step(true);
+    assert_eq!(player.current, Some(5));
+    player.config.play_mode = "Random".into();
+    player.step(false);
+    assert_eq!(player.current, Some(2));
+    player.step(true);
+    assert_eq!(player.current, Some(5));
+    player.step(true);
+    assert_ne!(player.current, Some(5));
+}

@@ -17,6 +17,7 @@ use zeedle_core::{
     audio,
     config::{Settings, SortKey as CoreSortKey},
     library::{self, SongInfo, SortField},
+    playback::{History, PlayHistory},
 };
 
 type Config = Settings<String, String>;
@@ -59,8 +60,7 @@ pub struct Player {
     pub volume_open: bool,
     pub volume_left: bool,
     pub volume_preview: Option<f32>,
-    pub history: Vec<String>,
-    pub history_index: usize,
+    pub history: PlayHistory<String>,
     pub preview: Option<f32>,
     pub progress_dragging: bool,
     pub volume_dragging: bool,
@@ -400,9 +400,7 @@ impl Player {
         self.drag_position = None;
         self.pending_seek = Some((0.0, self.now_t));
         if add_history {
-            self.history.truncate(self.history_index + 1);
-            self.history.push(path.clone());
-            self.history_index = self.history.len() - 1;
+            self.history.record(path.clone());
         }
         if !self.headless {
             audio::play(path.clone(), true);
@@ -412,7 +410,6 @@ impl Player {
 
     pub fn play_row(&mut self, index: usize) {
         self.play_index(index, true);
-        self.history_index = self.history.len().saturating_sub(1);
     }
 
     pub fn stop_playback(&mut self) {
@@ -464,57 +461,14 @@ impl Player {
     }
 
     pub fn step(&mut self, next: bool) {
-        let current_path = self.current_path().map(str::to_owned);
-        let random = if self.tracks.is_empty() {
-            0.5
-        } else {
-            // NSH uses Math.random; a cheap time-based roll keeps us
-            // dependency-free (rand would only matter to the shuffle pick).
-            let nanos = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(0, |d| d.subsec_nanos());
-            (nanos % 1000) as f32 / 1000.0
-        };
-        let picked = if next {
-            playback::select_next(
-                &self.tracks,
-                current_path.as_deref(),
-                &self.config.play_mode,
-                &self.history,
-                self.history_index,
-                random,
-            )
-        } else {
-            playback::select_previous(
-                &self.tracks,
-                current_path.as_deref(),
-                &self.config.play_mode,
-                &self.history,
-                self.history_index,
-            )
-        };
-        let Some(index) = picked else {
-            return;
-        };
-        let target = self.tracks[index].song_path.clone();
-        let retracing = self.config.play_mode == "Random"
-            && (if next {
-                self.history.get(self.history_index + 1)
-            } else if self.history_index > 0 {
-                self.history.get(self.history_index - 1)
-            } else {
-                None
+        let mode = zeedle_core::playback::mode(&self.config.play_mode);
+        if let Some(step) =
+            self.history.navigate(self.tracks.len(), self.current, mode, next, |path| {
+                self.tracks.iter().position(|song| song.song_path == *path)
             })
-            .is_some_and(|p| *p == target);
-        if retracing {
-            self.history_index = if next {
-                self.history_index + 1
-            } else {
-                self.history_index - 1
-            };
+        {
+            self.play_index(step.index, step.history == History::Append);
         }
-        let add_history = !retracing && (!next || self.config.play_mode != "Recursive");
-        self.play_index(index, add_history);
     }
 
     pub fn seek_to(&mut self, seconds: f32) {

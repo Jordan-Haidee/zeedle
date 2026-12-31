@@ -7,7 +7,6 @@ use std::{
     time::{Duration, Instant},
 };
 
-use rand::Rng;
 use slint::{Model, ToSharedString, winit_030::WinitWindowAccessor};
 use zeedle_core::{
     audio,
@@ -197,6 +196,41 @@ fn load_initial_library(cfg: &Config, ui_weak: slint::Weak<MainWindow>) {
     });
 }
 
+fn step_track(ui: &MainWindow, forward: bool) {
+    use zeedle_core::{
+        config::PlayMode as Mode,
+        playback::{self, History},
+    };
+
+    let display = ui.global::<DisplayGlobal>();
+    let queue = display.get_song_list();
+    let history = display.get_play_history();
+    let depth = display.get_history_index().max(0) as usize;
+    let locate = |song: SongInfo| queue.iter().position(|item| item.song_path == song.song_path);
+    let current = locate(display.get_current_song());
+    let count = history.row_count();
+    let neighbor = playback::adjacent_history(count, count.saturating_sub(depth), forward)
+        .and_then(|i| history.row_data(i))
+        .and_then(locate);
+    let mode = match ui.global::<PlaybackGlobal>().get_play_mode() {
+        PlayMode::InOrder => Mode::InOrder,
+        PlayMode::Random => Mode::Random,
+        PlayMode::Recursive => Mode::Recursive,
+    };
+    if let Some(step) =
+        playback::select_timeline(queue.row_count(), current, mode, forward, neighbor)
+        && let Some(song) = queue.row_data(step.index)
+    {
+        let trigger = match step.history {
+            History::Append => TriggerSource::Next,
+            History::Keep => TriggerSource::Replay,
+            History::Retrace if forward => TriggerSource::Forward,
+            History::Retrace => TriggerSource::Prev,
+        };
+        ui.invoke_play(song, trigger);
+    }
+}
+
 fn start_player_backend_thread(
     cfg: Config,
     rx: mpsc::Receiver<PlayerCommand>,
@@ -218,38 +252,21 @@ fn start_player_backend_thread(
                     slint::invoke_from_event_loop(move || {
                         if let Some(ui) = ui_weak.upgrade() {
                             let display = ui.global::<DisplayGlobal>();
+                            // Only change the timeline once load_blocking succeeds.
+                            let depth = display.get_history_index();
                             match trigger {
-                                TriggerSource::ClickItem => {
+                                TriggerSource::ClickItem | TriggerSource::Next => {
                                     let mut history =
                                         display.get_play_history().iter().collect::<Vec<_>>();
                                     history.push(song_info.clone());
                                     display.set_play_history(history.as_slice().into());
                                     display.set_history_index(0);
                                 }
-                                TriggerSource::Prev => {
-                                    let history =
-                                        display.get_play_history().iter().collect::<Vec<_>>();
-                                    let new_index = display.get_history_index() + 1;
-                                    display
-                                        .set_history_index(new_index.min(history.len() as i32 - 1));
+                                TriggerSource::Prev => display.set_history_index(depth + 1),
+                                TriggerSource::Forward => {
+                                    display.set_history_index((depth - 1).max(0));
                                 }
-                                TriggerSource::Next => {
-                                    if display.get_history_index() > 0 {
-                                        display.set_history_index(display.get_history_index() - 1);
-                                    } else {
-                                        if ui.global::<PlaybackGlobal>().get_play_mode()
-                                            != PlayMode::Recursive
-                                        {
-                                            let mut history = display
-                                                .get_play_history()
-                                                .iter()
-                                                .collect::<Vec<_>>();
-                                            history.push(song_info.clone());
-                                            display.set_play_history(history.as_slice().into());
-                                        }
-                                        display.set_history_index(0);
-                                    }
-                                }
+                                TriggerSource::Replay => {}
                             }
 
                             display.set_current_song(song_info.clone());
@@ -325,81 +342,12 @@ fn start_player_backend_thread(
                     })
                     .unwrap();
                 }
-                PlayerCommand::PlayNext => {
+                PlayerCommand::PlayNext | PlayerCommand::PlayPrev => {
+                    let forward = matches!(cmd, PlayerCommand::PlayNext);
                     let ui_weak = ui_weak.clone();
                     slint::invoke_from_event_loop(move || {
                         if let Some(ui) = ui_weak.upgrade() {
-                            let display = ui.global::<DisplayGlobal>();
-                            if display.get_history_index() > 0 {
-                                // 如果处在历史播放模式，则先尝试从历史记录中获取下一首
-                                log::info!("playing next from history");
-                                let history = display.get_play_history().iter().collect::<Vec<_>>();
-                                if let Some(song) = history
-                                    .iter()
-                                    .rev()
-                                    .nth((display.get_history_index() - 1) as usize)
-                                {
-                                    ui.invoke_play(song.clone(), TriggerSource::Next);
-                                } else {
-                                    log::warn!("failed to play next song in history");
-                                }
-                            } else {
-                                // 否则根据播放模式获取下一首
-                                log::info!("playing next from play mode");
-                                let playback = ui.global::<PlaybackGlobal>();
-                                let song_list: Vec<_> = display.get_song_list().iter().collect();
-                                if song_list.is_empty() {
-                                    log::warn!("song list is empty, can't play next");
-                                    return;
-                                }
-                                let mut rng = rand::rng();
-                                let next_id1 = rng.random_range(..song_list.len());
-                                let id = display.get_current_song().id as usize;
-                                let mut next_id2 = if id + 1 >= song_list.len() {
-                                    0
-                                } else {
-                                    id + 1
-                                };
-                                next_id2 = next_id2.min(song_list.len() - 1);
-                                let next_id = match playback.get_play_mode() {
-                                    PlayMode::InOrder => next_id2,
-                                    PlayMode::Random => next_id1,
-                                    PlayMode::Recursive => id,
-                                };
-                                if let Some(next_song) = song_list.get(next_id) {
-                                    let song_to_play = next_song.clone();
-                                    ui.invoke_play(song_to_play.clone(), TriggerSource::Next);
-                                } else {
-                                    log::warn!("failed to play next from play mode");
-                                }
-                            }
-                        }
-                    })
-                    .unwrap();
-                }
-                PlayerCommand::PlayPrev => {
-                    let ui_weak: slint::Weak<MainWindow> = ui_weak.clone();
-                    slint::invoke_from_event_loop(move || {
-                        if let Some(ui) = ui_weak.upgrade() {
-                            let display = ui.global::<DisplayGlobal>();
-                            let cur_song = display.get_current_song();
-                            let song_list: Vec<_> = display.get_song_list().iter().collect();
-                            if song_list.is_empty() {
-                                log::warn!("song list is empty, can't play prev");
-                                return;
-                            }
-                            let history = display.get_play_history().iter().collect::<Vec<_>>();
-                            if let Some(song) = history
-                                .iter()
-                                .rev()
-                                .nth((display.get_history_index() + 1) as usize)
-                            {
-                                ui.invoke_play(song.clone(), TriggerSource::Prev);
-                                log::info!("playing prev from history");
-                            } else {
-                                ui.invoke_play(cur_song, TriggerSource::Prev);
-                                log::info!("can't get earlier history, fall back to replay oldest history song...");
-                            }
+                            step_track(&ui, forward);
                         }
                     })
                     .unwrap();

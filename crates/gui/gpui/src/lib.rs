@@ -4,7 +4,6 @@ mod i18n;
 mod library;
 mod lyrics;
 mod navigation;
-mod playback;
 mod sort;
 #[cfg(feature = "offscreen")]
 mod spectrum;
@@ -46,9 +45,12 @@ use library::Song;
 use lyrics::LyricLine;
 use navigation::Page;
 use sort::{Sort, SortField};
-use zeedle_core::audio;
 #[cfg(feature = "offscreen")]
 use zeedle_core::spectrum::{FFT_SIZE, default_spectrum};
+use zeedle_core::{
+    audio,
+    playback::{History, PlayHistory},
+};
 
 struct AppView {
     page: Page,
@@ -75,8 +77,7 @@ struct AppView {
     handled_end: bool,
     cover: Option<Arc<gpui_kit::Image>>,
     spectrum: Vec<f32>,
-    history: Vec<PathBuf>,
-    history_index: usize,
+    history: PlayHistory<PathBuf>,
     volume_hovered: bool,
     volume_dragging: bool,
     seeking: bool,
@@ -212,8 +213,7 @@ impl AppView {
             handled_end: false,
             cover: None,
             spectrum: Vec::new(),
-            history: Vec::new(),
-            history_index: 0,
+            history: PlayHistory::default(),
             volume_hovered: false,
             volume_dragging: false,
             seeking: false,
@@ -618,9 +618,7 @@ impl AppView {
         self.reset_lyrics_scroll();
         self.playback_message = None;
         if add_history {
-            self.history.truncate(self.history_index + 1);
-            self.history.push(song.path.clone());
-            self.history_index = self.history.len().saturating_sub(1);
+            self.history.record(song.path.clone());
         }
         if self.persist_config {
             audio::play(song.path.to_string_lossy().into_owned(), true);
@@ -640,65 +638,27 @@ impl AppView {
         }
     }
     fn play_next(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        // Previous/next follow the scan order exposed by the reference player;
-        // only a fresh play from an empty selection uses the displayed order.
-        let rows: Vec<&Song> = self.songs.iter().collect();
-        if rows.is_empty() {
-            return;
-        }
-        let next_history = self.history.get(self.history_index + 1).cloned();
-        let random_value = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0.0, |duration| duration.subsec_nanos() as f32 / 1_000_000_000.0);
-        let chosen = playback::select_next(
-            &rows,
-            self.current_path.as_deref(),
-            self.play_mode,
-            &self.history,
-            self.history_index,
-            random_value,
-        )
-        .cloned();
-        if let Some(song) = chosen {
-            let follows_history = self.play_mode == config::PlayMode::Random
-                && next_history.as_ref().is_some_and(|path| Self::same_song_path(path, &song.path));
-            if follows_history {
-                self.history_index += 1;
-                self.play_song(song, false, window, cx);
-            } else {
-                self.play_song(song, self.play_mode != config::PlayMode::Recursive, window, cx);
-            }
-        }
+        self.step(true, window, cx);
     }
+
     fn play_previous(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let rows: Vec<&Song> = self.songs.iter().collect();
-        if rows.is_empty() {
-            return;
-        }
-        let previous_history_index = self.history_index.checked_sub(1);
-        let previous_history =
-            previous_history_index.and_then(|index| self.history.get(index)).and_then(|path| {
-                rows.iter().copied().find(|song| Self::same_song_path(&song.path, path)).cloned()
-            });
-        if self.play_mode == config::PlayMode::Random
-            && let (Some(index), Some(song)) = (previous_history_index, previous_history)
+        self.step(false, window, cx);
+    }
+
+    fn step(&mut self, forward: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let locate = |path: &std::path::Path| {
+            self.songs.iter().position(|song| Self::same_song_path(&song.path, path))
+        };
+        let current = self.current_path.as_deref().and_then(locate);
+        if let Some(step) =
+            self.history
+                .navigate(self.songs.len(), current, self.play_mode, forward, |path| locate(path))
         {
-            self.history_index = index;
-            self.play_song(song, false, window, cx);
-            return;
-        }
-        let chosen = playback::select_previous(
-            &rows,
-            self.current_path.as_deref(),
-            self.play_mode,
-            &self.history,
-            self.history_index,
-        )
-        .cloned();
-        if let Some(song) = chosen {
-            self.play_song(song, true, window, cx);
+            let song = self.songs[step.index].clone();
+            self.play_song(song, step.history == History::Append, window, cx);
         }
     }
+
     fn toggle_play(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.songs.is_empty() {
             return;

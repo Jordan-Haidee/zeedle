@@ -17,6 +17,7 @@ use zeedle_core::{
     audio,
     config::Settings,
     library::{self, SongInfo, SortField},
+    playback::{History, PlayHistory},
 };
 
 type Config = Settings<String, String>;
@@ -111,8 +112,7 @@ struct Player {
     details: Arc<Details>,
     volume_open: bool,
     volume_preview: Option<f32>,
-    history: Vec<usize>,
-    future: Vec<usize>,
+    history: PlayHistory<usize>,
     hover: Option<usize>,
     preview: Option<f32>,
     search_y: f32,
@@ -183,18 +183,6 @@ enum Message {
     Seek(f32),
     Volume(f32),
     Tick,
-}
-
-fn adjacent(current: Option<usize>, len: usize, next: bool) -> Option<usize> {
-    if len == 0 {
-        return None;
-    }
-    Some(match (current, next) {
-        (None, true) => 0,
-        (None | Some(0), false) => len - 1,
-        (Some(i), true) => (i + 1) % len,
-        (Some(i), false) => i - 1,
-    })
 }
 
 fn matches(tracks: &[SongInfo], query: &str) -> Vec<usize> {
@@ -413,24 +401,14 @@ impl Player {
     }
 
     fn step(&mut self, next: bool) -> Task<Message> {
-        if let Some(mut i) = adjacent(self.current, self.tracks.len(), next) {
-            if let Some(old) = self.current {
-                if self.config.play_mode == "Random" {
-                    if next {
-                        self.history.push(old);
-                        i = self
-                            .future
-                            .pop()
-                            .unwrap_or_else(|| rand::random_range(0..self.tracks.len()));
-                    } else {
-                        self.future.push(old);
-                        i = self.history.pop().unwrap_or(i);
-                    }
-                } else if next && self.config.play_mode == "Recursive" {
-                    i = old;
-                }
+        let mode = zeedle_core::playback::mode(&self.config.play_mode);
+        if let Some(step) =
+            self.history.navigate(self.tracks.len(), self.current, mode, next, |&i| Some(i))
+        {
+            if step.history == History::Append {
+                self.history.record(step.index);
             }
-            return self.play(i, true);
+            return self.play(step.index, true);
         }
         Task::none()
     }
@@ -621,8 +599,7 @@ impl Player {
                 self.current =
                     active.and_then(|path| self.tracks.iter().position(|s| s.song_path == path));
                 self.visible = matches(&self.tracks, &self.query);
-                self.history.clear();
-                self.future.clear();
+                self.history = self.current.map_or_else(PlayHistory::default, PlayHistory::from);
             }
             Message::Details(path, data) => {
                 if self.current.is_some_and(|i| self.tracks[i].song_path == path) {
@@ -705,8 +682,7 @@ impl Player {
                 }
                 self.config.song_dir = path;
                 let playing = self.current.map(|i| self.tracks[i].song_path.clone());
-                self.history.clear();
-                self.future.clear();
+                self.history = PlayHistory::default();
                 self.hover = None;
                 self.tracks = songs;
                 self.config.gallery_viewport_y = self.config.gallery_viewport_y.clamp(
@@ -718,7 +694,8 @@ impl Player {
                 self.visible = matches(&self.tracks, &self.query);
                 if let Some(active) = playing {
                     self.current = self.tracks.iter().position(|s| s.song_path == active);
-                    if self.current.is_some() {
+                    if let Some(index) = self.current {
+                        self.history.record(index);
                         return Task::batch([restore, Self::load_details(active)]);
                     }
                     self.details = Arc::default();
@@ -727,6 +704,7 @@ impl Player {
                     self.config.current_song_path.as_deref()
                         == Some(std::path::Path::new(&s.song_path))
                 }) {
+                    self.history.record(i);
                     let task = self.play(i, false);
                     audio::seek(self.config.progress);
                     return Task::batch([restore, task]);
@@ -746,10 +724,7 @@ impl Player {
                 );
             }
             Message::Play(i) => {
-                if let Some(old) = self.current {
-                    self.history.push(old);
-                }
-                self.future.clear();
+                self.history.record(i);
                 return self.play(i, true);
             }
             Message::Toggle => {
@@ -757,6 +732,7 @@ impl Player {
                     audio::toggle();
                 } else if !self.tracks.is_empty() {
                     let i = 0;
+                    self.history.record(i);
                     return self.play(i, true);
                 }
             }
@@ -831,13 +807,6 @@ mod tests {
         assert_eq!(p.refresh(), Refresh::Tray(p.state.completed));
     }
 
-    #[test]
-    fn queue_wraps() {
-        assert_eq!(adjacent(None, 0, true), None);
-        assert_eq!(adjacent(None, 3, true), Some(0));
-        assert_eq!(adjacent(Some(0), 3, false), Some(2));
-        assert_eq!(adjacent(Some(2), 3, true), Some(0));
-    }
     #[test]
     fn search_keeps_library_indices() {
         let songs = [

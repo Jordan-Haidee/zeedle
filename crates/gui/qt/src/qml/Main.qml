@@ -261,9 +261,12 @@ ApplicationWindow {
     function playSong(song, addHistory) {
         if (!song) return
         resetLyricsScroll()
-        var next = history.slice(0, historyIndex + 1)
-        next.push(song.song_path)
-        if (addHistory !== false) { history = next; historyIndex = next.length - 1 }
+        if (addHistory !== false) {
+            var next = history.slice(0, historyIndex + 1)
+            next.push(song.song_path)
+            history = next
+            historyIndex = next.length - 1
+        }
         currentSong = song
         playerLoaded = true
         duration = song.duration_secs || 0
@@ -275,33 +278,20 @@ ApplicationWindow {
         Backend.play(song.song_path)
         Backend.songDetails(song.song_path)
     }
-    function nextSong() {
-        var list = displayedSongs(), path = currentSong ? currentSong.song_path : null
+    function stepTrack(direction) {
+        var list = displayedSongs()
         if (!list.length) return
-        if (mode === "repeat" && currentSong) { playSong(currentSong, false); return }
-        if (mode === "random") {
-            var ahead = history[historyIndex + 1]
-            var historySong = list.find(function (s) { return s.song_path === ahead })
-            if (historySong) { historyIndex++; playSong(historySong, false); return }
-            var choices = list.filter(function (s) { return s.song_path !== path })
-            if (!choices.length) choices = list
-            playSong(choices[Math.floor(Math.random() * choices.length)])
-            return
-        }
-        var index = list.findIndex(function (s) { return s.song_path === path })
-        playSong(list[(index + 1) % list.length])
+        var path = currentSong ? currentSong.song_path : null
+        var current = list.findIndex(function (s) { return s.song_path === path })
+        var adjacent = history[historyIndex + direction]
+        var neighbor = adjacent === undefined ? -1 : list.findIndex(function (s) { return s.song_path === adjacent })
+        var step = Backend.selectTrack(list.length, current, mode, direction > 0, neighbor)
+        if (!step) return
+        if (step.retrace) historyIndex += direction
+        playSong(list[step.index], step.append)
     }
-    function prevSong() {
-        var list = displayedSongs(), path = currentSong ? currentSong.song_path : null
-        if (!list.length) return
-        if (mode === "random") {
-            var behind = history[historyIndex - 1]
-            var historySong = list.find(function (s) { return s.song_path === behind })
-            if (historySong) { historyIndex--; playSong(historySong, false); return }
-        }
-        var index = list.findIndex(function (s) { return s.song_path === path })
-        playSong(index < 0 ? list[list.length - 1] : list[(index - 1 + list.length) % list.length])
-    }
+    function nextSong() { stepTrack(1) }
+    function prevSong() { stepTrack(-1) }
     function togglePlay() {
         if (!currentSong) { playSong(displayedSongs()[0]); return }
         if (!playerLoaded) { playSong(currentSong, false); return }
@@ -2275,6 +2265,13 @@ ApplicationWindow {
         volume = 0.5
         page = 0
         expanded = false
+
+        const wrapped = Backend.selectTrack(3, 2, "order", true, -1)
+        testReport("queue.wrap", wrapped.index === 0 && wrapped.append && !wrapped.retrace)
+        const repeated = Backend.selectTrack(3, 1, "repeat", true, 2)
+        testReport("queue.repeat", repeated.index === 1 && !repeated.append && !repeated.retrace)
+        const previous = Backend.selectTrack(3, 2, "random", false, 0)
+        testReport("queue.history", previous.index === 0 && !previous.append && previous.retrace)
 
         const artistButton = galleryHeaders.itemAt(1).sortButton
         loading = true

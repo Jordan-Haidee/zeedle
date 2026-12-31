@@ -1,5 +1,5 @@
 import { expect, test } from "nsh/test";
-import { lyricIndexAt, selectNextSong, selectPreviousSong } from "./playback";
+import { lyricIndexAt, selectTrack } from "./playback";
 import type { SongInfo } from "./types";
 
 const songs = ["a", "b", "c"].map((songPath, index) => ({
@@ -12,28 +12,31 @@ const songs = ["a", "b", "c"].map((songPath, index) => ({
 })) satisfies SongInfo[];
 
 test("ordered navigation follows playlist order and wraps at either end", () => {
-  expect(selectNextSong(songs, "c", "inOrder", [], -1)?.songPath).toBe("a");
-  expect(selectPreviousSong(songs, "a", "inOrder", [], -1)?.songPath).toBe("c");
-  expect(selectPreviousSong(songs, null, "inOrder", [], -1)?.songPath).toBe("c");
-  expect(selectNextSong(songs, null, "inOrder", [], -1)?.songPath).toBe("a");
+  expect(selectTrack(songs, "c", "inOrder", [], -1, 1).song?.songPath).toBe("a");
+  expect(selectTrack(songs, "a", "inOrder", [], -1, -1).song?.songPath).toBe("c");
+  expect(selectTrack(songs, null, "inOrder", [], -1, -1).song?.songPath).toBe("c");
+  expect(selectTrack(songs, null, "inOrder", [], -1, 1).song?.songPath).toBe("a");
 });
 
 test("repeat next keeps the current song while previous remains navigable", () => {
-  expect(selectNextSong(songs, "b", "recursive", ["a", "b", "c"], 0)?.songPath).toBe("b");
-  expect(selectPreviousSong(songs, "b", "recursive", [], -1)?.songPath).toBe("a");
+  expect(selectTrack(songs, "b", "recursive", ["a", "b", "c"], 0, 1).song?.songPath).toBe("b");
+  expect(selectTrack(songs, "b", "recursive", [], -1, -1).song?.songPath).toBe("a");
 });
 
 test("random navigation avoids the current song and follows visited history", () => {
-  expect(selectNextSong(songs, "b", "random", [], -1, 0)?.songPath).toBe("a");
-  expect(selectNextSong(songs, "b", "random", ["a", "b", "c"], 1)?.songPath).toBe("c");
-  expect(selectPreviousSong(songs, "c", "random", ["a", "b", "c"], 2)?.songPath).toBe("b");
-  expect(selectPreviousSong(songs, "c", "random", [], -1)?.songPath).toBe("b");
+  const shuffled = selectTrack(songs, "b", "random", [], -1, 1);
+  expect(shuffled.song?.songPath === "a" || shuffled.song?.songPath === "c").toBe(true);
+  expect(shuffled.append).toBe(true);
+  expect(shuffled.retrace).toBe(false);
+  expect(selectTrack(songs, "b", "random", ["a", "b", "c"], 1, 1).song?.songPath).toBe("c");
+  expect(selectTrack(songs, "c", "random", ["a", "b", "c"], 2, -1).song?.songPath).toBe("b");
+  expect(selectTrack(songs, "c", "random", [], -1, -1).song?.songPath).toBe("b");
 });
 
 test("navigation safely handles an empty library and a one-song shuffle", () => {
-  expect(selectNextSong([], null, "inOrder", [], -1)).toBe(null);
-  expect(selectPreviousSong([], null, "random", [], -1)).toBe(null);
-  expect(selectNextSong(songs.slice(0, 1), "a", "random", [], -1)?.songPath).toBe("a");
+  expect(selectTrack([], null, "inOrder", [], -1, 1).song).toBe(null);
+  expect(selectTrack([], null, "random", [], -1, -1).song).toBe(null);
+  expect(selectTrack(songs.slice(0, 1), "a", "random", [], -1, 1).song?.songPath).toBe("a");
 });
 
 test("lyrics follow seeks across duplicate timestamps and the ends of a track", () => {

@@ -37,7 +37,7 @@ import type { Page, PlayMode, SongInfo, SortField } from "./types";
 import type { AppSettings } from "zeedle-nsh/native";
 import { sameSongPath, timeLabel } from "./format";
 import { playback } from "./playbackStore";
-import { lyricIndexAt, selectNextSong, selectPreviousSong } from "./playback";
+import { lyricIndexAt, selectTrack } from "./playback";
 import { closeWindow } from "./window";
 
 const contentCornerStyle = {
@@ -240,13 +240,17 @@ function AppWindow() {
   }
 
   function stepTrack(direction: -1 | 1) {
-    const select = direction === 1 ? selectNextSong : selectPreviousSong;
-    const song = select(songs(), current()?.songPath ?? null, mode(), history, historyIndex);
-    if (!song) return;
-    const index = historyIndex + direction;
-    const retracing = mode() === "random" && history[index] === song.songPath;
-    if (retracing) historyIndex = index;
-    playSong(song, !retracing && (direction === -1 || mode() !== "recursive"));
+    const step = selectTrack(
+      songs(),
+      current()?.songPath ?? null,
+      mode(),
+      history,
+      historyIndex,
+      direction,
+    );
+    if (!step.song) return;
+    if (step.retrace) historyIndex += direction;
+    playSong(step.song, step.append);
   }
 
   const playNext = () => stepTrack(1);

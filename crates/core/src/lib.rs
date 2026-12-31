@@ -3,6 +3,7 @@ pub mod config;
 pub mod library;
 pub mod logger;
 pub mod metadata;
+pub mod playback;
 pub mod spectrum;
 
 /// Match the AppUserModelID on the installed Windows shortcuts before creating windows.

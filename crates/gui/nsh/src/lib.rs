@@ -251,12 +251,58 @@ impl From<&shared::SongInfo> for SongInfo {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct TrackStep {
+    pub index: i32,
+    pub retrace: bool,
+    pub append: bool,
+}
+
 /// Rust-backed music library, tag reader and rodio audio engine.
 #[module]
 pub struct Music;
 
 #[module]
 impl Music {
+    /// Indices refer to the queue supplied by the view. A negative index means no track.
+    #[must_use]
+    pub fn select_track(
+        len: i32,
+        current: i32,
+        mode: config::PlayMode,
+        forward: bool,
+        neighbor: i32,
+    ) -> TrackStep {
+        use zeedle_core::{
+            config::PlayMode,
+            playback::{self, History},
+        };
+        let mode = match mode {
+            config::PlayMode::InOrder => PlayMode::InOrder,
+            config::PlayMode::Random => PlayMode::Random,
+            config::PlayMode::Recursive => PlayMode::Recursive,
+        };
+        let step = playback::select(
+            usize::try_from(len).unwrap_or_default(),
+            usize::try_from(current).ok(),
+            mode,
+            forward,
+            usize::try_from(neighbor).ok(),
+        );
+        step.map_or(
+            TrackStep {
+                index: -1,
+                retrace: false,
+                append: false,
+            },
+            |step| TrackStep {
+                index: step.index as i32,
+                retrace: step.history == History::Retrace,
+                append: step.history == History::Append,
+            },
+        )
+    }
+
     /// NSH bundles only imports inside its app directory. Embed shared SVGs via Rust.
     #[must_use]
     #[expect(clippy::needless_pass_by_value, reason = "NSH module arguments are owned")]

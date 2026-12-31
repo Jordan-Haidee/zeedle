@@ -71,6 +71,32 @@ impl Backend {
         });
     }
 
+    #[qslot]
+    fn select_track(
+        &self,
+        len: i32,
+        current: i32,
+        mode: String,
+        forward: bool,
+        neighbor: i32,
+    ) -> Value {
+        use zeedle_core::playback::{self, History};
+        let step = playback::select(
+            usize::try_from(len).unwrap_or_default(),
+            usize::try_from(current).ok(),
+            playback::mode(&mode),
+            forward,
+            usize::try_from(neighbor).ok(),
+        );
+        step.map_or(Value::Null, |step| {
+            json!({
+                "index": step.index,
+                "retrace": step.history == History::Retrace,
+                "append": step.history == History::Append
+            })
+        })
+    }
+
     // Offscreen fixtures use the same ordering and search as a real scan.
     #[qslot]
     fn preview_songs(&self, data: String) -> Value {

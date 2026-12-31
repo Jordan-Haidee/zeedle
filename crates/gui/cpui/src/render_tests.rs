@@ -206,8 +206,7 @@ fn renders_readme_screenshots() {
         app.playback.position = position;
         app.playback.duration = love_story.duration_secs;
         app.playback.spectrum = spectrum.to_vec();
-        app.history = vec![love_story.song_path.clone()];
-        app.history_index = 0;
+        app.history = love_story.song_path.clone().into();
         app
     };
 

@@ -70,9 +70,7 @@ impl State {
     pub fn load(&mut self, i: usize, play: bool, record: bool, tx: &mut Tx) {
         let path = self.songs[i].song_path.clone();
         if record {
-            self.history.truncate(self.cursor);
-            self.history.push(path.clone());
-            self.cursor = self.history.len()
+            self.history.record(path.clone());
         }
         self.cfg.current_song_path = Some(path.clone().into());
         self.current = Some(i);
@@ -116,59 +114,14 @@ impl State {
             self.load(i, true, self.current.is_none(), tx)
         }
     }
-    fn next(&self, forward: bool) -> Option<(usize, Option<usize>)> {
-        let count = self.order.len();
-        if count == 0 {
-            return None;
-        }
-        if self.cfg.play_mode == PlayMode::Random {
-            let cursor = if forward {
-                Some(self.cursor + 1)
-            } else {
-                self.cursor.checked_sub(1)
-            };
-            if let Some(c) = cursor
-                && c > 0
-                && let Some(path) = self.history.get(c - 1)
-                && let Some(i) = self.songs.iter().position(|s| s.song_path == *path)
-            {
-                return Some((i, Some(c)));
-            }
-            if forward {
-                let mut n = rand::random_range(
-                    0..(count - usize::from(count > 1 && self.current.is_some())),
-                );
-                if count > 1 && self.current.is_some_and(|i| n >= i) {
-                    n += 1
-                }
-                return Some((n, None));
-            }
-        }
-        if forward
-            && self.cfg.play_mode == PlayMode::Recursive
-            && let Some(i) = self.current
-        {
-            return Some((i, None));
-        }
-        let index = self.order.iter().position(|&v| Some(v) == self.current);
-        let next = if forward {
-            index.map_or(0, |i| (i + 1) % count)
-        } else {
-            (index.unwrap_or(0) + count - 1) % count
-        };
-        Some((self.order[next], None))
-    }
     pub fn step(&mut self, forward: bool, tx: &mut Tx) {
-        if let Some((i, cursor)) = self.next(forward) {
-            if let Some(c) = cursor {
-                self.cursor = c
-            }
-            self.load(
-                i,
-                true,
-                cursor.is_none() && (!forward || self.cfg.play_mode != PlayMode::Recursive),
-                tx,
-            )
+        let current = self.order.iter().position(|&i| Some(i) == self.current);
+        if let Some(step) =
+            self.history.navigate(self.order.len(), current, self.cfg.play_mode, forward, |path| {
+                self.order.iter().position(|&i| self.songs[i].song_path == *path)
+            })
+        {
+            self.load(self.order[step.index], true, step.history == History::Append, tx);
         }
     }
     pub fn seek_to(&mut self, p: f32, tx: &mut Tx) {

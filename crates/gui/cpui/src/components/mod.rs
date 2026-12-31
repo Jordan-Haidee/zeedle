@@ -1,7 +1,6 @@
 //! Reusable components and the app's own widgets.
 
 pub mod icons;
-pub mod playback;
 pub mod player;
 pub mod sidebar;
 pub mod song_list;

@@ -7,7 +7,10 @@ use std::{
 };
 
 use cpui::{AppControl, Appearance, Bitmap, Ui, Waker, Window};
-use zeedle_core::audio::{self, PlaybackState};
+use zeedle_core::{
+    audio::{self, PlaybackState},
+    playback::{History, PlayHistory},
+};
 
 use crate::{
     config::Config,
@@ -75,8 +78,7 @@ pub struct App {
     pub gallery_offset: f32,
     pub gallery_offset_restored: bool,
     pub page_error: String,
-    pub history: Vec<String>,
-    pub history_index: i32,
+    pub history: PlayHistory<String>,
     pub edit: EditState,
     pub delete_target: Option<SongInfo>,
     /// The worker's count of finished tracks as last seen; a change advances the playlist.
@@ -173,8 +175,7 @@ impl App {
             seek_preview: None,
             seek_preview_at: None,
             page_error: String::new(),
-            history: Vec::new(),
-            history_index: -1,
+            history: PlayHistory::default(),
             edit: EditState::default(),
             delete_target: None,
             completed_tracks: None,
@@ -470,9 +471,7 @@ impl App {
         self.seek_preview_at = Some(Instant::now());
         self.page_error.clear();
         if add_history {
-            self.history.truncate((self.history_index + 1).max(0) as usize);
-            self.history.push(song.song_path.clone());
-            self.history_index = self.history.len() as i32 - 1;
+            self.history.record(song.song_path.clone());
         }
         if self.audio_enabled {
             audio::play(song.song_path.clone(), true);
@@ -484,65 +483,23 @@ impl App {
     }
 
     pub fn play_next(&mut self) {
-        let next_history_index = self.history_index + 1;
-        let next_history_song = self
-            .songs
-            .iter()
-            .find(|song| {
-                self.history
-                    .get(next_history_index as usize)
-                    .is_some_and(|path| same_song_path(&song.song_path, path))
-            })
-            .cloned();
-        let song = crate::components::playback::select_next_song(
-            &self.songs,
-            self.current.as_ref().map(|song| song.song_path.as_str()),
-            self.mode,
-            &self.history,
-            self.history_index,
-            fastrand(),
-        );
-        let Some(song) = song else {
-            return;
-        };
-        if self.mode == PlayMode::Random
-            && next_history_song.as_ref().is_some_and(|next| next.song_path == song.song_path)
-        {
-            self.history_index = next_history_index;
-            self.play_song(&song, false);
-            return;
-        }
-        self.play_song(&song, self.mode != PlayMode::Recursive);
+        self.step(true);
     }
 
     pub fn play_previous(&mut self) {
-        let previous_history_index = self.history_index - 1;
-        let previous_history_song = (previous_history_index >= 0)
-            .then(|| {
-                self.history
-                    .get(previous_history_index as usize)
-                    .and_then(|path| {
-                        self.songs.iter().find(|song| same_song_path(&song.song_path, path))
-                    })
-                    .cloned()
-            })
-            .flatten();
-        if self.mode == PlayMode::Random
-            && let Some(previous) = previous_history_song
+        self.step(false);
+    }
+
+    fn step(&mut self, forward: bool) {
+        let locate =
+            |path: &str| self.songs.iter().position(|song| same_song_path(&song.song_path, path));
+        let current = self.current.as_ref().map(|song| song.song_path.as_str()).and_then(locate);
+        if let Some(step) =
+            self.history
+                .navigate(self.songs.len(), current, self.mode, forward, |path| locate(path))
         {
-            self.history_index = previous_history_index;
-            self.play_song(&previous, false);
-            return;
-        }
-        let song = crate::components::playback::select_previous_song(
-            &self.songs,
-            self.current.as_ref().map(|song| song.song_path.as_str()),
-            self.mode,
-            &self.history,
-            self.history_index,
-        );
-        if let Some(song) = song {
-            self.play_song(&song, true);
+            let song = self.songs[step.index].clone();
+            self.play_song(&song, step.history == History::Append);
         }
     }
 
@@ -879,28 +836,6 @@ pub fn search_indices(songs: &[SongInfo], raw_query: &str) -> Vec<u32> {
     zeedle_core::library::search_indices(songs, raw_query).into_iter().map(|i| i as u32).collect()
 }
 
-/// A random value in `0..1`; the reference uses `Math.random`.
-pub fn fastrand() -> f32 {
-    use std::cell::Cell;
-    thread_local! {
-        static SEED: Cell<u64> = const { Cell::new(0) };
-    }
-    SEED.with(|seed| {
-        let mut state = seed.get();
-        if state == 0 {
-            state = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(0x9e3779b97f4a7c15, |d| d.as_nanos() as u64)
-                | 1;
-        }
-        state ^= state << 13;
-        state ^= state >> 7;
-        state ^= state << 17;
-        seed.set(state);
-        (state >> 40) as f32 / (1u64 << 24) as f32
-    })
-}
-
 /// The metadata editor's fields, filled from a song.
 pub fn load_editor(song: &SongInfo) -> EditState {
     let metadata: EditorMetadata = library::editor_metadata(std::path::Path::new(&song.song_path));
@@ -1023,8 +958,7 @@ impl App {
             gallery_offset: 0.0,
             gallery_offset_restored: true,
             page_error: String::new(),
-            history: vec![songs[0].song_path.clone()],
-            history_index: 0,
+            history: songs[0].song_path.clone().into(),
             edit: EditState::default(),
             delete_target: None,
             completed_tracks: Some(0),
@@ -1148,6 +1082,25 @@ mod tests {
             "the config is written exactly once, on exit"
         );
         let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn navigation_records_plays_and_retraces_after_a_mode_switch() {
+        use crate::types::PlayMode;
+
+        let mut app = App::fixture();
+        app.play_previous();
+        assert_eq!(app.current.as_ref().unwrap().song_path, app.songs.last().unwrap().song_path);
+        app.play_next();
+        assert_eq!(app.current.as_ref().unwrap().song_path, app.songs.first().unwrap().song_path);
+        app.mode = PlayMode::Recursive;
+        app.play_next();
+        assert_eq!(app.current.as_ref().unwrap().song_path, app.songs.first().unwrap().song_path);
+        app.mode = PlayMode::Random;
+        app.play_previous();
+        assert_eq!(app.current.as_ref().unwrap().song_path, app.songs.last().unwrap().song_path);
+        app.play_next();
+        assert_eq!(app.current.as_ref().unwrap().song_path, app.songs.first().unwrap().song_path);
     }
 
     #[test]

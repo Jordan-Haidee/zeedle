@@ -13,7 +13,6 @@ dark-light = "2"
 image = "0.25.8"
 lofty = "0.24.0"
 log = "0.4.28"
-rand = "0.9.2"
 rfd = "0.15"
 serde = { version = "1.0.223", features = ["derive"] }
 single-instance = "0.3.3"

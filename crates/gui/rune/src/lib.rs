@@ -21,7 +21,11 @@ use rune::{
     TrayItem, TraySpec, Tx,
 };
 use types::*;
-use zeedle_core::{audio, spectrum};
+use zeedle_core::{
+    audio,
+    playback::{History, PlayHistory},
+    spectrum,
+};
 
 const COVER: &[u8] = zeedle_assets::COVER_PNG;
 fn pixels(bytes: &[u8]) -> Option<Pixels> {
@@ -67,8 +71,7 @@ struct State {
     loading: bool,
     pulse: f32,
     query: TextEdit,
-    history: Vec<String>,
-    cursor: usize,
+    history: PlayHistory<String>,
     lyrics: Vec<LyricItem>,
     last_line: Option<usize>,
     manual_until: f64,
@@ -114,8 +117,7 @@ impl State {
             loading: false,
             pulse: 0.,
             query: TextEdit::new(""),
-            history: vec![],
-            cursor: 0,
+            history: PlayHistory::default(),
             lyrics: vec![],
             last_line: None,
             manual_until: 0.,
