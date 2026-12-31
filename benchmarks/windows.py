@@ -18,6 +18,7 @@ user = c.windll.user32
 user.SetProcessDPIAware()
 callback = c.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
 clock = time.perf_counter
+ICED = {"iced-wgpu": "wgpu", "iced-tiny-skia": "tiny-skia"}
 GUIS = ["slint", "cpui", "gpui", "qt", "rune", "nsh"]
 
 
@@ -48,7 +49,7 @@ def client(hwnd):
     return origin.x, origin.y, origin.x + rect.right, origin.y + rect.bottom
 
 
-def fit(hwnd):
+def fit(hwnd, activate=True):
     scale = user.GetDpiForWindow(hwnd) / 96
     x, y, r, b = client(hwnd)
     frame = w.RECT()
@@ -56,8 +57,9 @@ def fit(hwnd):
     width = round(900 * scale) + frame.right - frame.left - (r - x)
     height = round(510 * scale) + frame.bottom - frame.top - (b - y)
     user.SetWindowPos(hwnd, 0, (user.GetSystemMetrics(0) - width) // 2,
-                      (user.GetSystemMetrics(1) - height) // 2, width, height, 0)
-    user.SetForegroundWindow(hwnd)
+                      (user.GetSystemMetrics(1) - height) // 2, width, height, 0 if activate else 0x14)
+    if activate:
+        user.SetForegroundWindow(hwnd)
 
 
 def meters(process):
@@ -96,7 +98,8 @@ def measure(process, audio):
 
 
 def trial(gui, args, folder, run):
-    exe = args.root / ("zeedle-" + gui) / ("zeedle.exe" if gui == "slint" else f"zeedle-{gui}.exe")
+    frontend = "iced" if gui in ICED else gui
+    exe = args.root / ("zeedle-" + frontend) / ("zeedle.exe" if gui == "slint" else f"zeedle-{frontend}.exe")
     if any(p.info["name"] == exe.name for p in psutil.process_iter(["name"])):
         raise RuntimeError("Close existing " + exe.name)
     config = folder / "config.toml"
@@ -117,9 +120,15 @@ gallery_viewport_y = 0.0
 close_to_tray = false
 """, encoding="utf-8")
     env = dict(os.environ, ZEEDLE_CONFIG_PATH=str(config))
+    startup = None
+    if gui in ICED:
+        env["ICED_BACKEND"] = ICED[gui]
+        startup = subprocess.STARTUPINFO()
+        startup.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+        startup.wShowWindow = 4  # SW_SHOWNOACTIVATE
     hwnd = None
     start = clock()
-    proc = subprocess.Popen([str(exe)], cwd=exe.parent, env=env)
+    proc = subprocess.Popen([str(exe)], cwd=exe.parent, env=env, startupinfo=startup)
     try:
         while not (hwnd := window(proc.pid)):
             if proc.poll() is not None or clock()-start > 20:
@@ -127,7 +136,7 @@ close_to_tray = false
             time.sleep(0.005)
         ms = round(1000*(clock()-start), 1)
         process = psutil.Process(proc.pid)
-        fit(hwnd)
+        fit(hwnd, activate=gui not in ICED)
         time.sleep(3)
         x, y, r, b = client(hwnd)
         if run == 0:
@@ -144,7 +153,7 @@ close_to_tray = false
                 raise RuntimeError("No audio signal")
             time.sleep(0.05)
         stats = measure(process, audio)
-        if args.screens and user.GetAncestor(user.WindowFromPoint(w.POINT((x+r)//2, (y+b)//2)), 2) == hwnd:
+        if args.screens and gui not in ICED and user.GetAncestor(user.WindowFromPoint(w.POINT((x+r)//2, (y+b)//2)), 2) == hwnd:
             ImageGrab.grab(bbox=client(hwnd)).save(args.screens / f"{gui}-{run}.png")
         result = dict(gui=gui, run=run, startup_ms=ms, width=r-x, height=b-y,
                     dpi=user.GetDpiForWindow(hwnd), **stats)
@@ -166,9 +175,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("track", type=Path)
     parser.add_argument("--root", type=Path, default=Path("F:/"))
-    parser.add_argument("--guis", nargs="+", choices=GUIS, default=GUIS)
+    parser.add_argument("--guis", nargs="+", choices=[*GUIS, *ICED], default=GUIS)
     parser.add_argument("--runs", type=int, nargs="+", default=[0,1,2,3])
-    parser.add_argument("--screens", type=Path)
+    parser.add_argument("--screens", type=Path, help="Desktop captures for non-Iced frontends only")
     args = parser.parse_args()
     args.track = args.track.resolve(strict=True)
     with tempfile.TemporaryDirectory() as temp:

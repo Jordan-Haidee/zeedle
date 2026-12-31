@@ -1,4 +1,51 @@
-# Zeedle GUI benchmark (Windows, 0.8.0)
+# Zeedle GUI benchmark (Windows)
+
+## Iced 0.8.3 software renderer comparison
+
+Two Windows x64 Release builds used the same Zeedle source with the idle
+and tray optimizations. The baseline used the local glyph-cache patch from
+177ac91. The candidate used [Ferroiced 6e81dd64](https://github.com/FerroApps/ferroiced/commit/6e81dd64604bd052691a5fa5c58762e6c9d2773a).
+Both kept the top-level iced crate at 0.14.0 and used tiny-skia only.
+
+| Build | Startup median (ms) | Startup runs (ms) | CPU runs (% of machine) | Mean CPU | Mean working set (MiB) |
+| --- | ---: | --- | --- | ---: | ---: |
+| Local patch | 129.6 | 125.0, 129.6, 139.6 | 1.708, 1.337, 1.952 | 1.666% | 34.31 |
+| Ferroiced | 121.4 | 120.2, 124.9, 121.4 | 0.586, 0.488, 0.595 | 0.556% | 34.82 |
+
+The harness used `--guis iced-tiny-skia` with separate build directories
+and the same FLAC and settings described below. After one warm-up per
+build, the three pairs alternated order, starting with the local patch.
+All 480 audio checks passed at 1078 × 611 pixels. Mean process CPU fell
+by 66.6% during gallery playback with spectrum enabled. This run did
+not measure scrolling, frame times or GPU use.
+
+## Iced 0.8.3 backend comparison
+
+Both backends used the same installed Windows x64 `zeedle-iced-wgpu` build
+from commit `740ddba`. The log identified Intel UHD Graphics with Vulkan
+for WGPU. The install path was `F:\zeedle-iced`.
+
+| Backend | Startup median (ms) | Startup runs (ms) | Mean CPU (% of machine) | Mean working set (MiB) |
+| --- | ---: | --- | ---: | ---: |
+| WGPU | 933.1 | 975.7, 903.7, 933.1 | 0.455 | 175.35 |
+| tiny-skia | 121.3 | 122.1, 121.3, 120.5 | 1.529 | 35.91 |
+
+Run on the i5-10300H with the same FLAC, playback settings and sampling
+method described below. Each pair ran WGPU first. Warm-up launches took
+1382.1 and 118.2 ms respectively and were excluded. All six trials used
+1078 × 611 physical pixels at 115 DPI and passed 80/80 audio checks with
+the same track and no child processes. The harness avoids requesting focus
+for Iced and skips desktop captures. GPU memory, power and frame times were
+not measured. The six other frontends below were measured on an older release.
+
+To reproduce both rows, install the dual-backend `zeedle-iced-wgpu` package
+from release 0.8.3. With a tiny-skia-only build, use `--guis iced-tiny-skia`.
+
+```sh
+python -B benchmarks/windows.py audios/爱情转移.flac --guis iced-wgpu iced-tiny-skia
+```
+
+## Original comparison (0.8.0)
 
 Zeedle is a fast, native local music player built on a shared Rust core. It is
 also a hands-on, non-exhaustive benchmark of current Rust GUI stacks: the same
