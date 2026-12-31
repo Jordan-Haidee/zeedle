@@ -98,6 +98,13 @@
       "skillPath": "skills/rune/SKILL.md",
       "source": "anomalyco/rune",
       "sourceType": "github"
+    },
+    "iced-rs": {
+      "commit": "e05ff449c9b364c3e74811ac53d5d759b6e02201",
+      "computedHash": "9bb7773ed4db14909d21544e4bbe712dc4e27d0a6fb50b1e1c2ad612aea55796",
+      "skillPath": "skills/iced-rs/SKILL.md",
+      "source": "vanillagreencom/kendex",
+      "sourceType": "github"
     }
   }
 }
