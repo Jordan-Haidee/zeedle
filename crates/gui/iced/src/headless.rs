@@ -10,7 +10,6 @@ fn fixture() -> Player {
     p.config.show_spectrum = true;
     p.config.sidebar_expanded = false;
     p.config.sort_key = "BySongName".into();
-    p.viewport_width = 900.;
     p.viewport_height = 510.;
     p.state.duration = 236.;
     p.state.position = 13.;

@@ -243,13 +243,14 @@ pub fn search(s: &State, t: Theme) -> El {
             .child(list(s, t, true))
     }
 }
-pub fn lyrics(s: &State, t: Theme, w: f32, h: f32) -> El {
+pub fn lyrics(s: &State, t: Theme, w: f32, _h: f32) -> El {
     let width = if s.lyrics.is_empty() {
         w
     } else {
         w * 0.3
     };
-    let size = (h * 0.4).min(width - 32.);
+    // Fixed-size artwork in all GUIs (no scaling with the window).
+    let size = 188.;
     let mut art = col()
         .key("lyrics-artwork")
         .w(width)

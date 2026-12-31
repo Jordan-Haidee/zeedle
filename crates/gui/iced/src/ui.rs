@@ -469,22 +469,9 @@ impl Player {
     }
     fn lyrics(&self, c: Colors) -> View<'_> {
         let has_lines = !self.details.lines.is_empty();
-        // NSH measures the pane and caps the artwork at 40% of its height and
-        // the artwork column width minus 32px of padding. The pane here is
-        // everything below the 40px title bar (no player panel on this page).
-        let sidebar_w = self.sidebar_state().0;
-        let content_w = (self.viewport_width - sidebar_w).max(0.);
-        let column_w = if has_lines {
-            content_w * 0.3
-        } else {
-            content_w
-        };
-        let mut art_size =
-            ((self.viewport_height - 40.).max(0.) * 0.4).min((column_w - 32.).max(0.));
-        if self.viewport_width <= 0. || self.viewport_height <= 0. {
-            art_size = 194.;
-        }
-        let art = container(self.artwork(art_size, 8., ContentFit::Contain)).style(move |_| {
+        // Fixed 188px artwork in all GUIs (no scaling with the window), in a
+        // column padded 16px on both sides.
+        let art = container(self.artwork(188., 8., ContentFit::Contain)).style(move |_| {
             container::Style {
                 border: border::rounded(8),
                 shadow: iced::Shadow {
@@ -511,9 +498,26 @@ impl Player {
                 .spacing(4)
                 .align_x(Center);
         let info_box: View<'_> = if has_lines {
-            container(info).center_x(FillPortion(3)).center_y(Fill).into()
+            container(info)
+                .padding(iced::Padding {
+                    top: 0.,
+                    right: 16.,
+                    bottom: 0.,
+                    left: 16.,
+                })
+                .center_x(FillPortion(3))
+                .center_y(Fill)
+                .into()
         } else {
-            container(info).center(Fill).into()
+            container(info)
+                .padding(iced::Padding {
+                    top: 0.,
+                    right: 16.,
+                    bottom: 0.,
+                    left: 16.,
+                })
+                .center(Fill)
+                .into()
         };
         let mut body = row![info_box];
         if has_lines {

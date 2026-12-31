@@ -78,7 +78,6 @@ struct Player {
     hover: Option<usize>,
     preview: Option<f32>,
     search_y: f32,
-    viewport_width: f32,
     viewport_height: f32,
     last_auto_lyric: usize,
     lyrics_last_offset: Option<f32>,
@@ -107,7 +106,7 @@ enum Message {
     Page(i32),
     Scrolled(bool, f32),
     LyricsScrolled(f32),
-    Resized(f32, f32),
+    Resized(f32),
     Expand,
     Theme,
     Follow,
@@ -239,7 +238,7 @@ impl Player {
     fn subscription(&self) -> Subscription<Message> {
         use keyboard::key::Named;
         Subscription::batch([
-            window::resize_events().map(|(_, size)| Message::Resized(size.width, size.height)),
+            window::resize_events().map(|(_, size)| Message::Resized(size.height)),
             window::close_requests().map(|_| Message::Close),
             iced::time::every(Duration::from_millis(if self.sidebar_anim.is_some() {
                 16
@@ -433,10 +432,7 @@ impl Player {
                     self.last_auto_lyric = 0;
                 }
             }
-            Message::Resized(width, height) => {
-                self.viewport_width = width;
-                self.viewport_height = height;
-            }
+            Message::Resized(height) => self.viewport_height = height,
             Message::Page(page) => {
                 self.config.current_page = page;
                 self.hover = None;

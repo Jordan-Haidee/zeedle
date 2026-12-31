@@ -9,9 +9,8 @@ use crate::{app::App, theme::LYRIC_ROW_HEIGHT, types::Page};
 impl App {
     pub fn lyrics_page(&mut self, ui: &mut Ui<'_>) {
         let p = Self::palette(ui);
-        let panel_height = ui.local("lyrics-panel-height", || 470.0_f32);
-        let artwork_width = ui.local("lyrics-artwork-width", || 0.0_f32);
-        let album_size = (panel_height * 0.4).min((artwork_width - 32.0).max(0.0));
+        // Fixed-size artwork in all GUIs (no scaling with the window).
+        let album_size = 188.0_f32;
         let has_lyrics = !self.lyrics.is_empty();
         let active = self.lyric_index_at(self.position());
         let art = self.art.clone();
@@ -26,12 +25,11 @@ impl App {
         let artist_label = format!("{} {}", self.t("Artist:"), artist);
         let title_label = format!("{} {}", self.t("Title:"), title);
 
-        let mut measured_artwork = artwork_width;
         let response = ui
             .row()
             .fill()
             .children_with_response(|ui| {
-                let artwork = ui
+                let _artwork = ui
                     .column()
                     .w(Sizing::Percent(if has_lyrics {
                         0.3
@@ -72,7 +70,6 @@ impl App {
                         });
                     })
                     .1;
-                measured_artwork = artwork.rect().w;
 
                 if has_lyrics {
                     // The list is virtual: `show` builds only the rows near
@@ -131,8 +128,6 @@ impl App {
             })
             .1;
 
-        ui.local_mut("lyrics-artwork-width", || 0.0_f32, |value| *value = measured_artwork);
-        ui.local_mut("lyrics-panel-height", || 470.0_f32, |value| *value = response.rect().h);
         if response.double_clicked() {
             self.navigate_to_page(Page::Gallery);
         }

@@ -2025,28 +2025,19 @@ impl AppView {
                 github,
             )))
     }
-    fn render_lyrics(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render_lyrics(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let foreground = cx.theme().foreground;
         let primary = cx.theme().primary;
         let song_hover = cx.theme().list_hover;
         let active = lyrics::active_index(&self.lyrics, self.position_seconds);
         let has_lyrics = !self.lyrics.is_empty();
-        let viewport = window.viewport_size();
-        let content_width = (viewport.width.as_f32()
-            - if self.expanded {
-                200.0
-            } else {
-                54.0
-            })
-        .max(0.0);
-        let content_height = (viewport.height.as_f32() - 40.0).max(0.0);
         let artwork_column_fraction = if has_lyrics {
             0.30
         } else {
             1.0
         };
-        let artwork_size =
-            (content_height * 0.4).min((content_width * artwork_column_fraction - 32.0).max(0.0));
+        // Fixed-size artwork in all GUIs (no scaling with the window).
+        let artwork_size = 188.0;
         let (artist, title) = self.current_song().map_or_else(
             || (self.t("Unknown"), self.t("No song")),
             |song| (song.artist.clone(), song.title.clone()),
@@ -4081,9 +4072,7 @@ mod ui_tests {
     }
 
     #[gpui_kit::test]
-    async fn lyrics_artwork_uses_reference_column_size_and_centers_the_track_block(
-        cx: &mut TestAppContext,
-    ) {
+    async fn lyrics_artwork_uses_fixed_size_and_centers_the_track_block(cx: &mut TestAppContext) {
         cx.update(gpui_kit::init);
         let (handle, _) = cx
             .update(|cx| {
@@ -4099,8 +4088,8 @@ mod ui_tests {
             let album = window.find("lyrics-album-art").bounds();
             let metadata = window.find("lyrics-track-meta").bounds();
             assert!((artwork.size.width.as_f32() - 210.0).abs() < 1.0);
-            assert!((album.size.width.as_f32() - 178.0).abs() < 1.0);
-            assert!((album.size.height.as_f32() - 178.0).abs() < 1.0);
+            assert!((album.size.width.as_f32() - 188.0).abs() < 1.0);
+            assert!((album.size.height.as_f32() - 188.0).abs() < 1.0);
             assert!((album.center().x.as_f32() - artwork.center().x.as_f32()).abs() < 1.0);
             let group_center = f32::midpoint(album.origin.y.as_f32(), metadata.bottom().as_f32());
             assert!(

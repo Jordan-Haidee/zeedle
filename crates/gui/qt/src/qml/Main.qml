@@ -1009,10 +1009,11 @@ ApplicationWindow {
                                 Item {
                                     width: win.lyrics.length ? parent.width * 0.3 : parent.width
                                     height: parent.height
+                                    // Fixed 188px artwork (no scaling), centered in its column.
                                     Column {
                                         anchors.centerIn: parent
-                                        width: Math.min(parent.width - 32, parent.height * 0.4)
-                                        spacing: 8
+                                        width: 188
+                                        spacing: 4
                                         Item {
                                             width: parent.width
                                             height: parent.width

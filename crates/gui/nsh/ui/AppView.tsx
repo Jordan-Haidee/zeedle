@@ -852,28 +852,23 @@ function AppWindow() {
   }
 
   function LyricsPage() {
-    const panelHeight = signal(470);
-    const artworkColumnWidth = signal(0);
-    const albumSize = () => Math.min(panelHeight() * 0.4, Math.max(0, artworkColumnWidth() - 32));
     const initialLyricIndex = () => Math.max(0, activeLyric() - 5);
     return (
       <View
         testID="screen-2"
         onPress={(event) => navigateOnDoubleClick(event, 0)}
-        onLayout={(event) => panelHeight.set(event.bounds.size.height)}
         class="flex-1 min-h-0 flex-row"
       >
         <View
           testID="lyrics-artwork"
-          onLayout={(event) => artworkColumnWidth.set(event.bounds.size.width)}
           class="items-center justify-center gap-1 px-4"
           style={{ width: lyrics().length ? "30%" : "100%" }}
         >
           <View
             class="overflow-hidden rounded-lg"
             style={{
-              width: albumSize(),
-              height: albumSize(),
+              width: 188,
+              height: 188,
               boxShadow: `0 0 8px ${shadowColor()}`,
             }}
           >
