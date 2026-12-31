@@ -1,6 +1,9 @@
 use std::{
     path::PathBuf,
-    sync::Arc,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, Instant},
 };
 
@@ -18,6 +21,37 @@ use zeedle_core::{
 
 type Config = Settings<String, String>;
 
+// Coalesce worker updates between UI polls. A paused player normally has no work.
+static AUDIO_CHANGED: AtomicBool = AtomicBool::new(false);
+
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+enum Refresh {
+    Animation,
+    Spectrum,
+    Progress,
+    Idle,
+    Tray(u32),
+}
+
+impl Refresh {
+    fn interval(self) -> Duration {
+        Duration::from_millis(match self {
+            Self::Animation => 16,
+            Self::Spectrum => 80,
+            Self::Progress => 160,
+            Self::Idle | Self::Tray(_) => 250,
+        })
+    }
+
+    fn needs_tick(self) -> bool {
+        match self {
+            Self::Idle => AUDIO_CHANGED.swap(false, Ordering::Relaxed),
+            Self::Tray(completed) => audio::completion_count() != completed,
+            _ => true,
+        }
+    }
+}
+
 pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     zeedle_core::logger::init_default_logger(None);
     zeedle_core::set_app_identity("dev.zeedle.iced");
@@ -29,6 +63,8 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             .title("Zeedle Iced")
             .settings(iced::Settings {
                 id: Some("dev.zeedle.iced".into()),
+                antialiasing: false,
+                vsync: true,
                 ..Default::default()
             })
             .window(window::Settings {
@@ -91,8 +127,8 @@ struct Player {
     sidebar_anim: Option<SidebarAnim>,
     maximized: bool,
     title_hover: Option<u8>,
-    system_ticks: u32,
-    last_theme_check: Option<Instant>,
+    tray_initialized: bool,
+    hidden: bool,
 
     config: Config,
     tracks: Arc<Vec<SongInfo>>,
@@ -114,6 +150,7 @@ enum Message {
     Resized(f32),
     Expand,
     Theme,
+    SystemTheme(bool),
     Follow,
     Spectrum,
     Language(&'static str),
@@ -257,26 +294,40 @@ impl Player {
             },
         )
     }
+    fn refresh(&self) -> Refresh {
+        if self.hidden {
+            Refresh::Tray(self.state.completed)
+        } else if self.sidebar_anim.is_some() {
+            Refresh::Animation
+        } else if self.state.paused && self.tray_initialized {
+            Refresh::Idle
+        } else if self.config.show_spectrum {
+            Refresh::Spectrum
+        } else {
+            Refresh::Progress
+        }
+    }
+
     fn subscription(&self) -> Subscription<Message> {
         use keyboard::key::Named;
+        let refresh = self.refresh();
         Subscription::batch([
             window::resize_events().map(|(_, size)| Message::Resized(size.height)),
             window::close_requests().map(|_| Message::Close),
-            // Every Tick costs a full view/layout/draw cycle, so pace it to
-            // what actually changes: sidebar animation at 60fps, the
-            // spectrum at the FFT worker's 80ms analysis interval, progress
-            // at 160ms while playing without it, and a slow 500ms idle
-            // (tray/theme polls) while paused with nothing on screen moving.
-            iced::time::every(Duration::from_millis(if self.sidebar_anim.is_some() {
-                16
-            } else if self.state.paused {
-                500
-            } else if self.config.show_spectrum {
-                80
+            // Filter before dispatch: even a no-op message causes Iced to rebuild the view.
+            iced::time::every(refresh.interval()).with(refresh).filter_map(|(refresh, _)| {
+                (refresh.needs_tick() || tray::has_events()).then_some(Message::Tick)
+            }),
+            if self.config.follow_system_theme && !self.hidden {
+                iced::time::every(Duration::from_secs(1)).with(self.config.light_ui).filter_map(
+                    |(current, _)| {
+                        let light = system_light();
+                        (current != light).then_some(Message::SystemTheme(light))
+                    },
+                )
             } else {
-                160
-            }))
-            .map(|_| Message::Tick),
+                Subscription::none()
+            },
             iced::event::listen_with(|event, status, _| {
                 if status == iced::event::Status::Captured {
                     return None;
@@ -332,6 +383,7 @@ impl Player {
             0.
         };
         player.persist = true;
+        audio::set_waker(Arc::new(|| AUDIO_CHANGED.store(true, Ordering::Relaxed)));
         player.state = audio::snapshot();
         let task = player.update(Message::Folder(Some(folder)));
         (player, task)
@@ -423,11 +475,16 @@ impl Player {
             Message::Dialog(action) => return self.edit(action),
             Message::Drag => return window::latest().and_then(window::drag),
             Message::Close if self.config.close_to_tray && self.tray.is_some() => {
+                self.hidden = true;
+                audio::set_spectrum_enabled(false);
                 return window::latest().and_then(|id| window::set_mode(id, window::Mode::Hidden));
             }
             Message::Close | Message::Quit => return iced::exit(),
             Message::KeepTray => self.config.close_to_tray ^= true,
             Message::Show => {
+                self.hidden = false;
+                audio::set_spectrum_enabled(self.config.show_spectrum);
+                AUDIO_CHANGED.store(true, Ordering::Relaxed);
                 return window::latest().and_then(|id| {
                     Task::batch([
                         window::set_mode(id, window::Mode::Windowed),
@@ -526,13 +583,18 @@ impl Player {
                     self.config.light_ui = system_light();
                 }
             }
+            Message::SystemTheme(light) => {
+                if self.config.follow_system_theme {
+                    self.config.light_ui = light;
+                }
+            }
             Message::Theme => {
                 self.config.follow_system_theme = false;
                 self.config.light_ui ^= true;
             }
             Message::Spectrum => {
                 self.config.show_spectrum ^= true;
-                audio::set_spectrum_enabled(self.config.show_spectrum);
+                audio::set_spectrum_enabled(self.config.show_spectrum && !self.hidden);
             }
             Message::Mode(random) => {
                 self.config.play_mode = if random {
@@ -716,27 +778,19 @@ impl Player {
             }
             Message::Tick => {
                 self.advance_sidebar();
-                if self.system_ticks == 0 && self.persist {
+                if !self.tray_initialized && self.persist {
                     self.tray = tray::Tray::new(self);
                 }
-                self.system_ticks = self.system_ticks.wrapping_add(1);
+                self.tray_initialized = true;
                 if let Some(msg) = self.tray.as_ref().and_then(|t| t.poll(self)) {
                     return self.update(msg);
-                }
-                if self.config.follow_system_theme
-                    && self
-                        .last_theme_check
-                        .is_none_or(|t| t.elapsed() >= Duration::from_millis(950))
-                {
-                    self.last_theme_check = Some(Instant::now());
-                    self.config.light_ui = system_light();
                 }
                 let completed = self.state.completed;
                 audio::snapshot_into(&mut self.state);
                 if self.current.is_some() && self.state.completed != completed {
                     return self.step(true);
                 }
-                if self.config.current_page == 2 {
+                if !self.hidden && self.config.current_page == 2 {
                     return self.autoscroll_lyrics();
                 }
             }
@@ -761,6 +815,22 @@ impl Drop for Player {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn refresh_tracks_visible_work() {
+        let mut p = Player::default();
+        p.tray_initialized = true;
+        assert_eq!(p.refresh(), Refresh::Idle);
+        p.state.paused = false;
+        p.config.show_spectrum = false;
+        assert_eq!(p.refresh(), Refresh::Progress);
+        p.config.show_spectrum = true;
+        assert_eq!(p.refresh(), Refresh::Spectrum);
+        let _ = p.update(Message::Expand);
+        assert_eq!(p.refresh(), Refresh::Animation);
+        p.hidden = true;
+        assert_eq!(p.refresh(), Refresh::Tray(p.state.completed));
+    }
+
     #[test]
     fn queue_wraps() {
         assert_eq!(adjacent(None, 0, true), None);

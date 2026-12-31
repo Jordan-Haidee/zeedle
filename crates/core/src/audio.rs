@@ -440,6 +440,12 @@ pub fn set_spectrum_enabled(enabled: bool) {
     }
 }
 
+/// Poll track completion without copying the spectrum while the UI is hidden.
+#[must_use]
+pub fn completion_count() -> u32 {
+    backend().state.lock().unwrap().completed
+}
+
 /// Copies the worker's state plus the spectrum the FFT worker last wrote
 /// into `out`, reusing its existing allocations instead of cloning the
 /// error string and spectrum buffer on every frame.

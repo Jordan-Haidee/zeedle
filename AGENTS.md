@@ -89,8 +89,7 @@ Instructions for AI coding agents working in this repository.
 - Use iced::application() for application initialization.
 - Use Task instead of legacy Command.
 - Follow Elm Architecture.
-- Use tiny-skia for CPU-only rendering.
-- Do not introduce wgpu unless explicitly required.
+- Default to WGPU with a low-power adapter preference. Keep tiny-skia for CPU fallback and headless tests.
 - Verify APIs against Iced 0.14.0 documentation.
 - Run cargo check after every implementation.
 - Never invent undocumented widget or renderer APIs.

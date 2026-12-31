@@ -5,6 +5,10 @@ use tray_icon::{
 
 use super::{Message, Player};
 
+pub(super) fn has_events() -> bool {
+    !MenuEvent::receiver().is_empty() || !TrayIconEvent::receiver().is_empty()
+}
+
 pub(super) struct Tray {
     _icon: TrayIcon,
     items: [MenuItem; 3],

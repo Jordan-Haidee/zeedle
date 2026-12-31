@@ -9,7 +9,7 @@ license = "MIT"
 unicode-segmentation = "1"
 zeedle-core = { path = "../../core" }
 zeedle-assets = { path = "../assets" }
-iced = { version = "=0.14.0", default-features = false, features = ["tiny-skia", "x11", "wayland", "tokio", "svg", "image-without-codecs", "advanced-shaping", "advanced", "lazy"] }
+iced = { version = "=0.14.0", default-features = false, features = ["wgpu", "tiny-skia", "x11", "wayland", "tokio", "svg", "image-without-codecs", "advanced-shaping", "advanced", "lazy"] }
 tokio = { version = "1", features = ["rt"] }
 rfd = "0.15"
 single-instance = "0.3.3"

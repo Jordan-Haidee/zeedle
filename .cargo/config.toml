@@ -1,6 +1,10 @@
 [unstable]
 codegen-backend = true
 
+[env]
+# Keep Iced simulator snapshots deterministic even on GPU-equipped hosts.
+ICED_TEST_BACKEND = "tiny-skia"
+
 [build]
 rustflags = ["-Zunstable-options", "--jobs-frontend=8"]
 
