@@ -43,10 +43,16 @@ executable=$(plutil -extract CFBundleExecutable raw "$app/Contents/Info.plist")
 lipo "$app/Contents/MacOS/$executable" -verify_arch "$(uname -m)"
 test "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" = "$VERSION"
 ln -s /Applications "$image/Applications"
+# Size the volume from apparent file sizes. The automatic estimate can be
+# too small for a large executable plus the filesystem metadata.
+payload_kib=$(du -Ask "$image" | cut -f1)
+volume_mib=$(( (payload_kib + 1023) / 1024 + 64 ))
 for attempt in 1 2 3; do
-    if hdiutil create -volname "$TITLE" -srcfolder "$image" -ov -format UDZO "$OUTPUT"; then
+    if hdiutil create -volname "$TITLE" -fs HFS+ -size "${volume_mib}m" \
+        -srcfolder "$image" -ov -format UDZO "$OUTPUT"; then
         exit 0
     fi
+    volume_mib=$((volume_mib * 2))
     sleep 5
 done
 exit 1
