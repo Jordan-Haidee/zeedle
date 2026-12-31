@@ -940,15 +940,20 @@ impl Player {
                     .style(move |_| container::background(c.accent.scale_alpha(0.3))),
             );
         }
+        // The clip gives the bars their own layer with fixed bounds. Without
+        // it they share the base layer, whose union bounds jitter as the
+        // tallest bar changes every tick — and a bounds change damages the
+        // whole layer, forcing a full-window re-raster every frame.
         container(column![
             Space::new().height(Fill),
-            row![
+            container(row![
                 Space::new().width(FillPortion(1)),
                 bars.width(FillPortion(2)),
                 Space::new().width(FillPortion(1))
-            ]
+            ])
             .height(60)
             .width(Fill)
+            .clip(true)
         ])
         .width(Fill)
         .height(Fill)

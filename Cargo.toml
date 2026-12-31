@@ -138,61 +138,176 @@ codegen-backend = "llvm"
 opt-level = 3
 debug = false
 debug-assertions = false
+codegen-backend = "llvm"
 
 [profile.dev.package.iced_graphics]
 opt-level = 3
 debug = false
 debug-assertions = false
+codegen-backend = "llvm"
 
 [profile.dev.package.iced_core]
 opt-level = 3
 debug = false
 debug-assertions = false
+codegen-backend = "llvm"
 
 [profile.dev.package.iced_widget]
 opt-level = 3
 debug = false
 debug-assertions = false
+codegen-backend = "llvm"
 
 [profile.dev.package.cosmic-text]
 opt-level = 3
 debug = false
 debug-assertions = false
+codegen-backend = "llvm"
 
 [profile.dev.package.tiny-skia]
 opt-level = 3
 debug = false
 debug-assertions = false
+codegen-backend = "llvm"
 
 [profile.dev.package.resvg]
 opt-level = 3
 debug = false
 debug-assertions = false
+codegen-backend = "llvm"
 
 [profile.dev.package.usvg]
 opt-level = 3
 debug = false
 debug-assertions = false
+codegen-backend = "llvm"
 
 [profile.dev.package.rustybuzz]
 opt-level = 3
 debug = false
 debug-assertions = false
+codegen-backend = "llvm"
 
 [profile.dev.package.iced_program]
 opt-level = 3
 debug = false
 debug-assertions = false
+codegen-backend = "llvm"
 
 [profile.dev.package.iced_winit]
 opt-level = 3
 debug = false
 debug-assertions = false
+codegen-backend = "llvm"
 
 [profile.dev.package.iced_renderer]
 opt-level = 3
 debug = false
 debug-assertions = false
+codegen-backend = "llvm"
+
+# Same for the audio stack: decoding at cranelift/opt0 burns a core fraction
+# during playback in every frontend's dev builds.
+[profile.dev.package.rodio]
+opt-level = 3
+debug = false
+debug-assertions = false
+codegen-backend = "llvm"
+
+[profile.dev.package.cpal]
+opt-level = 3
+debug = false
+debug-assertions = false
+codegen-backend = "llvm"
+
+[profile.dev.package.rustfft]
+opt-level = 3
+debug = false
+debug-assertions = false
+codegen-backend = "llvm"
+
+[profile.dev.package.symphonia]
+opt-level = 3
+debug = false
+debug-assertions = false
+codegen-backend = "llvm"
+
+[profile.dev.package.symphonia-core]
+opt-level = 3
+debug = false
+debug-assertions = false
+codegen-backend = "llvm"
+
+[profile.dev.package.symphonia-bundle-flac]
+opt-level = 3
+debug = false
+debug-assertions = false
+codegen-backend = "llvm"
+
+[profile.dev.package.symphonia-bundle-mp3]
+opt-level = 3
+debug = false
+debug-assertions = false
+codegen-backend = "llvm"
+
+[profile.dev.package.symphonia-codec-aac]
+opt-level = 3
+debug = false
+debug-assertions = false
+codegen-backend = "llvm"
+
+[profile.dev.package.symphonia-codec-pcm]
+opt-level = 3
+debug = false
+debug-assertions = false
+codegen-backend = "llvm"
+
+[profile.dev.package.symphonia-codec-vorbis]
+opt-level = 3
+debug = false
+debug-assertions = false
+codegen-backend = "llvm"
+
+[profile.dev.package.symphonia-format-isomp4]
+opt-level = 3
+debug = false
+debug-assertions = false
+codegen-backend = "llvm"
+
+[profile.dev.package.symphonia-format-ogg]
+opt-level = 3
+debug = false
+debug-assertions = false
+codegen-backend = "llvm"
+
+[profile.dev.package.symphonia-format-riff]
+opt-level = 3
+debug = false
+debug-assertions = false
+codegen-backend = "llvm"
+
+[profile.dev.package.symphonia-metadata]
+opt-level = 3
+debug = false
+debug-assertions = false
+codegen-backend = "llvm"
+
+[profile.dev.package.symphonia-utils-xiph]
+opt-level = 3
+debug = false
+debug-assertions = false
+codegen-backend = "llvm"
+
+[profile.dev.package.ogg_pager]
+opt-level = 3
+debug = false
+debug-assertions = false
+codegen-backend = "llvm"
+
+# Vendored iced_tiny_skia with the glyph-cache fix for empty (space)
+# glyphs; see crates/gui/iced/vendor/iced_tiny_skia/src/text.rs.
+[patch.crates-io]
+iced_tiny_skia = { path = "crates/gui/iced/vendor/iced_tiny_skia" }
 
 [lints]
 workspace = true
