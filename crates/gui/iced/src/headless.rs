@@ -143,6 +143,12 @@ fn pages() {
     assert_eq!(pixel(898, 1), pixel(1, 1));
     assert_eq!(pixel(1, 508), pixel(1, 1));
     assert_eq!(pixel(5, 5), [39; 3]);
+    // Content pane: bottom-right follows the window corner, but the
+    // interior corners (top-right below the title bar, bottom-left by the
+    // sidebar) stay square with the content background.
+    assert_eq!(pixel(898, 508), pixel(1, 1));
+    assert_eq!(pixel(898, 45), [20; 3]);
+    assert_eq!(pixel(55, 508), [20; 3]);
     p.config.sidebar_expanded = true;
     p.config.light_ui = true;
     p.config.current_page = 0;
@@ -155,6 +161,38 @@ fn pages() {
     let maxed = image::open(dir.join("max-tiny-skia.png")).unwrap().to_rgb8();
     let mpx = |x: u32, y: u32| maxed.get_pixel(x * maxed.width() / 900, y * maxed.height() / 510).0;
     assert_eq!(mpx(1, 1), [39; 3]);
+}
+#[test]
+fn scrollbar_has_no_track_strip() {
+    let mut p = fixture();
+    p.tracks = Arc::new(
+        (0..100)
+            .map(|i| SongInfo {
+                song_name: format!("Song {i}"),
+                singer: "Artist".into(),
+                duration: "03:00".into(),
+                song_path: format!("song{i}"),
+                ..SongInfo::default()
+            })
+            .collect(),
+    );
+    p.visible = matches(&p.tracks, "");
+    p.current = None;
+    let dir = PathBuf::from("target/headless-scrollbar").join(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_millis()
+            .to_string(),
+    );
+    std::fs::create_dir_all(&dir).unwrap();
+    assert!(sim(&p).snapshot(&Theme::Dark).unwrap().matches_image(dir.join("tall")).unwrap());
+    let img = image::open(dir.join("tall-tiny-skia.png")).unwrap().to_rgb8();
+    let px = |x: u32, y: u32| img.get_pixel(x * img.width() / 900, y * img.height() / 510).0;
+    // Below the thumb the track strip is invisible (content bg shows).
+    assert_eq!(px(898, 300), [20; 3]);
+    // The thumb itself is still drawn near the top.
+    assert_ne!(px(898, 80), [20; 3]);
 }
 #[test]
 fn title_close_hover_is_square_red() {

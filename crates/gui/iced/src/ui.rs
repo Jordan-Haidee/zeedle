@@ -114,6 +114,20 @@ fn flat(c: Colors, selected: bool) -> impl Fn(&Theme, button::Status) -> button:
     }
 }
 
+/// Thin scrollbar with no track background — just the thumb floats over
+/// the content, like NSH's overlay scrollbar. The default theme paints a
+/// full-height track strip, which reads as a stray bar along the edge.
+fn trackless(theme: &Theme, status: scrollable::Status) -> scrollable::Style {
+    let mut style = scrollable::default(theme, status);
+    style.vertical_rail.background = None;
+    style.horizontal_rail.background = None;
+    style
+}
+
+fn thin_scrollbar() -> scrollable::Direction {
+    scrollable::Direction::Vertical(scrollable::Scrollbar::new().width(4).scroller_width(4))
+}
+
 fn clip(value: &str, tint: Color, bold: bool) -> View<'_> {
     container(
         text(value)
@@ -511,9 +525,8 @@ impl Player {
                 })
                 .on_scroll(move |v| M::Scrolled(search, v.absolute_offset().y))
                 .height(Fill)
-                .direction(scrollable::Direction::Vertical(
-                    scrollable::Scrollbar::new().width(4).scroller_width(4),
-                )),
+                .direction(thin_scrollbar())
+                .style(trackless),
         )
         .into()
     }
@@ -807,9 +820,8 @@ impl Player {
             .padding(24),
         )
         .height(Fill)
-        .direction(scrollable::Direction::Vertical(
-            scrollable::Scrollbar::new().width(4).scroller_width(4),
-        ))
+        .direction(thin_scrollbar())
+        .style(trackless)
         .into()
     }
     fn controls(&self, c: Colors) -> View<'_> {
@@ -1073,7 +1085,14 @@ impl Player {
         let mut content =
             stack![container(body).width(Fill).height(Fill).style(move |_| container::Style {
                 background: Some(c.bg.into()),
-                border: border::rounded(radius),
+                // Only the top-left (sidebar junction) and bottom-right
+                // (window corner) are rounded; the interior corners where
+                // the pane meets the title bar and sidebar stay square.
+                border: border::rounded(border::Radius {
+                    top_left: radius,
+                    bottom_right: radius,
+                    ..Default::default()
+                }),
                 ..Default::default()
             })];
         if self.config.show_spectrum {
