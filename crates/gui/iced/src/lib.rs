@@ -47,6 +47,24 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+/// NSH animates the sidebar with LayoutAnimation on toggle: the width
+/// layout update eases out over 200ms while appearing/disappearing labels
+/// fade over 120ms. Iced has no layout animation, so we interpolate here
+/// and drive it from Tick while `sidebar_anim` is active.
+#[derive(Clone, Copy)]
+struct SidebarAnim {
+    from_width: f32,
+    to_width: f32,
+    from_labels: f32,
+    to_labels: f32,
+    start: Instant,
+}
+
+fn ease_out(t: f32) -> f32 {
+    let t = t.clamp(0., 1.);
+    1. - (1. - t).powi(3)
+}
+
 #[derive(Default)]
 struct Player {
     persist: bool,
@@ -67,6 +85,9 @@ struct Player {
     lyrics_manual_until: Option<Instant>,
     lyrics_ignore_until: Option<Instant>,
     volume_left: bool,
+    sidebar_width: f32,
+    sidebar_labels: f32,
+    sidebar_anim: Option<SidebarAnim>,
     system_ticks: u32,
 
     config: Config,
@@ -163,6 +184,32 @@ impl Player {
             .lines
             .partition_point(|(t, _)| *t <= self.preview.unwrap_or(self.state.position))
     }
+    /// Current (possibly animating) sidebar width and label opacity. Before
+    /// boot initializes them, fall back to the persisted expanded state.
+    fn sidebar_state(&self) -> (f32, f32) {
+        if self.sidebar_anim.is_some() || self.sidebar_width > 0. {
+            (self.sidebar_width, self.sidebar_labels)
+        } else if self.config.sidebar_expanded {
+            (200., 1.)
+        } else {
+            (54., 0.)
+        }
+    }
+    fn advance_sidebar(&mut self) {
+        let Some(anim) = self.sidebar_anim else {
+            return;
+        };
+        let elapsed = anim.start.elapsed().as_secs_f32();
+        self.sidebar_width =
+            anim.from_width + (anim.to_width - anim.from_width) * ease_out(elapsed / 0.2);
+        self.sidebar_labels =
+            anim.from_labels + (anim.to_labels - anim.from_labels) * ease_out(elapsed / 0.12);
+        if elapsed >= 0.2 {
+            self.sidebar_width = anim.to_width;
+            self.sidebar_labels = anim.to_labels;
+            self.sidebar_anim = None;
+        }
+    }
     /// NSH's autoScrollLyrics: only while playing, never within 5s of a
     /// manual scroll, and only when the active line actually changed. The
     /// 350ms ignore window keeps the resulting on_scroll events from being
@@ -194,13 +241,13 @@ impl Player {
         Subscription::batch([
             window::resize_events().map(|(_, size)| Message::Resized(size.width, size.height)),
             window::close_requests().map(|_| Message::Close),
-            iced::time::every(Duration::from_millis(
-                if self.config.show_spectrum && !self.state.paused {
-                    33
-                } else {
-                    160
-                },
-            ))
+            iced::time::every(Duration::from_millis(if self.sidebar_anim.is_some() {
+                16
+            } else if self.config.show_spectrum && !self.state.paused {
+                33
+            } else {
+                160
+            }))
             .map(|_| Message::Tick),
             iced::event::listen_with(|event, status, _| {
                 if status == iced::event::Status::Captured {
@@ -246,6 +293,16 @@ impl Player {
         let folder = config.song_dir.clone();
         let mut player = Self::default();
         player.config = config;
+        player.sidebar_width = if player.config.sidebar_expanded {
+            200.
+        } else {
+            54.
+        };
+        player.sidebar_labels = if player.config.sidebar_expanded {
+            1.
+        } else {
+            0.
+        };
         player.persist = true;
         player.state = audio::snapshot();
         let task = player.update(Message::Folder(Some(folder)));
@@ -398,7 +455,25 @@ impl Player {
                     return iced::widget::operation::focus("query");
                 }
             }
-            Message::Expand => self.config.sidebar_expanded ^= true,
+            Message::Expand => {
+                let (from_width, from_labels) = self.sidebar_state();
+                self.config.sidebar_expanded ^= true;
+                self.sidebar_anim = Some(SidebarAnim {
+                    from_width,
+                    from_labels,
+                    to_width: if self.config.sidebar_expanded {
+                        200.
+                    } else {
+                        54.
+                    },
+                    to_labels: if self.config.sidebar_expanded {
+                        1.
+                    } else {
+                        0.
+                    },
+                    start: Instant::now(),
+                });
+            }
             Message::VolumePanel(open) => {
                 if open {
                     self.volume_open = true;
@@ -611,6 +686,7 @@ impl Player {
                 }
             }
             Message::Tick => {
+                self.advance_sidebar();
                 if self.system_ticks == 0 && self.persist {
                     self.tray = tray::Tray::new(self);
                 }
@@ -726,6 +802,34 @@ mod tests {
         let _ = p.update(Message::VolumeCommit);
         assert_eq!(p.config.volume, 0.4);
         assert!(!p.volume_open);
+    }
+    #[test]
+    fn sidebar_animation_eases_out_and_completes() {
+        assert_eq!(ease_out(0.), 0.);
+        assert_eq!(ease_out(1.), 1.);
+        assert!((ease_out(0.5) - 0.875).abs() < 0.001);
+        let mut p = Player::default();
+        p.sidebar_width = 54.;
+        p.sidebar_labels = 0.;
+        p.sidebar_anim = Some(SidebarAnim {
+            from_width: 54.,
+            to_width: 200.,
+            from_labels: 0.,
+            to_labels: 1.,
+            start: Instant::now().checked_sub(Duration::from_millis(100)).unwrap(),
+        });
+        p.advance_sidebar();
+        // 100ms into the 200ms ease-out: 1-(1/2)^3 = 0.875 of the way.
+        assert!((p.sidebar_width - 181.75).abs() < 0.01, "{}", p.sidebar_width);
+        // Labels run on the shorter 120ms clock: 1-(1/6)^3 at 100ms.
+        assert!((p.sidebar_labels - 0.99537).abs() < 0.01, "{}", p.sidebar_labels);
+        assert!(p.sidebar_anim.is_some());
+        p.sidebar_anim.as_mut().unwrap().start =
+            Instant::now().checked_sub(Duration::from_millis(210)).unwrap();
+        p.advance_sidebar();
+        assert_eq!(p.sidebar_width, 200.);
+        assert_eq!(p.sidebar_labels, 1.);
+        assert!(p.sidebar_anim.is_none());
     }
 }
 

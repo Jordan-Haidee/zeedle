@@ -226,6 +226,8 @@ impl Player {
     }
     fn sidebar(&self, c: Colors) -> View<'_> {
         let expanded = self.config.sidebar_expanded;
+        let (width, label_alpha) = self.sidebar_state();
+        let show_labels = label_alpha > 0.001;
         let item = |name: &str, label: &'static str, page: i32| {
             let active = self.config.current_page == page;
             let tint = if active {
@@ -244,7 +246,7 @@ impl Player {
             ]
             .align_y(Center)
             .height(38);
-            if expanded {
+            if show_labels {
                 content = content.push(Space::new().width(14)).push(
                     text(label)
                         .size(14)
@@ -253,11 +255,14 @@ impl Player {
                         } else {
                             FONT
                         })
-                        .color(if active {
-                            c.fg
-                        } else {
-                            tint
-                        }),
+                        .color(
+                            (if active {
+                                c.fg
+                            } else {
+                                tint
+                            })
+                            .scale_alpha(label_alpha),
+                        ),
                 );
             }
             button(content).width(Fill).padding([0, 4]).style(flat(c, active)).on_press(
@@ -290,11 +295,7 @@ impl Player {
             item("settings", self.tr("Settings"), 3),
             item("circle-help", self.tr("About"), 4)
         ]
-        .width(if expanded {
-            200
-        } else {
-            54
-        })
+        .width(width)
         .padding(iced::Padding {
             top: 9.,
             bottom: 16.,
@@ -471,11 +472,7 @@ impl Player {
         // NSH measures the pane and caps the artwork at 40% of its height and
         // the artwork column width minus 32px of padding. The pane here is
         // everything below the 40px title bar (no player panel on this page).
-        let sidebar_w = if self.config.sidebar_expanded {
-            200.
-        } else {
-            54.
-        };
+        let sidebar_w = self.sidebar_state().0;
         let content_w = (self.viewport_width - sidebar_w).max(0.);
         let column_w = if has_lines {
             content_w * 0.3

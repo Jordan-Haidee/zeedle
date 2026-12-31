@@ -142,6 +142,11 @@ fn theme_sidebar_sort_and_scrub() {
     }
     assert!(p.config.light_ui);
     assert!(p.config.sidebar_expanded);
+    // The simulator runs no Tick subscription, so settle the 200ms expand
+    // animation explicitly to its expanded end state.
+    p.sidebar_anim = None;
+    p.sidebar_width = 200.;
+    p.sidebar_labels = 1.;
     for msg in tap(&p, 330., 55.) {
         let _ = p.update(msg);
     }
@@ -150,6 +155,37 @@ fn theme_sidebar_sort_and_scrub() {
     let messages = tap(&p, 550., 440.);
     assert!(messages.iter().any(|m| matches!(m,Message::Preview(t) if (t-118.).abs()<1.)));
     assert!(messages.iter().any(|m| matches!(m, Message::Commit)));
+}
+#[test]
+fn sidebar_animation_midpoint() {
+    let mut p = fixture();
+    for msg in tap(&p, 27., 67.) {
+        let _ = p.update(msg);
+    }
+    assert!(p.config.sidebar_expanded);
+    assert!(p.sidebar_anim.is_some());
+    // Pretend 100ms of the 200ms ease-out already elapsed, then snapshot
+    // the mid-animation frame (partial width, labels near full opacity).
+    p.sidebar_anim.as_mut().unwrap().start =
+        Instant::now().checked_sub(Duration::from_millis(100)).unwrap();
+    p.advance_sidebar();
+    assert!((p.sidebar_width - 181.75).abs() < 0.01, "{}", p.sidebar_width);
+    assert!(p.sidebar_labels > 0.99 && p.sidebar_labels <= 1.);
+    let dir = PathBuf::from("target/headless-sidebar").join(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_millis()
+            .to_string(),
+    );
+    std::fs::create_dir_all(&dir).unwrap();
+    assert!(sim(&p).snapshot(&Theme::Dark).unwrap().matches_image(dir.join("mid")).unwrap());
+    // Toggling back mid-flight reverses from the current animated width.
+    let _ = p.update(Message::Expand);
+    assert!(!p.config.sidebar_expanded);
+    let anim = p.sidebar_anim.unwrap();
+    assert!((anim.from_width - 181.75).abs() < 0.01, "{}", anim.from_width);
+    assert_eq!(anim.to_width, 54.);
 }
 #[test]
 fn embedded_cover_loads() {
