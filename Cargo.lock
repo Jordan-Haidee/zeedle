@@ -13479,7 +13479,7 @@ dependencies = [
 
 [[package]]
 name = "zeedle"
-version = "0.8.1"
+version = "0.8.2"
 dependencies = [
  "fontique",
  "rodio",
@@ -13496,7 +13496,7 @@ dependencies = [
 
 [[package]]
 name = "zeedle-assets"
-version = "0.8.1"
+version = "0.8.2"
 
 [[package]]
 name = "zeedle-core"
@@ -13517,7 +13517,7 @@ dependencies = [
 
 [[package]]
 name = "zeedle-cpui"
-version = "0.8.1"
+version = "0.8.2"
 dependencies = [
  "cpui",
  "cpui-render",
@@ -13536,7 +13536,7 @@ dependencies = [
 
 [[package]]
 name = "zeedle-gpui"
-version = "0.8.1"
+version = "0.8.2"
 dependencies = [
  "async-channel 2.5.0",
  "crossbeam-channel",
@@ -13560,7 +13560,7 @@ dependencies = [
 
 [[package]]
 name = "zeedle-iced"
-version = "0.8.1"
+version = "0.8.2"
 dependencies = [
  "dark-light",
  "iced",
@@ -13579,7 +13579,7 @@ dependencies = [
 
 [[package]]
 name = "zeedle-nsh"
-version = "0.8.1"
+version = "0.8.2"
 dependencies = [
  "base64 0.22.1",
  "dispatch2",
@@ -13598,7 +13598,7 @@ dependencies = [
 
 [[package]]
 name = "zeedle-qt"
-version = "0.8.1"
+version = "0.8.2"
 dependencies = [
  "base64 0.22.1",
  "cxx-qt-lib",
@@ -13620,7 +13620,7 @@ dependencies = [
 
 [[package]]
 name = "zeedle-rune"
-version = "0.8.1"
+version = "0.8.2"
 dependencies = [
  "base64 0.22.1",
  "image",
@@ -13638,7 +13638,7 @@ dependencies = [
 
 [[package]]
 name = "zeedle-slint"
-version = "0.8.1"
+version = "0.8.2"
 dependencies = [
  "dark-light",
  "image",
