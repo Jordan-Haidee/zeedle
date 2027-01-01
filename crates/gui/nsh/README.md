@@ -119,7 +119,7 @@ await app.screenshot("target/dev-check.png");
 '@ | nsh test App.tsx --target windows --headless
 ```
 
-This captures the app through the test host and saves the image under the ignored `target/` directory. The screenshot at the top of this README is `target/gallery.png` from `tests/readme-screenshots.test.tsx` (run with `--target windows --headless`), copied to `../../../assets/gui-nsh.png`: Love Story playing at 00:15 with the live spectrum.
+This captures the app through the test host and saves the image under the ignored `target/` directory. The README screenshots are captures of the installed 0.8.5 build with Love Story playing at 00:15 and the live spectrum; `tests/readme-screenshots.test.tsx` still verifies the same pages through the headless host.
 
 To run the Tailwind language-server check:
 
@@ -128,6 +128,18 @@ bun run scripts/check-tailwind-lsp.ts
 ```
 
 Playback integration tests use songs from the default Music folder, including **一眼万年**, **万疆**, **Deadman** and **Love Story**. Keep those tracks and their lyric metadata available when running the full suite; no copyrighted audio is included in this repository.
+
+## Screenshots
+
+All captures show Love Story playing at 00:15 in the dark theme.
+
+| Gallery | Search |
+| --- | --- |
+| <img src="../../../assets/gui-nsh.png" alt="Zeedle NSH gallery playing Love Story at 00:15" width="440"> | <img src="../../../assets/gui-nsh-search.png" alt="Zeedle NSH search page for Love Story" width="440"> |
+| **Lyrics** | **Settings** |
+| <img src="../../../assets/gui-nsh-lyrics.png" alt="Zeedle NSH lyrics page for Love Story" width="440"> | <img src="../../../assets/gui-nsh-settings.png" alt="Zeedle NSH settings page" width="440"> |
+| **About** | **Metadata editor** |
+| <img src="../../../assets/gui-nsh-about.png" alt="Zeedle NSH about page" width="440"> | <img src="../../../assets/gui-nsh-metadata-editor.png" alt="Zeedle NSH metadata editor for Love Story" width="440"> |
 
 ## Supported platforms and portable builds
 

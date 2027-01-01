@@ -8,7 +8,21 @@
   <img src="../../../assets/gui-rune.png" alt="Zeedle Rune 正在播放 Love Story（00:15），频谱为该进度真实频谱" width="900">
 </p>
 
+README 中的截图来自 0.8.5 安装版：同一音乐库的深色界面，播放 Love Story 至 00:15，频谱为该进度的真实频谱。
+
 在仓库根目录执行 `python packager/package.py rune` 创建[安装包](../../packager/README.md)。
+
+## 截图
+
+所有截图均为同一音乐库的深色界面，播放 Love Story 至 00:15。
+
+| 曲库 | 搜索 |
+| --- | --- |
+| <img src="../../../assets/gui-rune.png" alt="Zeedle Rune 曲库页面正在播放 Love Story（00:15）" width="440"> | <img src="../../../assets/gui-rune-search.png" alt="Zeedle Rune 搜索页面：Love Story" width="440"> |
+| **歌词** | **设置** |
+| <img src="../../../assets/gui-rune-lyrics.png" alt="Zeedle Rune 歌词页面：Love Story" width="440"> | <img src="../../../assets/gui-rune-settings.png" alt="Zeedle Rune 设置页面" width="440"> |
+| **关于** | **元数据编辑** |
+| <img src="../../../assets/gui-rune-about.png" alt="Zeedle Rune 关于页面" width="440"> | <img src="../../../assets/gui-rune-metadata-editor.png" alt="Zeedle Rune 歌曲元数据编辑页面：Love Story" width="440"> |
 
 ## 运行
 

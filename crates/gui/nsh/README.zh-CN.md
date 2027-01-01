@@ -119,7 +119,7 @@ await app.screenshot("target/dev-check.png");
 '@ | nsh test App.tsx --target windows --headless
 ```
 
-截图由 test host 捕获并保存到被忽略的 `target/` 目录。本页顶部截图为 `tests/readme-screenshots.test.tsx`（以 `--target windows --headless` 运行）生成的 `target/gallery.png`，复制为 `../../../assets/gui-nsh.png`：Love Story 播放中（00:15），频谱为其实时频谱。
+截图由 test host 捕获并保存到被忽略的 `target/` 目录。README 中的截图来自 0.8.5 安装版：Love Story 播放中（00:15），频谱为实时频谱；`tests/readme-screenshots.test.tsx` 仍通过 headless host 验证相同的页面。
 
 运行 Tailwind language server 检查：
 
@@ -128,6 +128,18 @@ bun run scripts/check-tailwind-lsp.ts
 ```
 
 播放集成测试会使用默认 Music 目录中的歌曲，包括 **一眼万年**、**万疆**、**Deadman** 和 **Love Story**。运行完整测试套件时，请确保这些歌曲及其歌词元数据可用；仓库不包含受版权保护的音频。
+
+## 截图
+
+所有截图均为同一音乐库的深色界面，播放 Love Story 至 00:15。
+
+| 曲库 | 搜索 |
+| --- | --- |
+| <img src="../../../assets/gui-nsh.png" alt="Zeedle NSH 曲库页面正在播放 Love Story（00:15）" width="440"> | <img src="../../../assets/gui-nsh-search.png" alt="Zeedle NSH 搜索页面：Love Story" width="440"> |
+| **歌词** | **设置** |
+| <img src="../../../assets/gui-nsh-lyrics.png" alt="Zeedle NSH 歌词页面：Love Story" width="440"> | <img src="../../../assets/gui-nsh-settings.png" alt="Zeedle NSH 设置页面" width="440"> |
+| **关于** | **元数据编辑** |
+| <img src="../../../assets/gui-nsh-about.png" alt="Zeedle NSH 关于页面" width="440"> | <img src="../../../assets/gui-nsh-metadata-editor.png" alt="Zeedle NSH 歌曲元数据编辑页面：Love Story" width="440"> |
 
 ## 支持的平台和便携构建
 

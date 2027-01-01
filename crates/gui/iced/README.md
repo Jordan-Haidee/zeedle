@@ -88,10 +88,23 @@ cargo clippy --locked --manifest-path crates/gui/iced/Cargo.toml --all-targets -
 
 The tests use `iced_test::Simulator` and `ICED_TEST_BACKEND=tiny-skia` from the repository Cargo configuration with synthetic input and a fixed library. They write PNG files to `crates/gui/iced/target/headless/<timestamp>/` and check gallery colors and positions. They do not open a desktop window, move the mouse, play audio or write player preferences. Native tray behavior and file pickers are outside the simulator.
 
-The README screenshot is the fixed-library gallery capture from the
-`pages` headless test (`page-0-tiny-skia.png` under
-`target/headless/<timestamp>/`): Love Story selected at 00:15, playing, with
-the spectrum bars computed from the recording at that position.
+The `pages` headless test captures the fixed-library gallery frame
+(`page-0-tiny-skia.png` under `target/headless/<timestamp>/`): Love Story
+selected at 00:15, playing, with the spectrum bars computed from the
+recording at that position. The README screenshots are captures of the 0.8.5
+builds at the same moment.
+
+## Screenshots
+
+All captures show Love Story playing at 00:15 in the dark theme.
+
+| Gallery | Search |
+| --- | --- |
+| <img src="../../../assets/gui-iced.png" alt="Zeedle Iced gallery playing Love Story at 00:15" width="440"> | <img src="../../../assets/gui-iced-search.png" alt="Zeedle Iced search page for Love Story" width="440"> |
+| **Lyrics** | **Settings** |
+| <img src="../../../assets/gui-iced-lyrics.png" alt="Zeedle Iced lyrics page for Love Story" width="440"> | <img src="../../../assets/gui-iced-settings.png" alt="Zeedle Iced settings page" width="440"> |
+| **About** | **Metadata editor** |
+| <img src="../../../assets/gui-iced-about.png" alt="Zeedle Iced about page" width="440"> | <img src="../../../assets/gui-iced-metadata-editor.png" alt="Zeedle Iced metadata editor for Love Story" width="440"> |
 
 ## Releases and packaging
 

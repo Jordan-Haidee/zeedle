@@ -7,7 +7,9 @@ The [root GPLv3 license](LICENSE) applies to repository material without a more 
 | zeedle-core | [MIT](crates/core/LICENSE) | [Changelog](core/CHANGELOG.md) |
 | zeedle-slint | [MIT](crates/gui/slint/LICENSE) | [Changelog](crates/gui/slint/CHANGELOG.md) |
 | zeedle-cpui | [MIT](crates/gui/cpui/LICENSE) | [Changelog](crates/gui/cpui/CHANGELOG.md) |
+| zeedle-iced | [MIT](crates/gui/iced/LICENSE) | — |
 | zeedle-gpui | [MIT](crates/gui/gpui/LICENSE) | [Changelog](crates/gui/gpui/CHANGELOG.md) |
+| zeedle-egui | [MIT](crates/gui/egui/LICENSE) | — |
 | zeedle-qt | [MIT](crates/gui/qt/LICENSE) | [Changelog](crates/gui/qt/CHANGELOG.md) |
 | zeedle-rune | [MIT](crates/gui/rune/LICENSE) | [Changelog](crates/gui/rune/CHANGELOG.md) |
 | zeedle-nsh | [MIT](crates/gui/nsh/LICENSE) | [Changelog](crates/gui/nsh/CHANGELOG.md) |

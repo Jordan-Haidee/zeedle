@@ -101,10 +101,22 @@ cargo clippy --all-targets -- -D warnings
 ```
 
 The render tests under `src/render_tests.rs` draw every page offscreen in
-both themes. The screenshot at the top of this README is regenerated with
-`cargo test renders_readme_screenshots` (`docs/screenshots/gallery.png`,
-copied to `../../../assets/gui-cpui.png`): Love Story at 00:15, with the
-spectrum computed from the recording at that position.
+both themes (`docs/screenshots/` is the README set written by
+`cargo test renders_readme_screenshots`). The README screenshots are captures
+of the installed 0.8.5 build playing Love Story at 00:15 with the live
+spectrum at that position.
+
+## Screenshots
+
+All captures show Love Story playing at 00:15 in the dark theme.
+
+| Gallery | Search |
+| --- | --- |
+| <img src="../../../assets/gui-cpui.png" alt="Zeedle CPUI gallery playing Love Story at 00:15" width="440"> | <img src="../../../assets/gui-cpui-search.png" alt="Zeedle CPUI search page for Love Story" width="440"> |
+| **Lyrics** | **Settings** |
+| <img src="../../../assets/gui-cpui-lyrics.png" alt="Zeedle CPUI lyrics page for Love Story" width="440"> | <img src="../../../assets/gui-cpui-settings.png" alt="Zeedle CPUI settings page" width="440"> |
+| **About** | **Metadata editor** |
+| <img src="../../../assets/gui-cpui-about.png" alt="Zeedle CPUI about page" width="440"> | <img src="../../../assets/gui-cpui-metadata-editor.png" alt="Zeedle CPUI metadata editor for Love Story" width="440"> |
 
 ## Releases and packaging
 

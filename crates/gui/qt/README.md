@@ -66,13 +66,23 @@ powershell -File scripts\smoke.ps1             # real scan + rodio playback chec
 ```
 
 `capture.ps1` uses `QT_QPA_PLATFORM=offscreen` and `Item.grabToImage()`, so it
-never captures or takes over the desktop. The screenshot at the top of this
-README is `target/shots/page-0.png` from a capture run with
-`$env:ZEEDLE_POSITION=14.5` (the grab lands at 00:15), copied to
-`../../../assets/gui-qt.png`; the demo plays the real Love Story file, so the
+never captures or takes over the desktop. The README screenshots are captures
+of the installed 0.8.5 build playing the real Love Story file at 00:15, so the
 spectrum shown is the live FFT at that position. `interaction.ps1` exercises the same
 handler functions that the MouseArea / Keys bindings call and writes PASS/FAIL
 lines to `target/interaction-report.txt`.
+
+## Screenshots
+
+All captures show Love Story playing at 00:15 in the dark theme.
+
+| Gallery | Search |
+| --- | --- |
+| <img src="../../../assets/gui-qt.png" alt="Zeedle Qt gallery playing Love Story at 00:15" width="440"> | <img src="../../../assets/gui-qt-search.png" alt="Zeedle Qt search page for Love Story" width="440"> |
+| **Lyrics** | **Settings** |
+| <img src="../../../assets/gui-qt-lyrics.png" alt="Zeedle Qt lyrics page for Love Story" width="440"> | <img src="../../../assets/gui-qt-settings.png" alt="Zeedle Qt settings page" width="440"> |
+| **About** | **Metadata editor** |
+| <img src="../../../assets/gui-qt-about.png" alt="Zeedle Qt about page" width="440"> | <img src="../../../assets/gui-qt-metadata-editor.png" alt="Zeedle Qt metadata editor for Love Story" width="440"> |
 
 ## Reused vs. omitted
 

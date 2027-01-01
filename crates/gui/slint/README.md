@@ -105,6 +105,28 @@ cargo +nightly fmt --all
 cargo clippy --workspace --all-targets --all-features -- -D warnings
 ```
 
+Slint's UI tests run on the official headless software renderer
+(`MinimalSoftwareWindow` with synthetic window events): they render every page
+and the metadata editor to `target/headless/`, assert page geometry and drive
+sidebar clicks, sidebar collapse/expand, F1–F5 navigation, Space play/pause
+and the theme helper without opening a window or audio device:
+
+```sh
+cargo test -p zeedle-slint headless
+```
+
+## Screenshots
+
+All captures show Love Story playing at 00:15 in the dark theme.
+
+| Gallery | Search |
+| --- | --- |
+| <img src="../../../assets/gui-slint.png" alt="Zeedle Slint gallery playing Love Story at 00:15" width="440"> | <img src="../../../assets/gui-slint-search.png" alt="Zeedle Slint search page for Love Story" width="440"> |
+| **Lyrics** | **Settings** |
+| <img src="../../../assets/gui-slint-lyrics.png" alt="Zeedle Slint lyrics page for Love Story" width="440"> | <img src="../../../assets/gui-slint-settings.png" alt="Zeedle Slint settings page" width="440"> |
+| **About** | **Metadata editor** |
+| <img src="../../../assets/gui-slint-about.png" alt="Zeedle Slint about page" width="440"> | <img src="../../../assets/gui-slint-metadata-editor.png" alt="Zeedle Slint metadata editor for Love Story" width="440"> |
+
 ## Releases and packaging
 
 From the repository root, run `python packager/package.py slint` for the

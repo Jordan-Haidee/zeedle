@@ -79,13 +79,25 @@ cargo test --locked --manifest-path crates/gui/egui/Cargo.toml
 cargo clippy --locked --manifest-path crates/gui/egui/Cargo.toml --all-targets --all-features -- -D warnings
 ```
 
-上方截图由 headless 测试重新生成（含正在播放的歌曲、进度与频谱）：
+上方截图来自 0.8.5 安装版。headless 测试套件（含正在播放的歌曲、进度与频谱）仍会生成快照：
 
 ```sh
 cargo test --locked --manifest-path crates/gui/egui/Cargo.toml --lib headless::readme_screenshot_shows_playing_progress_and_spectrum
 ```
 
 快照保存在 `target/headless/<时间戳>/`。原生托盘行为与文件选择器不在 headless 验证范围内。
+
+## 截图
+
+所有截图均为同一音乐库的深色界面，播放 Love Story 至 00:15。
+
+| 曲库 | 搜索 |
+| --- | --- |
+| <img src="../../../assets/gui-egui.png" alt="Zeedle egui 曲库页面正在播放 Love Story（00:15）" width="440"> | <img src="../../../assets/gui-egui-search.png" alt="Zeedle egui 搜索页面：Love Story" width="440"> |
+| **歌词** | **设置** |
+| <img src="../../../assets/gui-egui-lyrics.png" alt="Zeedle egui 歌词页面：Love Story" width="440"> | <img src="../../../assets/gui-egui-settings.png" alt="Zeedle egui 设置页面" width="440"> |
+| **关于** | **元数据编辑** |
+| <img src="../../../assets/gui-egui-about.png" alt="Zeedle egui 关于页面" width="440"> | <img src="../../../assets/gui-egui-metadata-editor.png" alt="Zeedle egui 歌曲元数据编辑页面：Love Story" width="440"> |
 
 ## 支持的平台与便携构建
 

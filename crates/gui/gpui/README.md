@@ -119,10 +119,22 @@ Use `ZEEDLE_QUERY=<text>` to search, `ZEEDLE_POSITION=<seconds>` to override the
 restored playback position, and `ZEEDLE_EDITOR=1` to open the metadata editor.
 The capture uses the selected track at the requested position for spectrum analysis.
 
-The screenshot at the top of this README is such a capture with
-`ZEEDLE_POSITION=15` and Love Story as the current track (its output copied
-to `../../../assets/gui-gpui.png`): the spectrum is analysed from the
-recording over the two seconds ending at 00:15.
+The screenshots in this README are captures of the installed 0.8.5 build
+with `ZEEDLE_LIBRARY=1` and Love Story as the current track at 00:15 (its
+spectrum is analysed from the recording at that position). The same
+`ZEEDLE_CAPTURE` pipeline can regenerate any page with `ZEEDLE_POSITION=15`.
+
+## Screenshots
+
+All captures show Love Story playing at 00:15 in the dark theme.
+
+| Gallery | Search |
+| --- | --- |
+| <img src="../../../assets/gui-gpui.png" alt="Zeedle GPUI gallery playing Love Story at 00:15" width="440"> | <img src="../../../assets/gui-gpui-search.png" alt="Zeedle GPUI search page for Love Story" width="440"> |
+| **Lyrics** | **Settings** |
+| <img src="../../../assets/gui-gpui-lyrics.png" alt="Zeedle GPUI lyrics page for Love Story" width="440"> | <img src="../../../assets/gui-gpui-settings.png" alt="Zeedle GPUI settings page" width="440"> |
+| **About** | **Metadata editor** |
+| <img src="../../../assets/gui-gpui-about.png" alt="Zeedle GPUI about page" width="440"> | <img src="../../../assets/gui-gpui-metadata-editor.png" alt="Zeedle GPUI metadata editor for Love Story" width="440"> |
 
 ## CI and release
 
