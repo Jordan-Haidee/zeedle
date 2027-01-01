@@ -68,7 +68,7 @@ powershell -File scripts\smoke.ps1             # real scan + rodio playback chec
 `capture.ps1` uses `QT_QPA_PLATFORM=offscreen` and `Item.grabToImage()`, so it
 never captures or takes over the desktop. The screenshot at the top of this
 README is `target/shots/page-0.png` from a capture run with
-`$env:ZEEDLE_POSITION=14` (the grab lands at 00:15), copied to
+`$env:ZEEDLE_POSITION=14.5` (the grab lands at 00:15), copied to
 `../../../assets/gui-qt.png`; the demo plays the real Love Story file, so the
 spectrum shown is the live FFT at that position. `interaction.ps1` exercises the same
 handler functions that the MouseArea / Keys bindings call and writes PASS/FAIL
