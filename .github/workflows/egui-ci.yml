@@ -74,9 +74,16 @@ jobs:
           - label: windows-x64
             runner: windows-latest
             target: x86_64-pc-windows-msvc
+          # The pinned nightly's aarch64-windows sysroot ships no
+          # codegen-backends folder, so the llvm codegen-backend pinned in
+          # Cargo.toml profiles cannot load natively there ("failed to find
+          # a codegen-backends folder in the sysroot candidates"). Cross-
+          # check from the x64 runner instead, like macos-x64 below; the
+          # release workflow still builds arm64 natively.
           - label: windows-arm64
-            runner: windows-11-arm
+            runner: windows-latest
             target: aarch64-pc-windows-msvc
+            check_only: true
           - label: macos-arm64
             runner: macos-latest
             target: aarch64-apple-darwin
