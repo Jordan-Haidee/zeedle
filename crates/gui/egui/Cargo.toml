@@ -12,7 +12,7 @@ publish = false
 unicode-segmentation = "1"
 zeedle-assets = { path = "../assets" }
 zeedle-core = { path = "../../core" }
-eframe = { version = "=0.38.1", default-features = false, features = ["glow", "wayland", "x11", "default_fonts", "system_fonts"] }
+eframe = { version = "=0.38.1", default-features = false, features = ["glow", "wgpu", "wayland", "x11", "default_fonts", "system_fonts"] }
 egui = "=0.38.1"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "bmp", "gif"] }
 log = "0.4"

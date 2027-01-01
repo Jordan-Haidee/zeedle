@@ -779,20 +779,29 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     zeedle_core::set_app_identity("dev.zeedle.egui");
     let instance = single_instance::SingleInstance::new("Zeedle egui")?;
     if instance.is_single() {
-        // The transparent Glow window needs an alpha-capable GL context,
-        // which software-rendered CI runners (and some VMs) cannot
-        // create; retry opaque there instead of failing to start.
-        let glow = eframe::run_native("Zeedle egui", native_options(), Box::new(create_player));
-        match glow {
-            Ok(()) => return Ok(()),
-            Err(error) => {
-                log::error!("transparent glow window unavailable ({error}); retrying opaque");
-                eprintln!("transparent glow window unavailable ({error}); retrying opaque");
-                let mut options = native_options();
-                options.viewport = options.viewport.with_transparent(false);
-                eframe::run_native("Zeedle egui", options, Box::new(create_player))?;
+        // The transparent Glow window needs an alpha-capable OpenGL 2+
+        // context, which software-rendered CI runners (and some VMs)
+        // cannot create; fall back through opaque Glow to the Wgpu
+        // renderer instead of failing to start.
+        for (renderer, transparent) in [
+            (eframe::Renderer::Glow, true),
+            (eframe::Renderer::Glow, false),
+            (eframe::Renderer::Wgpu, true),
+            (eframe::Renderer::Wgpu, false),
+        ] {
+            let mut options = native_options();
+            options.renderer = renderer;
+            options.viewport = options.viewport.with_transparent(transparent);
+            match eframe::run_native("Zeedle egui", options, Box::new(create_player)) {
+                Ok(()) => return Ok(()),
+                Err(error) => {
+                    let what = format!("{renderer:?} transparent={transparent}");
+                    log::error!("{what} unavailable ({error}); trying next");
+                    eprintln!("{what} unavailable ({error}); trying next");
+                }
             }
         }
+        return Err("no usable renderer (glow/wgpu, transparent/opaque)".into());
     }
     Ok(())
 }
