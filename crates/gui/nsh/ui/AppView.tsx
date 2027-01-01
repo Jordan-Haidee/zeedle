@@ -37,7 +37,7 @@ import type { Page, PlayMode, SongInfo, SortField } from "./types";
 import type { AppSettings } from "zeedle-nsh/native";
 import { sameSongPath, timeLabel } from "./format";
 import { playback } from "./playbackStore";
-import { lyricIndexAt, selectTrack } from "./playback";
+import { lyricIndexAt, recordTrack, resetHistory, selectTrack } from "./playback";
 import { closeWindow } from "./window";
 
 const contentCornerStyle = {
@@ -120,8 +120,6 @@ function AppWindow() {
   });
   const playerError = () => pageError() || status().error;
   const trackWidth = signal(1);
-  const history: string[] = [];
-  let historyIndex = -1;
   let searchInputRef: InputRef | undefined;
   let contentPaneRef: ViewRef | undefined;
   const editingSong = signal<SongInfo | null>(null);
@@ -202,6 +200,9 @@ function AppWindow() {
         return;
       }
       stopPlayback();
+      // The current song is replaced by an unrecorded preview, so the
+      // core selection cursor no longer describes it: start it over.
+      resetHistory();
       const active =
         result.find((song) => sameSongPath(song.songPath, requestedSongPath)) ?? result[0];
       current.set(active ?? null);
@@ -232,25 +233,16 @@ function AppWindow() {
     pendingSeek.set(0);
     pageError.set("");
     if (addHistory) {
-      history.length = historyIndex + 1;
-      history.push(song.songPath);
-      historyIndex++;
+      recordTrack(song.songPath);
     }
     Music.play(song.songPath);
   }
 
   function stepTrack(direction: -1 | 1) {
-    const step = selectTrack(
-      songs(),
-      current()?.songPath ?? null,
-      mode(),
-      history,
-      historyIndex,
-      direction,
-    );
+    // The displayed queue, via the shared core selection in Rust.
+    const step = selectTrack(displayedSongs(), current()?.songPath ?? null, mode(), direction);
     if (!step.song) return;
-    if (step.retrace) historyIndex += direction;
-    playSong(step.song, step.append);
+    playSong(step.song, false);
   }
 
   const playNext = () => stepTrack(1);

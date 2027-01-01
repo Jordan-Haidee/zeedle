@@ -47,10 +47,7 @@ use navigation::Page;
 use sort::{Sort, SortField};
 #[cfg(feature = "offscreen")]
 use zeedle_core::spectrum::{FFT_SIZE, default_spectrum};
-use zeedle_core::{
-    audio,
-    playback::{History, PlayHistory},
-};
+use zeedle_core::{audio, playback::PlaybackSelection};
 
 struct AppView {
     page: Page,
@@ -77,7 +74,7 @@ struct AppView {
     handled_end: bool,
     cover: Option<Arc<gpui_kit::Image>>,
     spectrum: Vec<f32>,
-    history: PlayHistory<PathBuf>,
+    history: PlaybackSelection<PathBuf>,
     volume_hovered: bool,
     volume_dragging: bool,
     seeking: bool,
@@ -213,7 +210,7 @@ impl AppView {
             handled_end: false,
             cover: None,
             spectrum: Vec::new(),
-            history: PlayHistory::default(),
+            history: PlaybackSelection::default(),
             volume_hovered: false,
             volume_dragging: false,
             seeking: false,
@@ -558,14 +555,19 @@ impl AppView {
         cx: &mut Context<Self>,
     ) {
         if self.songs.is_empty() {
+            self.history.reset();
             self.stop_playback(window, cx);
             return;
         }
-        let song = restore_path
+        let restored = restore_path
             .as_ref()
-            .and_then(|path| self.songs.iter().find(|song| Self::same_song_path(&song.path, path)))
-            .unwrap_or(&self.songs[0])
-            .clone();
+            .and_then(|path| self.songs.iter().find(|song| Self::same_song_path(&song.path, path)));
+        if restored.is_none() {
+            // The first row replaces the vanished current song as an
+            // unrecorded preview: start the selection history over.
+            self.history.reset();
+        }
+        let song = restored.unwrap_or(&self.songs[0]).clone();
         let restore_progress =
             if restore_path.as_ref().is_some_and(|path| Self::same_song_path(&song.path, path)) {
                 restore_progress.clamp(0.0, song.duration_secs)
@@ -646,16 +648,15 @@ impl AppView {
     }
 
     fn step(&mut self, forward: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let locate = |path: &std::path::Path| {
-            self.songs.iter().position(|song| Self::same_song_path(&song.path, path))
-        };
-        let current = self.current_path.as_deref().and_then(locate);
-        if let Some(step) =
-            self.history
-                .navigate(self.songs.len(), current, self.play_mode, forward, |path| locate(path))
+        // The shared core selection steps through the displayed (sorted)
+        // queue and applies the history side effect itself.
+        let order = self.rows.gallery(&self.songs, &self.sort);
+        let queue: Vec<PathBuf> = order.iter().map(|&i| self.songs[i].path.clone()).collect();
+        let current = self.current_path.clone();
+        if let Some(position) = self.history.step(&queue, current.as_ref(), self.play_mode, forward)
         {
-            let song = self.songs[step.index].clone();
-            self.play_song(song, step.history == History::Append, window, cx);
+            let song = self.songs[order[position]].clone();
+            self.play_song(song, false, window, cx);
         }
     }
 
@@ -2352,10 +2353,10 @@ impl AppView {
                             },
                             cx,
                             |this, _, _, cx| {
-                                this.play_mode = if this.play_mode == config::PlayMode::Recursive {
-                                    config::PlayMode::InOrder
-                                } else {
+                                this.play_mode = if this.play_mode == config::PlayMode::InOrder {
                                     config::PlayMode::Recursive
+                                } else {
+                                    config::PlayMode::InOrder
                                 };
                                 this.persist_config();
                                 cx.notify();

@@ -17,7 +17,7 @@ use zeedle_core::{
     audio,
     config::Settings,
     library::{self, SongInfo, SortField},
-    playback::{History, PlayHistory},
+    playback::PlaybackSelection,
 };
 
 type Config = Settings<String, String>;
@@ -112,7 +112,7 @@ struct Player {
     details: Arc<Details>,
     volume_open: bool,
     volume_preview: Option<f32>,
-    history: PlayHistory<usize>,
+    history: PlaybackSelection<String>,
     hover: Option<usize>,
     preview: Option<f32>,
     search_y: f32,
@@ -346,9 +346,12 @@ impl Player {
     }
     fn boot() -> (Self, Task<Message>) {
         let mut config = Config::load();
-        if config.play_mode.is_empty() {
-            config.play_mode = "InOrder".into();
+        config.play_mode = match zeedle_core::playback::mode(&config.play_mode) {
+            zeedle_core::config::PlayMode::Recursive => "Recursive",
+            zeedle_core::config::PlayMode::Random => "Random",
+            zeedle_core::config::PlayMode::InOrder => "InOrder",
         }
+        .into();
         if config.sort_key.is_empty() {
             config.sort_key = "BySongName".into();
         }
@@ -402,13 +405,16 @@ impl Player {
 
     fn step(&mut self, next: bool) -> Task<Message> {
         let mode = zeedle_core::playback::mode(&self.config.play_mode);
-        if let Some(step) =
-            self.history.navigate(self.tracks.len(), self.current, mode, next, |&i| Some(i))
-        {
-            if step.history == History::Append {
-                self.history.record(step.index);
-            }
-            return self.play(step.index, true);
+        // The shared core selection steps through the displayed queue
+        // and applies the history side effect itself; path identities
+        // let shuffle retrace survive reordering.
+        let queue: Vec<String> = self.tracks.iter().map(|song| song.song_path.clone()).collect();
+        let current = self
+            .current
+            .and_then(|index| self.tracks.get(index))
+            .map(|song| song.song_path.clone());
+        if let Some(index) = self.history.step(&queue, current.as_ref(), mode, next) {
+            return self.play(index, true);
         }
         Task::none()
     }
@@ -599,7 +605,7 @@ impl Player {
                 self.current =
                     active.and_then(|path| self.tracks.iter().position(|s| s.song_path == path));
                 self.visible = matches(&self.tracks, &self.query);
-                self.history = self.current.map_or_else(PlayHistory::default, PlayHistory::from);
+                // Path-based history survives the reorder; nothing to reset.
             }
             Message::Details(path, data) => {
                 if self.current.is_some_and(|i| self.tracks[i].song_path == path) {
@@ -682,7 +688,6 @@ impl Player {
                 }
                 self.config.song_dir = path;
                 let playing = self.current.map(|i| self.tracks[i].song_path.clone());
-                self.history = PlayHistory::default();
                 self.hover = None;
                 self.tracks = songs;
                 self.config.gallery_viewport_y = self.config.gallery_viewport_y.clamp(
@@ -694,17 +699,17 @@ impl Player {
                 self.visible = matches(&self.tracks, &self.query);
                 if let Some(active) = playing {
                     self.current = self.tracks.iter().position(|s| s.song_path == active);
-                    if let Some(index) = self.current {
-                        self.history.record(index);
+                    if self.current.is_some() {
                         return Task::batch([restore, Self::load_details(active)]);
                     }
+                    // The current song vanished: start the selection over.
+                    self.history.reset();
                     self.details = Arc::default();
                     audio::stop();
                 } else if let Some(i) = self.tracks.iter().position(|s| {
                     self.config.current_song_path.as_deref()
                         == Some(std::path::Path::new(&s.song_path))
                 }) {
-                    self.history.record(i);
                     let task = self.play(i, false);
                     audio::seek(self.config.progress);
                     return Task::batch([restore, task]);
@@ -724,7 +729,7 @@ impl Player {
                 );
             }
             Message::Play(i) => {
-                self.history.record(i);
+                self.history.record(self.tracks[i].song_path.clone());
                 return self.play(i, true);
             }
             Message::Toggle => {
@@ -732,7 +737,7 @@ impl Player {
                     audio::toggle();
                 } else if !self.tracks.is_empty() {
                     let i = 0;
-                    self.history.record(i);
+                    self.history.record(self.tracks[i].song_path.clone());
                     return self.play(i, true);
                 }
             }

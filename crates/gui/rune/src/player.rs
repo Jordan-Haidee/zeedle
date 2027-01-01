@@ -115,13 +115,16 @@ impl State {
         }
     }
     pub fn step(&mut self, forward: bool, tx: &mut Tx) {
-        let current = self.order.iter().position(|&i| Some(i) == self.current);
-        if let Some(step) =
-            self.history.navigate(self.order.len(), current, self.cfg.play_mode, forward, |path| {
-                self.order.iter().position(|&i| self.songs[i].song_path == *path)
-            })
+        // The shared core selection steps through the displayed (sorted)
+        // queue and applies the history side effect itself.
+        let queue: Vec<String> =
+            self.order.iter().map(|&i| self.songs[i].song_path.clone()).collect();
+        let current =
+            self.current.and_then(|i| self.songs.get(i)).map(|song| song.song_path.clone());
+        if let Some(position) =
+            self.history.step(&queue, current.as_ref(), self.cfg.play_mode, forward)
         {
-            self.load(self.order[step.index], true, step.history == History::Append, tx);
+            self.load(self.order[position], true, false, tx);
         }
     }
     pub fn seek_to(&mut self, p: f32, tx: &mut Tx) {

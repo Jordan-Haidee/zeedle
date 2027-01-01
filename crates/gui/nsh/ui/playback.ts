@@ -1,20 +1,34 @@
 import { Music } from "zeedle-nsh/native";
 import type { LyricItem, PlayMode, SongInfo } from "./types";
 
+/**
+ * One step of the shared core selection (Rust `PlaybackSelection`):
+ * the queue is `songs` in displayed order, and the Rust state applies
+ * the history side effect itself, so the view keeps no history arrays.
+ */
 export function selectTrack(
   songs: SongInfo[],
   currentPath: string | null,
   mode: PlayMode,
-  history: string[],
-  historyIndex: number,
   direction: -1 | 1,
 ) {
-  const current = songs.findIndex((song) => song.songPath === currentPath);
-  const adjacent = history[historyIndex + direction];
-  const neighbor =
-    adjacent === undefined ? -1 : songs.findIndex((song) => song.songPath === adjacent);
-  const step = Music.selectTrack(songs.length, current, mode, direction > 0, neighbor);
-  return { song: songs[step.index] ?? null, retrace: step.retrace, append: step.append };
+  const index = Music.stepTrack(
+    songs.map((song) => song.songPath),
+    currentPath ?? "",
+    mode,
+    direction > 0,
+  );
+  return { song: index >= 0 ? (songs[index] ?? null) : null };
+}
+
+/** Record a directly chosen track in the core selection history. */
+export function recordTrack(path: string) {
+  Music.recordTrack(path);
+}
+
+/** Drop the core selection history (current song replaced by a preview). */
+export function resetHistory() {
+  Music.resetHistory();
 }
 
 /** Last line at or before the playhead, including ties. Rust sorts the timestamps. */

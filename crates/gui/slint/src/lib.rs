@@ -126,6 +126,8 @@ fn clear_song_state(ui: &MainWindow) {
     display.set_lyrics(Vec::new().as_slice().into());
     display.set_lyric_viewport_y(0.);
     display.set_song_list(Vec::new().as_slice().into());
+    display.set_play_history(Vec::<SongInfo>::new().as_slice().into());
+    display.set_history_index(0);
 }
 
 fn rgba_to_slint_image(rgba: &[u8], width: u32, height: u32) -> slint::Image {
@@ -187,47 +189,73 @@ fn load_initial_library(cfg: &Config, ui_weak: slint::Weak<MainWindow>) {
         display.set_album_image(cover);
         display.set_lyrics(lyrics.as_slice().into());
         playback.set_spectrum(default_spectrum().as_slice().into());
-        let mut history = display.get_play_history().iter().collect::<Vec<_>>();
-        history.push(cur_song_info.clone());
-        display.set_play_history(history.as_slice().into());
-        display.set_history_index(0);
+        // The restored track is a paused preview, not a user selection:
+        // like every frontend it is not recorded into the history.
         audio::play(cur_song_info.song_path.to_string(), false);
         audio::seek(progress);
     });
 }
 
+/// The shared core selection mirrored in the UI history model: entries
+/// are kept as `SongInfo` rows, the depth counts rows after the current
+/// one, which is exactly the core cursor seen from the end.
+fn selection_from_model(
+    display: &DisplayGlobal,
+) -> zeedle_core::playback::PlaybackSelection<String> {
+    let history = display.get_play_history();
+    let depth = display.get_history_index().max(0) as usize;
+    let entries: Vec<String> = history.iter().map(|song| song.song_path.to_string()).collect();
+    let cursor = entries.len().saturating_sub(depth);
+    zeedle_core::playback::PlaybackSelection::from_parts(entries, cursor)
+}
+
+/// Write a core selection back into the history model, resolving each
+/// path to its `SongInfo` row (previous entries, the queue, or `extra`).
+fn store_selection(
+    display: &DisplayGlobal,
+    selection: &zeedle_core::playback::PlaybackSelection<String>,
+    extra: &[SongInfo],
+) {
+    let previous: Vec<SongInfo> = display.get_play_history().iter().collect();
+    let queue: Vec<SongInfo> = display.get_song_list().iter().collect();
+    let (paths, cursor) = selection.parts();
+    let entries: Vec<SongInfo> = paths
+        .iter()
+        .filter_map(|path| {
+            previous
+                .iter()
+                .chain(queue.iter())
+                .chain(extra)
+                .find(|song| &song.song_path.to_string() == path)
+                .cloned()
+        })
+        .collect();
+    let depth = entries.len().saturating_sub(cursor);
+    display.set_play_history(entries.as_slice().into());
+    display.set_history_index(depth as i32);
+}
+
 fn step_track(ui: &MainWindow, forward: bool) {
-    use zeedle_core::{
-        config::PlayMode as Mode,
-        playback::{self, History},
-    };
+    use zeedle_core::config::PlayMode as Mode;
 
     let display = ui.global::<DisplayGlobal>();
     let queue = display.get_song_list();
-    let history = display.get_play_history();
-    let depth = display.get_history_index().max(0) as usize;
-    let locate = |song: SongInfo| queue.iter().position(|item| item.song_path == song.song_path);
-    let current = locate(display.get_current_song());
-    let count = history.row_count();
-    let neighbor = playback::adjacent_history(count, count.saturating_sub(depth), forward)
-        .and_then(|i| history.row_data(i))
-        .and_then(locate);
+    let paths: Vec<String> = queue.iter().map(|song| song.song_path.to_string()).collect();
+    let current = display.get_current_song().song_path.to_string();
     let mode = match ui.global::<PlaybackGlobal>().get_play_mode() {
         PlayMode::InOrder => Mode::InOrder,
         PlayMode::Random => Mode::Random,
         PlayMode::Recursive => Mode::Recursive,
     };
-    if let Some(step) =
-        playback::select_timeline(queue.row_count(), current, mode, forward, neighbor)
-        && let Some(song) = queue.row_data(step.index)
+    let mut selection = selection_from_model(&display);
+    if let Some(position) = selection.step(&paths, Some(&current), mode, forward)
+        && let Some(song) = queue.row_data(position)
     {
-        let trigger = match step.history {
-            History::Append => TriggerSource::Next,
-            History::Keep => TriggerSource::Replay,
-            History::Retrace if forward => TriggerSource::Forward,
-            History::Retrace => TriggerSource::Prev,
-        };
-        ui.invoke_play(song, trigger);
+        store_selection(&display, &selection, std::slice::from_ref(&song));
+        // Publish the new current song synchronously so a rapid second
+        // step builds on it, not on the still-loading previous one.
+        display.set_current_song(song.clone());
+        ui.invoke_play(song, TriggerSource::Next);
     }
 }
 
@@ -241,7 +269,7 @@ fn start_player_backend_thread(
         load_initial_library(&cfg, ui_weak.clone());
         while let Ok(cmd) = rx.recv() {
             match cmd {
-                PlayerCommand::Play(song_info, trigger) => {
+                PlayerCommand::Play(song_info, _trigger) => {
                     let Some(dura) = audio::load_blocking(song_info.song_path.to_string()) else {
                         continue;
                     };
@@ -252,23 +280,9 @@ fn start_player_backend_thread(
                     slint::invoke_from_event_loop(move || {
                         if let Some(ui) = ui_weak.upgrade() {
                             let display = ui.global::<DisplayGlobal>();
-                            // Only change the timeline once load_blocking succeeds.
-                            let depth = display.get_history_index();
-                            match trigger {
-                                TriggerSource::ClickItem | TriggerSource::Next => {
-                                    let mut history =
-                                        display.get_play_history().iter().collect::<Vec<_>>();
-                                    history.push(song_info.clone());
-                                    display.set_play_history(history.as_slice().into());
-                                    display.set_history_index(0);
-                                }
-                                TriggerSource::Prev => display.set_history_index(depth + 1),
-                                TriggerSource::Forward => {
-                                    display.set_history_index((depth - 1).max(0));
-                                }
-                                TriggerSource::Replay => {}
-                            }
-
+                            // History was already updated on the UI thread
+                            // when the play was requested (see on_play and
+                            // step_track), as in every other frontend.
                             display.set_current_song(song_info.clone());
                             display.set_lyrics(lyrics.as_slice().into());
                             display.set_lyric_viewport_y(0.);
@@ -372,6 +386,9 @@ fn start_player_backend_thread(
                                 return;
                             }
                             publish_library(&ui, &new_list);
+                            // A rescanned library starts the selection over.
+                            display.set_play_history(Vec::<SongInfo>::new().as_slice().into());
+                            display.set_history_index(0);
                             display.set_sort_key(SortKey::BySongName);
                             display.set_sort_ascending(true);
                             if let Some(first_song) = new_list.first() {
@@ -543,14 +560,9 @@ fn start_player_backend_thread(
                                 );
                                 display.set_search_results(results.as_slice().into());
 
-                                let mut history: Vec<_> =
-                                    display.get_play_history().iter().collect();
-                                history.retain(|song| song.song_path != path_string);
-                                display.set_play_history(history.as_slice().into());
-                                let max_history_index = history.len().saturating_sub(1) as i32;
-                                display.set_history_index(
-                                    display.get_history_index().clamp(0, max_history_index),
-                                );
+                                let mut selection = selection_from_model(&display);
+                                selection.remove(&path_string);
+                                store_selection(&display, &selection, &[]);
 
                                 if deleting_current {
                                     audio::stop();
@@ -650,8 +662,21 @@ fn start_player_backend_thread(
 fn register_ui_callbacks(ui: &MainWindow, tx: &mpsc::Sender<PlayerCommand>, tray_available: bool) {
     {
         let tx = tx.clone();
+        let weak = ui.as_weak();
         ui.on_play(move |song_info: SongInfo, trigger: TriggerSource| {
             log::info!("request to play: <{}> from source <{:?}>", song_info.song_name, trigger);
+            if let Some(ui) = weak.upgrade() {
+                let display = ui.global::<DisplayGlobal>();
+                // A direct choice records into the shared core selection
+                // here, synchronously; step_track already applied its
+                // pick for Prev/Next/Forward/Replay triggers.
+                if matches!(trigger, TriggerSource::ClickItem) {
+                    let mut selection = selection_from_model(&display);
+                    selection.record(song_info.song_path.to_string());
+                    store_selection(&display, &selection, std::slice::from_ref(&song_info));
+                }
+                display.set_current_song(song_info.clone());
+            }
             tx.send(PlayerCommand::Play(song_info, trigger)).expect("failed to send play command");
         });
     }

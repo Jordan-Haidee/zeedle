@@ -17,6 +17,7 @@ pub struct Backend {
     tray_failed: Cell<bool>,
     songs: RefCell<Vec<shared::SongInfo>>,
     scan_id: Cell<u64>,
+    selection: RefCell<zeedle_core::playback::PlaybackSelection<String>>,
 }
 
 #[qobject(Singleton, ConvertToCamelCase)]
@@ -71,30 +72,32 @@ impl Backend {
         });
     }
 
+    /// One step of the shared core selection over `queue` (track paths
+    /// in displayed order). The core state applies the history side
+    /// effect itself; returns the queue index to play, or -1.
     #[qslot]
-    fn select_track(
-        &self,
-        len: i32,
-        current: i32,
-        mode: String,
-        forward: bool,
-        neighbor: i32,
-    ) -> Value {
-        use zeedle_core::playback::{self, History};
-        let step = playback::select(
-            usize::try_from(len).unwrap_or_default(),
-            usize::try_from(current).ok(),
-            playback::mode(&mode),
-            forward,
-            usize::try_from(neighbor).ok(),
-        );
-        step.map_or(Value::Null, |step| {
-            json!({
-                "index": step.index,
-                "retrace": step.history == History::Retrace,
-                "append": step.history == History::Append
-            })
-        })
+    fn step_track(&self, queue: Value, current_path: String, mode: String, forward: bool) -> i32 {
+        let queue: Vec<String> = queue.as_array().map_or_else(Vec::new, |items| {
+            items.iter().filter_map(|item| item.as_str().map(ToString::to_string)).collect()
+        });
+        let current = (!current_path.is_empty()).then_some(&current_path);
+        self.selection
+            .borrow_mut()
+            .step(&queue, current, zeedle_core::playback::mode(&mode), forward)
+            .map_or(-1, |index| index as i32)
+    }
+
+    /// Record a directly chosen track in the shared core selection.
+    #[qslot]
+    fn record_track(&self, path: String) {
+        self.selection.borrow_mut().record(path);
+    }
+
+    /// Drop the selection history (the current song was replaced by an
+    /// unrecorded preview, so the old cursor no longer describes it).
+    #[qslot]
+    fn reset_history(&self) {
+        self.selection.borrow_mut().reset();
     }
 
     // Offscreen fixtures use the same ordering and search as a real scan.

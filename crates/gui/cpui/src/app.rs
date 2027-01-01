@@ -9,7 +9,7 @@ use std::{
 use cpui::{AppControl, Appearance, Bitmap, Ui, Waker, Window};
 use zeedle_core::{
     audio::{self, PlaybackState},
-    playback::{History, PlayHistory},
+    playback::PlaybackSelection,
 };
 
 use crate::{
@@ -78,7 +78,7 @@ pub struct App {
     pub gallery_offset: f32,
     pub gallery_offset_restored: bool,
     pub page_error: String,
-    pub history: PlayHistory<String>,
+    pub history: PlaybackSelection<String>,
     pub edit: EditState,
     pub delete_target: Option<SongInfo>,
     /// The worker's count of finished tracks as last seen; a change advances the playlist.
@@ -175,7 +175,7 @@ impl App {
             seek_preview: None,
             seek_preview_at: None,
             page_error: String::new(),
-            history: PlayHistory::default(),
+            history: PlaybackSelection::default(),
             edit: EditState::default(),
             delete_target: None,
             completed_tracks: None,
@@ -412,6 +412,7 @@ impl App {
             if self.audio_enabled {
                 audio::stop();
             }
+            self.history.reset();
             self.current = None;
             self.lyrics.clear();
             self.art = self.cover.clone();
@@ -437,6 +438,9 @@ impl App {
             .as_ref()
             .is_some_and(|current| self.songs.iter().any(|s| s.song_path == current.song_path));
         if !current_exists && let Some(active) = active {
+            // An unrecorded preview replaces the current song, so the
+            // selection cursor no longer describes it: start it over.
+            self.history.reset();
             if self.audio_enabled {
                 audio::stop();
             }
@@ -491,15 +495,15 @@ impl App {
     }
 
     fn step(&mut self, forward: bool) {
-        let locate =
-            |path: &str| self.songs.iter().position(|song| same_song_path(&song.song_path, path));
-        let current = self.current.as_ref().map(|song| song.song_path.as_str()).and_then(locate);
-        if let Some(step) =
-            self.history
-                .navigate(self.songs.len(), current, self.mode, forward, |path| locate(path))
-        {
-            let song = self.songs[step.index].clone();
-            self.play_song(&song, step.history == History::Append);
+        // The shared core state selects from the displayed (sorted) queue
+        // and applies the history side effect itself.
+        let order = self.displayed_order();
+        let queue: Vec<String> =
+            order.iter().map(|&i| self.songs[i as usize].song_path.clone()).collect();
+        let current = self.current.as_ref().map(|song| song.song_path.clone());
+        if let Some(position) = self.history.step(&queue, current.as_ref(), self.mode, forward) {
+            let song = self.songs[order[position] as usize].clone();
+            self.play_song(&song, false);
         }
     }
 
@@ -1089,18 +1093,22 @@ mod tests {
         use crate::types::PlayMode;
 
         let mut app = App::fixture();
+        // The queue is the displayed title order, where the fixture's
+        // starting song Aurora is second ("A Very Long …" sorts first),
+        // regardless of raw scan positions.
+        let very_long = "A Very Long Song Title That Keeps Going And Going";
         app.play_previous();
-        assert_eq!(app.current.as_ref().unwrap().song_path, app.songs.last().unwrap().song_path);
+        assert_eq!(app.current.as_ref().unwrap().song_name, very_long);
         app.play_next();
-        assert_eq!(app.current.as_ref().unwrap().song_path, app.songs.first().unwrap().song_path);
+        assert_eq!(app.current.as_ref().unwrap().song_name, "Aurora");
         app.mode = PlayMode::Recursive;
         app.play_next();
-        assert_eq!(app.current.as_ref().unwrap().song_path, app.songs.first().unwrap().song_path);
+        assert_eq!(app.current.as_ref().unwrap().song_name, "Aurora");
         app.mode = PlayMode::Random;
         app.play_previous();
-        assert_eq!(app.current.as_ref().unwrap().song_path, app.songs.last().unwrap().song_path);
+        assert_eq!(app.current.as_ref().unwrap().song_name, very_long);
         app.play_next();
-        assert_eq!(app.current.as_ref().unwrap().song_path, app.songs.first().unwrap().song_path);
+        assert_eq!(app.current.as_ref().unwrap().song_name, "Aurora");
     }
 
     #[test]

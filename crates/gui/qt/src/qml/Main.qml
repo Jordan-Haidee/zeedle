@@ -92,8 +92,10 @@ ApplicationWindow {
     property bool quitting: false
     property bool loading: false
     property string errorText: ""
-    property var history: []
-    property int historyIndex: -1
+    // Playback history lives in the shared core selection (Backend);
+    // this is the audio worker's finished-track count as last seen
+    // (-1: not read yet), whose change advances to the next track.
+    property int lastCompleted: -1
     property real pendingSeek: -1
     property real pendingUntil: 0
     property bool pendingSeekSent: false
@@ -262,10 +264,7 @@ ApplicationWindow {
         if (!song) return
         resetLyricsScroll()
         if (addHistory !== false) {
-            var next = history.slice(0, historyIndex + 1)
-            next.push(song.song_path)
-            history = next
-            historyIndex = next.length - 1
+            Backend.recordTrack(song.song_path)
         }
         currentSong = song
         playerLoaded = true
@@ -281,14 +280,14 @@ ApplicationWindow {
     function stepTrack(direction) {
         var list = displayedSongs()
         if (!list.length) return
-        var path = currentSong ? currentSong.song_path : null
-        var current = list.findIndex(function (s) { return s.song_path === path })
-        var adjacent = history[historyIndex + direction]
-        var neighbor = adjacent === undefined ? -1 : list.findIndex(function (s) { return s.song_path === adjacent })
-        var step = Backend.selectTrack(list.length, current, mode, direction > 0, neighbor)
-        if (!step) return
-        if (step.retrace) historyIndex += direction
-        playSong(list[step.index], step.append)
+        // The shared core selection picks from the displayed queue and
+        // applies the history side effect itself.
+        var step = Backend.stepTrack(
+            list.map(function (s) { return s.song_path }),
+            currentSong ? currentSong.song_path : "",
+            mode, direction > 0)
+        if (step < 0) return
+        playSong(list[step], false)
     }
     function nextSong() { stepTrack(1) }
     function prevSong() { stepTrack(-1) }
@@ -345,6 +344,7 @@ ApplicationWindow {
             var active = songs.find(function (s) { return samePath(s.song_path, currentSong ? currentSong.song_path : wanted) }) || songs[0]
             var exists = songs.some(function (s) { return samePath(s.song_path, currentSong ? currentSong.song_path : null) })
             if (!currentSong || !exists) {
+                Backend.resetHistory()
                 selectSong(active, samePath(active.song_path, wanted) ? Math.max(0, Math.min(cfg.progress || 0, active.duration_secs)) : 0)
             }
         }
@@ -387,7 +387,14 @@ ApplicationWindow {
         repeat: true
         onTriggered: {
             var s = Backend.state()
-            if (!s || !s.duration) return
+            if (!s) return
+            if (lastCompleted < 0) {
+                lastCompleted = s.completed || 0
+            } else if ((s.completed || 0) !== lastCompleted) {
+                lastCompleted = s.completed || 0
+                if (currentSong) nextSong()
+            }
+            if (!s.duration) return
             if (pendingSeek >= 0) {
                 if (!pendingSeekSent) {
                     Backend.seek(pendingSeek)
@@ -408,7 +415,6 @@ ApplicationWindow {
             volume = s.volume
             spectrum = s.spectrum || []
             if (s.error) errorText = s.error
-            if (s.duration > 0 && s.position >= s.duration - 0.12) nextSong()
         }
     }
 
@@ -2266,12 +2272,17 @@ ApplicationWindow {
         page = 0
         expanded = false
 
-        const wrapped = Backend.selectTrack(3, 2, "order", true, -1)
-        testReport("queue.wrap", wrapped.index === 0 && wrapped.append && !wrapped.retrace)
-        const repeated = Backend.selectTrack(3, 1, "repeat", true, 2)
-        testReport("queue.repeat", repeated.index === 1 && !repeated.append && !repeated.retrace)
-        const previous = Backend.selectTrack(3, 2, "random", false, 0)
-        testReport("queue.history", previous.index === 0 && !previous.append && previous.retrace)
+        const paths = songs.map(function (s) { return s.song_path })
+        Backend.resetHistory()
+        const wrapped = Backend.stepTrack(paths, paths[paths.length - 1], "order", true)
+        testReport("queue.wrap", wrapped === 0)
+        Backend.resetHistory()
+        Backend.recordTrack(paths[0])
+        Backend.recordTrack(paths[1])
+        const repeated = Backend.stepTrack(paths, paths[1], "repeat", true)
+        testReport("queue.repeat", repeated === 1)
+        const previous = Backend.stepTrack(paths, paths[1], "random", false)
+        testReport("queue.history", previous === 0)
 
         const artistButton = galleryHeaders.itemAt(1).sortButton
         loading = true

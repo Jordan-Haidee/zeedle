@@ -107,7 +107,7 @@ jobs:
           bun run typecheck
 
       - name: Test playback selection
-        # The test file calls Music.selectTrack directly in the native runner.
+        # The test file calls Music.stepTrack directly in the native runner.
         run: nsh test ui/playback.test.ts
 
       - name: Render TSX UI

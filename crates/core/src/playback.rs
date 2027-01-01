@@ -17,9 +17,9 @@ pub struct Step {
 
 #[must_use]
 pub fn mode(name: &str) -> PlayMode {
-    match name {
-        "Recursive" | "repeat" | "recursive" => PlayMode::Recursive,
-        "Random" | "random" => PlayMode::Random,
+    match name.to_ascii_lowercase().as_str() {
+        "recursive" | "repeat" => PlayMode::Recursive,
+        "random" => PlayMode::Random,
         _ => PlayMode::InOrder,
     }
 }
@@ -82,37 +82,21 @@ pub fn adjacent_history(len: usize, cursor: usize, forward: bool) -> Option<usiz
     }
 }
 
-/// For players with browser-style navigation, all modes follow the
-/// timeline first. Previous at its beginning replays the oldest track.
-#[must_use]
-pub fn select_timeline(
-    len: usize,
-    current: Option<usize>,
-    mode: PlayMode,
-    forward: bool,
-    neighbor: Option<usize>,
-) -> Option<Step> {
-    if let Some(index) = neighbor.filter(|&i| i < len) {
-        return Some(Step {
-            index,
-            history: History::Retrace,
-        });
-    }
-    if !forward && let Some(index) = current.filter(|&i| i < len) {
-        return Some(Step {
-            index,
-            history: History::Keep,
-        });
-    }
-    select(len, current, mode, forward, None)
-}
-
 /// Track identities survive changes in display order. The cursor counts
 /// entries through the current song, with zero denoting empty history.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct PlayHistory<T> {
     entries: Vec<T>,
     cursor: usize,
+}
+
+impl<T> Default for PlayHistory<T> {
+    fn default() -> Self {
+        Self {
+            entries: Vec::new(),
+            cursor: 0,
+        }
+    }
 }
 
 impl<T> PlayHistory<T> {
@@ -156,10 +140,139 @@ impl<T> From<T> for PlayHistory<T> {
     }
 }
 
+impl<T: PartialEq> PlayHistory<T> {
+    /// Remove every entry equal to `track`, shifting the cursor so it
+    /// still counts the entries through the same current song.
+    pub fn remove(&mut self, track: &T) {
+        let through = self.entries[..self.cursor.min(self.entries.len())]
+            .iter()
+            .filter(|entry| *entry != track)
+            .count();
+        self.entries.retain(|entry| entry != track);
+        self.cursor = through;
+    }
+}
+
+/// The single playback-selection state shared by every frontend.
+///
+/// Frontends own their widgets, song types and the audio device; this
+/// type owns the queue-independent decisions of what plays next:
+///
+/// - the queue is the caller's track identities in displayed order;
+/// - [`Self::step`] resolves the current track and any retraced history
+///   entry in that queue, then applies the history side effect itself:
+///   `Append` records (truncating the forward branch), `Retrace` moves
+///   the cursor, `Recursive` forward (`Keep`) records nothing;
+/// - a directly chosen track is [`Self::record`]ed by the caller;
+/// - a restored, paused preview is *not* recorded — it is not a user
+///   selection — so after a restart the history starts empty.
+///
+/// Track completion advances through the same [`Self::step`] with
+/// `forward = true` as a manual Next, in every frontend.
+#[derive(Debug, Clone)]
+pub struct PlaybackSelection<T> {
+    history: PlayHistory<T>,
+}
+
+impl<T> Default for PlaybackSelection<T> {
+    fn default() -> Self {
+        Self {
+            history: PlayHistory::default(),
+        }
+    }
+}
+
+impl<T> From<T> for PlaybackSelection<T> {
+    fn from(track: T) -> Self {
+        Self {
+            history: PlayHistory::from(track),
+        }
+    }
+}
+
+impl<T> PlaybackSelection<T> {
+    /// Build from parts, for adapters that mirror the history in a UI
+    /// model (the cursor counts entries through the current song).
+    #[must_use]
+    pub fn from_parts(entries: Vec<T>, cursor: usize) -> Self {
+        let cursor = cursor.min(entries.len());
+        Self {
+            history: PlayHistory {
+                entries,
+                cursor,
+            },
+        }
+    }
+
+    /// The history entries and cursor, for adapters mirroring them.
+    #[must_use]
+    pub fn parts(&self) -> (&[T], usize) {
+        (&self.history.entries, self.history.cursor)
+    }
+
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.history.entries.is_empty()
+    }
+
+    pub fn record(&mut self, track: T) {
+        self.history.record(track);
+    }
+
+    pub fn reset(&mut self) {
+        self.history = PlayHistory::default();
+    }
+}
+
+impl<T: Clone + PartialEq> PlaybackSelection<T> {
+    /// Remove every history entry equal to `track` (e.g. a deleted song),
+    /// keeping the cursor on the same current song.
+    pub fn remove(&mut self, track: &T) {
+        self.history.remove(track);
+    }
+
+    /// Choose the track for manual Next/Previous or track completion.
+    ///
+    /// `queue` holds the track identities in displayed order and
+    /// `current` the identity currently loaded (`None`, or an identity
+    /// absent from `queue`, means no current track). Returns the index
+    /// into `queue` to play, having already applied the history side
+    /// effect, so the caller only has to start that track — recording
+    /// it again would duplicate the entry.
+    pub fn step(
+        &mut self,
+        queue: &[T],
+        current: Option<&T>,
+        mode: PlayMode,
+        forward: bool,
+    ) -> Option<usize> {
+        let locate = |track: &T| queue.iter().position(|entry| entry == track);
+        let current = current.and_then(locate);
+        let step = self.history.navigate(queue.len(), current, mode, forward, locate)?;
+        if step.history == History::Append {
+            self.history.record(queue[step.index].clone());
+        }
+        Some(step.index)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::config::PlayMode::{InOrder, Random, Recursive};
+
+    #[test]
+    fn mode_names_parse_case_insensitively() {
+        for name in ["Recursive", "recursive", "RECURSIVE", "repeat", "Repeat", "REPEAT"] {
+            assert_eq!(mode(name), Recursive, "{name}");
+        }
+        for name in ["Random", "random", "RANDOM"] {
+            assert_eq!(mode(name), Random, "{name}");
+        }
+        for name in ["InOrder", "inOrder", "order", ""] {
+            assert_eq!(mode(name), InOrder, "{name}");
+        }
+    }
 
     #[test]
     fn boundaries_and_missing_tracks() {
@@ -194,30 +307,65 @@ mod tests {
     }
 
     #[test]
-    fn timeline_precedes_mode_and_stops_at_oldest() {
-        for mode in [InOrder, Random, Recursive] {
-            for forward in [true, false] {
-                assert_eq!(
-                    select_timeline(3, Some(1), mode, forward, Some(2)),
-                    Some(Step {
-                        index: 2,
-                        history: History::Retrace
-                    })
-                );
-            }
-            assert_eq!(
-                select_timeline(3, Some(1), mode, false, None),
-                Some(Step {
-                    index: 1,
-                    history: History::Keep
-                })
-            );
+    fn state_step_applies_the_shared_mode_semantics() {
+        let queue = ["a", "b", "c"];
+        let mut state = PlaybackSelection::default();
+        // No current track: Next takes the first, Previous the last.
+        assert_eq!(state.step(&queue, None, InOrder, true), Some(0));
+        assert_eq!(state.parts(), (["a"].as_slice(), 1));
+        assert_eq!(state.step(&queue, Some(&"a"), InOrder, true), Some(1));
+        assert_eq!(state.step(&queue, Some(&"b"), InOrder, false), Some(0));
+        assert_eq!(state.parts(), (["a", "b", "a"].as_slice(), 3));
+        // The sequential InOrder Next appends the following track.
+        assert_eq!(state.step(&queue, Some(&"b"), InOrder, true), Some(2));
+        // Recursive Next keeps the current track and records nothing,
+        // Previous stays sequential.
+        assert_eq!(state.step(&queue, Some(&"c"), Recursive, true), Some(2));
+        assert_eq!(state.parts().1, 4);
+        assert_eq!(state.step(&queue, Some(&"c"), Recursive, false), Some(1));
+        assert_eq!(state.parts(), (["a", "b", "a", "c", "b"].as_slice(), 5));
+    }
+
+    #[test]
+    fn state_step_retraces_only_in_random_and_truncates_on_append() {
+        let queue = ["a", "b", "c"];
+        let mut state = PlaybackSelection::default();
+        for track in ["a", "b", "c"] {
+            state.record(track);
         }
-        assert_eq!(
-            select_timeline(3, Some(1), Recursive, true, None).unwrap().history,
-            History::Keep
-        );
-        assert_eq!(select_timeline(3, Some(1), InOrder, true, None).unwrap().index, 2);
+        // Random Previous retraces without recording.
+        assert_eq!(state.step(&queue, Some(&"c"), Random, false), Some(1));
+        assert_eq!(state.parts(), (["a", "b", "c"].as_slice(), 2));
+        // Random Next retraces forward again.
+        assert_eq!(state.step(&queue, Some(&"b"), Random, true), Some(2));
+        assert_eq!(state.parts(), (["a", "b", "c"].as_slice(), 3));
+        // Going back in Random, then an InOrder Previous branches: the
+        // forward entry is truncated before the pick is recorded.
+        assert_eq!(state.step(&queue, Some(&"c"), Random, false), Some(1));
+        assert_eq!(state.step(&queue, Some(&"b"), InOrder, false), Some(0));
+        assert_eq!(state.parts(), (["a", "b", "a"].as_slice(), 3));
+        // Random Next at the head of the timeline picks a fresh track
+        // (never the current one) and records it.
+        let pick = state.step(&queue, Some(&"a"), Random, true).unwrap();
+        assert_ne!(queue[pick], "a");
+        assert_eq!(state.parts().0.last(), Some(&queue[pick]));
+        // Empty queue and unknown current track are safe.
+        assert_eq!(state.step(&[], Some(&"a"), Random, true), None);
+        assert_eq!(state.step(&queue, Some(&"gone"), InOrder, true), Some(0));
+    }
+
+    #[test]
+    fn state_remove_keeps_the_cursor_on_the_current_song() {
+        let mut state = PlaybackSelection::from_parts(vec!["a", "b", "c", "d"], 2);
+        state.remove(&"c");
+        assert_eq!(state.parts(), (["a", "b", "d"].as_slice(), 2));
+        state.remove(&"a");
+        assert_eq!(state.parts(), (["b", "d"].as_slice(), 1));
+        state.remove(&"b");
+        assert_eq!(state.parts(), (["d"].as_slice(), 0));
+        assert!(!state.is_empty());
+        state.reset();
+        assert!(state.is_empty());
     }
 
     #[test]

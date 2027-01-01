@@ -251,11 +251,13 @@ impl From<&shared::SongInfo> for SongInfo {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, JsObject)]
-pub struct TrackStep {
-    pub index: i32,
-    pub retrace: bool,
-    pub append: bool,
+thread_local! {
+    /// The shared core playback selection for this engine thread (one
+    /// window), so the view only supplies the displayed queue and the
+    /// current track. A signal would need a reactive runtime, which
+    /// native calls from tests do not have.
+    static SELECTION: std::cell::RefCell<zeedle_core::playback::PlaybackSelection<String>> =
+        std::cell::RefCell::new(zeedle_core::playback::PlaybackSelection::default());
 }
 
 /// Rust-backed music library, tag reader and rodio audio engine.
@@ -264,43 +266,38 @@ pub struct Music;
 
 #[module]
 impl Music {
-    /// Indices refer to the queue supplied by the view. A negative index means no track.
+    /// One step of the shared core selection over `queue` (track paths
+    /// in displayed order, supplied by the view). The core state applies
+    /// the history side effect itself; a negative result means no track.
     #[must_use]
-    pub fn select_track(
-        len: i32,
-        current: i32,
+    #[expect(clippy::needless_pass_by_value, reason = "NSH module arguments are owned")]
+    pub fn step_track(
+        queue: Vec<String>,
+        current_path: String,
         mode: config::PlayMode,
         forward: bool,
-        neighbor: i32,
-    ) -> TrackStep {
-        use zeedle_core::{
-            config::PlayMode,
-            playback::{self, History},
-        };
+    ) -> i32 {
+        use zeedle_core::config::PlayMode;
         let mode = match mode {
             config::PlayMode::InOrder => PlayMode::InOrder,
             config::PlayMode::Random => PlayMode::Random,
             config::PlayMode::Recursive => PlayMode::Recursive,
         };
-        let step = playback::select(
-            usize::try_from(len).unwrap_or_default(),
-            usize::try_from(current).ok(),
-            mode,
-            forward,
-            usize::try_from(neighbor).ok(),
-        );
-        step.map_or(
-            TrackStep {
-                index: -1,
-                retrace: false,
-                append: false,
-            },
-            |step| TrackStep {
-                index: step.index as i32,
-                retrace: step.history == History::Retrace,
-                append: step.history == History::Append,
-            },
-        )
+        let current = (!current_path.is_empty()).then_some(&current_path);
+        SELECTION
+            .with(|selection| selection.borrow_mut().step(&queue, current, mode, forward))
+            .map_or(-1, |index| index as i32)
+    }
+
+    /// Record a directly chosen track in the shared core selection.
+    pub fn record_track(path: String) {
+        SELECTION.with(|selection| selection.borrow_mut().record(path));
+    }
+
+    /// Drop the selection history (the current song was replaced by an
+    /// unrecorded preview, so the old cursor no longer describes it).
+    pub fn reset_history() {
+        SELECTION.with(|selection| selection.borrow_mut().reset());
     }
 
     /// NSH bundles only imports inside its app directory. Embed shared SVGs via Rust.

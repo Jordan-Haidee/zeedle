@@ -17,7 +17,7 @@ use zeedle_core::{
     audio,
     config::{Settings, SortKey as CoreSortKey},
     library::{self, SongInfo, SortField},
-    playback::{History, PlayHistory},
+    playback::PlaybackSelection,
 };
 
 type Config = Settings<String, String>;
@@ -60,7 +60,7 @@ pub struct Player {
     pub volume_open: bool,
     pub volume_left: bool,
     pub volume_preview: Option<f32>,
-    pub history: PlayHistory<String>,
+    pub history: PlaybackSelection<String>,
     pub preview: Option<f32>,
     pub progress_dragging: bool,
     pub volume_dragging: bool,
@@ -120,9 +120,12 @@ impl Player {
     #[must_use]
     pub fn boot(ctx: egui::Context) -> Self {
         let mut config = Config::load();
-        if config.play_mode.is_empty() {
-            config.play_mode = "InOrder".into();
+        config.play_mode = match zeedle_core::playback::mode(&config.play_mode) {
+            zeedle_core::config::PlayMode::Recursive => "Recursive",
+            zeedle_core::config::PlayMode::Random => "Random",
+            zeedle_core::config::PlayMode::InOrder => "InOrder",
         }
+        .into();
         if config.sort_key.is_empty() {
             config.sort_key = "BySongName".into();
         }
@@ -330,6 +333,9 @@ impl Player {
             self.current = Some(i);
             return;
         }
+        // The current song is replaced by an unrecorded preview, so the
+        // selection cursor no longer describes it: start it over.
+        self.history.reset();
         self.stop_playback();
         let restored = self.requested_path.as_ref().and_then(|requested| {
             self.tracks
@@ -461,13 +467,20 @@ impl Player {
     }
 
     pub fn step(&mut self, next: bool) {
+        if self.displayed.len() != self.tracks.len() {
+            self.recompute_displayed();
+        }
         let mode = zeedle_core::playback::mode(&self.config.play_mode);
-        if let Some(step) =
-            self.history.navigate(self.tracks.len(), self.current, mode, next, |path| {
-                self.tracks.iter().position(|song| song.song_path == *path)
-            })
-        {
-            self.play_index(step.index, step.history == History::Append);
+        // The shared core selection steps through the displayed (sorted)
+        // queue and applies the history side effect itself.
+        let queue: Vec<String> =
+            self.displayed.iter().map(|&i| self.tracks[i].song_path.clone()).collect();
+        let current = self
+            .current
+            .and_then(|index| self.tracks.get(index))
+            .map(|song| song.song_path.clone());
+        if let Some(position) = self.history.step(&queue, current.as_ref(), mode, next) {
+            self.play_index(self.displayed[position], false);
         }
     }
 

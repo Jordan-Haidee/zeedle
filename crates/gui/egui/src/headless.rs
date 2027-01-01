@@ -546,13 +546,18 @@ fn keyboard_shortcuts_match_nsh() {
 }
 
 #[test]
-fn sort_header_reorders_without_touching_queue() {
+fn sort_header_reorders_display_and_the_queue_follows_it() {
     let mut sim = Sim::new();
     sim.click(472.0, 55.0);
     assert_eq!(sim.player.config.sort_key, "BySinger");
     assert!(sim.player.config.sort_ascending);
     assert_eq!(sim.player.displayed[0], 2, "Alan Walker sorts first");
     assert_eq!(sim.player.current, Some(8), "queue index of Love Story is unchanged");
+    // Next follows the displayed order, not the raw scan order.
+    let position = sim.player.displayed.iter().position(|&i| i == 8).unwrap();
+    let expected = sim.player.displayed[(position + 1) % sim.player.displayed.len()];
+    sim.player.step(true);
+    assert_eq!(sim.player.current, Some(expected));
     sim.click(472.0, 55.0);
     assert!(!sim.player.config.sort_ascending);
     assert_ne!(sim.player.displayed[0], 2);

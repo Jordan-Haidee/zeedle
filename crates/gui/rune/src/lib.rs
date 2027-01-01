@@ -21,11 +21,7 @@ use rune::{
     TrayItem, TraySpec, Tx,
 };
 use types::*;
-use zeedle_core::{
-    audio,
-    playback::{History, PlayHistory},
-    spectrum,
-};
+use zeedle_core::{audio, playback::PlaybackSelection, spectrum};
 
 const COVER: &[u8] = zeedle_assets::COVER_PNG;
 fn pixels(bytes: &[u8]) -> Option<Pixels> {
@@ -71,7 +67,7 @@ struct State {
     loading: bool,
     pulse: f32,
     query: TextEdit,
-    history: PlayHistory<String>,
+    history: PlaybackSelection<String>,
     lyrics: Vec<LyricItem>,
     last_line: Option<usize>,
     manual_until: f64,
@@ -117,7 +113,7 @@ impl State {
             loading: false,
             pulse: 0.,
             query: TextEdit::new(""),
-            history: PlayHistory::default(),
+            history: PlaybackSelection::default(),
             lyrics: vec![],
             last_line: None,
             manual_until: 0.,
@@ -211,6 +207,8 @@ impl State {
                     songs.iter().position(|song| Some(song.song_path.replace('\\', "/")) == path);
                 let keep = s.loaded && found.is_some();
                 if !keep && s.loaded {
+                    // Replaced by an unrecorded preview: start over.
+                    s.history.reset();
                     s.stop()
                 }
                 s.songs = songs;
