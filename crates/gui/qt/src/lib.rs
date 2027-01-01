@@ -35,14 +35,24 @@ fn demo_songs() -> serde_json::Value {
         fixtures
             .into_iter()
             .enumerate()
-            .map(|(id, (name, artist, secs))| json!({
-                "id": id,
-                "song_name": name,
-                "singer": artist,
-                "duration": format!("{:02}:{:02}", secs / 60, secs % 60),
-                "duration_secs": secs,
-                "song_path": format!("C:/Users/dell/Music/{name}.mp3"),
-            }))
+            .map(|(id, (name, artist, secs))| {
+                // Love Story's file carries its artist suffix; pointing the
+                // demo at the real file lets the capture harness play it and
+                // draw the live spectrum instead of the synthetic fallback.
+                let file = if name == "Love Story" {
+                    format!("{name} - {artist}.mp3")
+                } else {
+                    format!("{name}.mp3")
+                };
+                json!({
+                    "id": id,
+                    "song_name": name,
+                    "singer": artist,
+                    "duration": format!("{:02}:{:02}", secs / 60, secs % 60),
+                    "duration_secs": secs,
+                    "song_path": format!("C:/Users/dell/Music/{file}"),
+                })
+            })
             .collect::<Vec<_>>()
     )
 }

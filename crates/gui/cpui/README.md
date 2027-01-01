@@ -15,6 +15,10 @@
 
 ---
 
+<p align="center">
+  <img src="../../../assets/gui-cpui.png" alt="Zeedle CPUI playing Love Story at 00:15, spectrum computed from the recording at that position" width="900">
+</p>
+
 Zeedle CPUI is a lightweight desktop music player for your local library. It
 recreates the interface of [Zeedle NSH](https://github.com/Jordan-Haidee/zeedle-nsh)
 — itself a port of the [original Zeedle](https://github.com/Jordan-Haidee/zeedle) —
@@ -97,7 +101,10 @@ cargo clippy --all-targets -- -D warnings
 ```
 
 The render tests under `src/render_tests.rs` draw every page offscreen in
-both themes.
+both themes. The screenshot at the top of this README is regenerated with
+`cargo test renders_readme_screenshots` (`docs/screenshots/gallery.png`,
+copied to `../../../assets/gui-cpui.png`): Love Story at 00:15, with the
+spectrum computed from the recording at that position.
 
 ## Releases and packaging
 

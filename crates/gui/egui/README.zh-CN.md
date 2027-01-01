@@ -18,7 +18,7 @@
 ---
 
 <p align="center">
-  <img src="../../../assets/gui-egui.png" alt="Zeedle egui 正在播放 Love Story，含进度条与频谱" width="900">
+  <img src="../../../assets/gui-egui.png" alt="Zeedle egui 正在播放 Love Story（00:15），频谱取自同进度 NSH 截图实测值" width="900">
 </p>
 
 Zeedle 是一款轻量级桌面音乐播放器，专注于本地音乐库。本前端使用 [egui](https://github.com/emilk/egui)（eframe + glow 渲染器）将原版 Zeedle 体验移植过来，并与 [NSH 前端](../nsh/)像素级对齐：相同的 900×510 居中窗口、无边框标题栏、侧栏、各页面、播放面板、主题令牌、Lucide 图标与翻译。

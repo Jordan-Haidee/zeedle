@@ -28,13 +28,14 @@ Cargo 的 feature 可以叠加。使用 `--no-default-features` 关闭默认的 
 
 | 前端 | 构建说明 | 打包参数 |
 | --- | --- | --- |
-| [Slint](crates/gui/slint/) | 内置多语言翻译 | `slint` |
+| [Slint](crates/gui/slint/README.md) | 内置多语言翻译 | `slint` |
 | [CPUI](crates/gui/cpui/README.md) | 包含渲染测试 | `cpui` |
-| [Iced 0.14.0](crates/gui/iced/) | 实验性前端，tiny-skia CPU 渲染 | `iced` |
+| [Iced 0.14.0](crates/gui/iced/README.md) | 实验性前端，tiny-skia CPU 渲染 | `iced` |
 | [GPUI](crates/gui/gpui/README.md) | 界面测试需启用 `offscreen` | `gpui` |
 | [Qt](crates/gui/qt/README.md) | 需要 Qt SDK 和 qmake | `qt` |
 | [Rune](crates/gui/rune/README.md) | 使用固定版本的 Git 依赖 | `rune` |
 | [NSH](crates/gui/nsh/README.zh-CN.md) | 从源码目录执行 `nsh run`，需要 NSH CLI 和 Bun | `nsh` |
+| [egui](crates/gui/egui/README.zh-CN.md) | 实验性前端，与 NSH 像素对齐 | `egui` |
 
 ## 共享后端
 
@@ -70,31 +71,16 @@ NSH 界面测试需要先在 `crates/gui/nsh` 内执行 `nsh check`，再按 [Wi
 
 ## 截图
 
-同一音乐库在六个前端中的界面（深色主题）：正在播放同一首歌曲、处于相同进度、实时频谱正在运行——只有 GUI 层不同。
+每个前端的 README 首屏均为该前端的截图：同一音乐库的深色界面，正在播放同一首歌曲（Love Story）、处于相同进度（00:15），频谱为该进度的真实频谱——只有 GUI 层不同。
 
-### Slint
-
-![Slint](assets/gui-slint.png)
-
-### CPUI
-
-![CPUI](assets/gui-cpui.png)
-
-### GPUI
-
-![GPUI](assets/gui-gpui.png)
-
-### Qt
-
-![Qt](assets/gui-qt.png)
-
-### Rune
-
-![Rune](assets/gui-rune.png)
-
-### NSH
-
-![NSH](assets/gui-nsh.png)
+- [Slint](crates/gui/slint/README.md)
+- [CPUI](crates/gui/cpui/README.md)
+- [GPUI](crates/gui/gpui/README.md)
+- [Iced](crates/gui/iced/README.md)
+- [Qt](crates/gui/qt/README.md)
+- [Rune](crates/gui/rune/README.md)
+- [egui](crates/gui/egui/README.md)
+- [NSH](crates/gui/nsh/README.zh-CN.md)
 
 ## 发行说明与许可
 

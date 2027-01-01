@@ -89,6 +89,17 @@ fn transport_and_rows() {
 #[test]
 fn pages() {
     let mut p = fixture();
+    // The page-0 capture is the README screenshot: the shared moment of
+    // Love Story at 00:15, playing, with the spectrum measured from the
+    // recording at 15 s (the core FFT parameters, per-window peak).
+    p.state.position = 15.;
+    p.state.spectrum = vec![
+        0.00904, 0.01606, 0.01985, 0.01763, 0.01991, 0.02543, 0.02772, 0.05581, 0.03601, 0.04076,
+        0.04606, 0.07984, 0.09175, 0.09801, 0.06323, 0.07362, 0.09024, 0.05863, 0.08555, 0.06492,
+        0.07821, 0.1829, 0.2404, 0.3619, 0.6714, 0.3197, 0.2258, 0.112, 0.07635, 0.09703, 0.063,
+        0.09813, 0.07969, 0.06416, 0.103, 0.09371, 0.08288, 0.0464, 0.04581, 0.03728, 0.06001,
+        0.02711, 0.03144, 0.02333, 0.02089, 0.01899, 0.01654, 0.008997,
+    ];
     let dir = PathBuf::from("target/headless").join(
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)

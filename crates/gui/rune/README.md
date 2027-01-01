@@ -4,6 +4,10 @@
 
 [返回项目首页](../../../README-zh.md) · 以下命令在 `crates/gui/rune/` 中运行。播放、配置和日志由[共享核心](../../core/src/)提供。
 
+<p align="center">
+  <img src="../../../assets/gui-rune.png" alt="Zeedle Rune 正在播放 Love Story（00:15），频谱为该进度真实频谱" width="900">
+</p>
+
 在仓库根目录执行 `python packager/package.py rune` 创建[安装包](../../packager/README.md)。
 
 ## 运行

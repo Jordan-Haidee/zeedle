@@ -28,13 +28,14 @@ Cargo features are additive. Use `--no-default-features` to exclude Slint and `-
 
 | Frontend | Build notes | Packaging argument |
 | --- | --- | --- |
-| [Slint](crates/gui/slint/) | Bundled translations | `slint` |
+| [Slint](crates/gui/slint/README.md) | Bundled translations | `slint` |
 | [CPUI](crates/gui/cpui/README.md) | Includes render tests | `cpui` |
-| [Iced 0.14.0](crates/gui/iced/) | Experimental, tiny-skia CPU rendering | `iced` |
+| [Iced 0.14.0](crates/gui/iced/README.md) | Experimental, tiny-skia CPU rendering | `iced` |
 | [GPUI](crates/gui/gpui/README.md) | Use `offscreen` for UI tests | `gpui` |
 | [Qt](crates/gui/qt/README.md) | Requires Qt SDK and qmake | `qt` |
 | [Rune](crates/gui/rune/README.md) | Pinned Git dependency | `rune` |
 | [NSH](crates/gui/nsh/README.md) | Runs `nsh run` from source. Requires NSH CLI and Bun | `nsh` |
+| [egui](crates/gui/egui/README.md) | Experimental, pixel-aligned with NSH | `egui` |
 
 ## Shared backends
 
@@ -70,31 +71,18 @@ All six GUIs share the [Slint version](crates/gui/slint/Cargo.toml). See the [pa
 
 ## Screenshots
 
-The same library in all six frontends (dark theme), playing the same track at the same position with the live spectrum running — only the GUI layer differs.
+Every frontend's README opens with its screenshot: the same library in the
+dark theme, playing the same track (Love Story) at the same position
+(00:15), with the spectrum at that position — only the GUI layer differs.
 
-### Slint
-
-![Slint](assets/gui-slint.png)
-
-### CPUI
-
-![CPUI](assets/gui-cpui.png)
-
-### GPUI
-
-![GPUI](assets/gui-gpui.png)
-
-### Qt
-
-![Qt](assets/gui-qt.png)
-
-### Rune
-
-![Rune](assets/gui-rune.png)
-
-### NSH
-
-![NSH](assets/gui-nsh.png)
+- [Slint](crates/gui/slint/README.md)
+- [CPUI](crates/gui/cpui/README.md)
+- [GPUI](crates/gui/gpui/README.md)
+- [Iced](crates/gui/iced/README.md)
+- [Qt](crates/gui/qt/README.md)
+- [Rune](crates/gui/rune/README.md)
+- [egui](crates/gui/egui/README.md)
+- [NSH](crates/gui/nsh/README.md)
 
 ## Release notes and licensing
 

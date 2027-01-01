@@ -108,7 +108,8 @@ fn renders_every_page_in_both_themes_and_sizes() {
 /// the chorus from its LRC, and the spectrum bars are computed from the
 /// decoded audio at the shown playback position with `spectrum.rs`'
 /// Hann window, 256-point FFT and 24-bins-per-channel averaging (peak-
-/// normalised per window). Gallery/Search/Editor sit at 00:25, Lyrics
+/// normalised per window). Gallery/Search/Editor sit at 00:15 — the shared
+/// README moment (Love Story at 15s, as in the NSH capture) — and Lyrics
 /// and About at 02:06 where the prince-and-princess line is active.
 /// Regenerate with `cargo test renders_readme_screenshots`.
 #[test]
@@ -119,12 +120,13 @@ fn renders_readme_screenshots() {
     };
 
     // 48 bars (left channel mirrored first, then right) from the decoded
-    // audio windows at 25 s and 126 s, computed offline from the MP3.
-    const SPECTRUM_AT_25: [f32; 48] = [
-        0.0169, 0.0763, 0.0894, 0.103, 0.0774, 0.0819, 0.0855, 0.0886, 0.108, 0.137, 0.0673, 0.179,
-        0.297, 0.273, 0.0554, 0.103, 0.0762, 0.169, 0.108, 0.179, 0.334, 0.447, 0.58, 0.694, 0.688,
-        0.596, 0.319, 0.315, 0.164, 0.114, 0.163, 0.0754, 0.1, 0.0626, 0.265, 0.288, 0.173, 0.0637,
-        0.132, 0.105, 0.086, 0.0839, 0.0845, 0.078, 0.101, 0.0902, 0.0771, 0.0234,
+    // audio windows at 15 s and 126 s, computed offline from the MP3.
+    const SPECTRUM_AT_15: [f32; 48] = [
+        0.00904, 0.01606, 0.01985, 0.01763, 0.01991, 0.02543, 0.02772, 0.05581, 0.03601, 0.04076,
+        0.04606, 0.07984, 0.09175, 0.09801, 0.06323, 0.07362, 0.09024, 0.05863, 0.08555, 0.06492,
+        0.07821, 0.1829, 0.2404, 0.3619, 0.6714, 0.3197, 0.2258, 0.112, 0.07635, 0.09703, 0.063,
+        0.09813, 0.07969, 0.06416, 0.103, 0.09371, 0.08288, 0.0464, 0.04581, 0.03728, 0.06001,
+        0.02711, 0.03144, 0.02333, 0.02089, 0.01899, 0.01654, 0.008997,
     ];
     const SPECTRUM_AT_126: [f32; 48] = [
         0.00338, 0.0362, 0.059, 0.118, 0.0851, 0.0943, 0.102, 0.0942, 0.0888, 0.121, 0.142, 0.227,
@@ -218,15 +220,15 @@ fn renders_readme_screenshots() {
         (Page::Settings, "settings"),
         (Page::About, "about"),
     ] {
-        // Gallery/Search sit at 00:25 (as in the reference gallery capture);
-        // Lyrics/About at 02:06, where the prince-and-princess line is
-        // active. Spectrum is on everywhere (checked in Settings, as in the
+        // Gallery/Search sit at 00:15, the shared README moment; Lyrics and
+        // About sit at 02:06, where the prince-and-princess line is active.
+        // Spectrum is on everywhere (checked in Settings, as in the
         // reference), but with flat bars on Settings so they do not cover
         // its controls.
         let (position, spectrum) = match page {
             Page::Lyrics | Page::About => (126.0, SPECTRUM_AT_126),
-            Page::Settings => (25.0, [0.0; 48]),
-            _ => (25.0, SPECTRUM_AT_25),
+            Page::Settings => (15.0, [0.0; 48]),
+            _ => (15.0, SPECTRUM_AT_15),
         };
         let mut app = readme_app(page, position, spectrum);
         app.show_spectrum = true;
@@ -235,7 +237,7 @@ fn renders_readme_screenshots() {
         }
         render_named_in(&mut app, &format!("{page_name}.png"), 900.0, 510.0, false, directory);
     }
-    let mut editor = readme_app(Page::Gallery, 25.0, SPECTRUM_AT_25);
+    let mut editor = readme_app(Page::Gallery, 15.0, SPECTRUM_AT_15);
     editor.edit = EditState {
         song: Some(love_story.clone()),
         title: love_story.song_name.clone(),

@@ -18,7 +18,7 @@
 ---
 
 <p align="center">
-  <img src="../../../assets/gui-egui.png" alt="Zeedle egui playing Love Story with the progress bar and spectrum" width="900">
+  <img src="../../../assets/gui-egui.png" alt="Zeedle egui playing Love Story at 00:15, spectrum measured from the NSH capture at the same moment" width="900">
 </p>
 
 Zeedle is a lightweight desktop music player focused on your local library. This frontend brings the original Zeedle experience to [egui](https://github.com/emilk/egui) (eframe with the glow renderer), pixel-aligned with the [NSH frontend](../nsh/): the same 900×510 centered window, frameless title bar, sidebar, pages, player panel, theme tokens, Lucide icons and translations.

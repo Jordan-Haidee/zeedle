@@ -15,6 +15,10 @@
 
 ---
 
+<p align="center">
+  <img src="../../../assets/gui-gpui.png" alt="Zeedle GPUI playing Love Story at 00:15, spectrum analysed from the recording at that position" width="900">
+</p>
+
 Zeedle GPUI is a compact desktop music player focused on your local library. It
 recreates the Zeedle desktop experience with a Rust interface built on GPUI Kit
 and a native audio, metadata and spectrum backend powered by Rodio and Rust.
@@ -114,6 +118,11 @@ cargo run --features offscreen
 Use `ZEEDLE_QUERY=<text>` to search, `ZEEDLE_POSITION=<seconds>` to override the
 restored playback position, and `ZEEDLE_EDITOR=1` to open the metadata editor.
 The capture uses the selected track at the requested position for spectrum analysis.
+
+The screenshot at the top of this README is such a capture with
+`ZEEDLE_POSITION=15` and Love Story as the current track (its output copied
+to `../../../assets/gui-gpui.png`): the spectrum is analysed from the
+recording over the two seconds ending at 00:15.
 
 ## CI and release
 

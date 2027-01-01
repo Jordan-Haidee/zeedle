@@ -6,6 +6,10 @@ audio backend are reused directly from the original project.
 
 [Zeedle](../../../README.md) · Run frontend commands in `crates/gui/qt/`. Playback, settings and logging live in [the shared core](../../core/src/).
 
+<p align="center">
+  <img src="../../../assets/gui-qt.png" alt="Zeedle Qt playing Love Story at 00:15 with the spectrum at that position" width="900">
+</p>
+
 ## Layout
 
 ```
@@ -62,7 +66,11 @@ powershell -File scripts\smoke.ps1             # real scan + rodio playback chec
 ```
 
 `capture.ps1` uses `QT_QPA_PLATFORM=offscreen` and `Item.grabToImage()`, so it
-never captures or takes over the desktop. `interaction.ps1` exercises the same
+never captures or takes over the desktop. The screenshot at the top of this
+README is `target/shots/page-0.png` from a capture run with
+`$env:ZEEDLE_POSITION=14` (the grab lands at 00:15), copied to
+`../../../assets/gui-qt.png`; the demo plays the real Love Story file, so the
+spectrum shown is the live FFT at that position. `interaction.ps1` exercises the same
 handler functions that the MouseArea / Keys bindings call and writes PASS/FAIL
 lines to `target/interaction-report.txt`.
 

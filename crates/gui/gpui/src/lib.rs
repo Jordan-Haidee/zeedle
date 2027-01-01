@@ -3181,14 +3181,17 @@ fn capture_spectrum(path: &std::path::Path, position: f32) -> Vec<f32> {
     };
     let channels = source.channels().get() as usize;
     let sample_rate = source.sample_rate().get() as usize;
-    let mut source = source.skip_duration(Duration::from_secs_f32(position.max(0.0)));
+    // Analyse the two seconds ending at `position`, so the bars are the
+    // spectrum at the shown progress, not two seconds past it.
+    let start = (position - 2.0).max(0.0);
+    let mut source = source.skip_duration(Duration::from_secs_f32(start));
     let mut analyzer = spectrum::SpectrumAnalyzer::new();
     let mut bars = default_spectrum();
     let mut left = Vec::with_capacity(FFT_SIZE);
     let mut right = Vec::with_capacity(FFT_SIZE);
     let mut frame_index = 0;
     let mut frames = 0;
-    let target_frames = sample_rate.saturating_mul(2);
+    let target_frames = ((position - start) * sample_rate as f32) as usize;
     for sample in source.by_ref() {
         if frames >= target_frames {
             break;

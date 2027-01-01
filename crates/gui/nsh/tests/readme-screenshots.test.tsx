@@ -20,8 +20,21 @@ test("captures full Zeedle screens for the public README", async () => {
   }
   await app.waitFor("text:Love Story - Taylor Swift");
   await app.press("id:nav-0");
-  await app.keyboard.press("right");
-  await app.wait(120);
+  // Land the gallery capture on exactly 00:15 while playing: the shared
+  // README moment is Love Story at 15s (see the egui/cpui captures). Pause,
+  // seek the progress track to 15/236, resume, and shoot while the label
+  // still reads 00:15; the wait lets the live FFT draw the 15s spectrum.
+  await app.press("id:control-play-pause");
+  await app.waitFor("label:Play");
+  const track = app.layout("id:progress-seek");
+  expect(track).not.toBe(null);
+  await app.press("id:progress-seek", {
+    position: { x: (track!.width * 15) / 236, y: track!.height / 2 },
+  });
+  await app.wait(200);
+  await app.press("id:control-play-pause");
+  await app.waitFor("text:00:15 / 03:56");
+  await app.wait(300);
   await app.screenshot("target/gallery.png");
 
   await app.press("id:nav-1");
