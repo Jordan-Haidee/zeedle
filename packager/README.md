@@ -18,7 +18,7 @@ The [workflow](../.github/workflows/release.yml) installs platform dependencies.
 
 Qt needs the Qt 6.12.1 desktop SDK with qtbase, qtdeclarative and qtsvg. Export `QT_ROOT_DIR` and add its `bin` directory to PATH. The Linux build also needs `ICU73_LIBRARY_DIR` and `ICU73_LICENSE_PATH` for the ICU runtime and license. See [icu.sh](icu.sh) for the checked archive and paths.
 
-NSH needs Bun and NSH 0.11.1. The CLI constructs the native host and TSX bundle in a temporary directory. The distribution scripts use the entire application tree. Do not ship the development launcher from Cargo.
+NSH needs Bun and NSH 0.12.0. The CLI constructs the native host and TSX bundle in a temporary directory. The distribution scripts use the entire application tree. Do not ship the development launcher from Cargo.
 
 ## Version and release
 

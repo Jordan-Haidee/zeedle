@@ -50,6 +50,18 @@ const playback = () => Music.state();
 /** The library scan, typed by the Rust struct instead of parsed from JSON. */
 const librarySongs = () => Music.scan(musicDirectory);
 
+/**
+ * Scroll the virtualized gallery until `title`'s row is realized: in a
+ * library of a few hundred songs the fixture track sits past the first
+ * screenful, and a `List` cell only exists near the viewport.
+ */
+async function bringSongIntoView(app: Awaited<ReturnType<typeof openApp>>, title: string) {
+  for (let attempt = 0; attempt < 60 && !app.shows(`text:${title}`); attempt++) {
+    await app.scroll("id:screen-0", 400);
+  }
+  await app.waitFor(`text:${title}`);
+}
+
 test("theme toggle stays beside the window controls", async () => {
   const app = await openApp();
   await app.waitFor("id:theme-toggle");
@@ -271,7 +283,7 @@ test("metadata actions open editable and confirmation dialogs", async () => {
       },
     },
   });
-  await app.waitFor("text:一眼万年");
+  await bringSongIntoView(app, "一眼万年");
   await app.wait(300);
   await app.rightClick("text:一眼万年");
   await app.wait(100);
@@ -300,7 +312,7 @@ test("song rows start playback only on double click", async () => {
     throw new Error("The default Music folder must contain a song for this playback test");
   const app = await openMusicApp();
 
-  await app.waitFor("text:万疆");
+  await bringSongIntoView(app, "万疆");
   await app.waitFor(`text:${songs[0].songName} - ${songs[0].singer}`);
   await app.press("text:万疆");
   await app.wait(100);
@@ -437,7 +449,7 @@ test("playback keeps the active lyric in the visible list", async () => {
 test("clicking the progress bar seeks the playing song", async () => {
   const app = await openMusicApp();
 
-  await app.waitFor("text:一眼万年");
+  await bringSongIntoView(app, "一眼万年");
   await app.press("text:一眼万年");
   await app.press("text:一眼万年");
   await app.waitFor("text:一眼万年 - S.H.E");
@@ -452,7 +464,7 @@ test("clicking the progress bar seeks the playing song", async () => {
 test("dragging the progress slider seeks when the drag ends", async () => {
   const app = await openMusicApp();
 
-  await app.waitFor("text:一眼万年");
+  await bringSongIntoView(app, "一眼万年");
   await app.press("text:一眼万年");
   await app.press("text:一眼万年");
   await app.waitFor("text:一眼万年 - S.H.E");
@@ -476,7 +488,7 @@ test("dragging the progress slider seeks when the drag ends", async () => {
 test("dragging the volume slider changes playback volume when the drag ends", async () => {
   const app = await openMusicApp();
 
-  await app.waitFor("text:一眼万年");
+  await bringSongIntoView(app, "一眼万年");
   await app.hover("id:volume-control");
   await app.waitFor("label:Volume");
   await app.wait(150);

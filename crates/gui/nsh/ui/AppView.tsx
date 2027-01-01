@@ -21,6 +21,7 @@ import {
   type JSX,
   type ListRef,
   type PressEvent,
+  type Signal,
   type ViewRef,
 } from "nsh";
 import { Checkbox as NshCheckbox, Input, TitleBar } from "nsh/base";
@@ -508,6 +509,8 @@ function AppWindow() {
   }
 
   void (async () => {
+    // Drop the pre-TOML Storage keys: the settings live in TOML now, and
+    // the config-persistence test asserts these keys are gone after startup.
     void Promise.all(
       [
         "zeedle.music-directory",
@@ -1237,20 +1240,17 @@ function AppWindow() {
     );
   }
 
-  const editField = (
-    label: string,
-    testID: string,
-    value: string,
-    onChange: (value: string) => void,
-    flexible = false,
-  ) => (
+  // The field's own signal, read in the Input's `value` binding: a write to
+  // any other signal no longer resets what is being typed (NSH 0.12 rule for
+  // a controlled Input), and the edit is stored in the same handler.
+  const editField = (label: string, testID: string, field: Signal<string>, flexible = false) => (
     <View style={flexible ? { flex: 1, gap: 4 } : { gap: 4 }}>
       <Text style={textStyle(14, secondaryColor())}>{label}</Text>
       <Input
         autoCorrect={false}
         testID={testID}
-        value={value}
-        onChange={({ value: next }) => onChange(next)}
+        value={field()}
+        onChange={({ value: next }) => field.set(next)}
         class="h-8 rounded border border-border bg-raised px-2.5 text-sm text-foreground"
       />
     </View>
@@ -1428,22 +1428,10 @@ function AppWindow() {
         <View class="absolute inset-0 z-20 items-center justify-center p-2.5">
           <View class="h-112.5 w-130 max-h-[96%] max-w-[96%] gap-[7.5px] rounded-lg border border-border bg-page px-4 pt-3.5 pb-4">
             <Text style={textStyle(18, textColor(), "600")}>{t("Edit song metadata")}</Text>
-            {editField(t("Song title"), "edit-title", editTitle(), (value) => editTitle.set(value))}
+            {editField(t("Song title"), "edit-title", editTitle)}
             <View style={{ flexDirection: "row", gap: 12 }}>
-              {editField(
-                t("Artist"),
-                "edit-artist",
-                editArtist(),
-                (value) => editArtist.set(value),
-                true,
-              )}
-              {editField(
-                t("Album"),
-                "edit-album",
-                editAlbum(),
-                (value) => editAlbum.set(value),
-                true,
-              )}
+              {editField(t("Artist"), "edit-artist", editArtist, true)}
+              {editField(t("Album"), "edit-album", editAlbum, true)}
             </View>
             <View
               style={{ height: 200, minHeight: 200, marginTop: -1, flexDirection: "row", gap: 10 }}
@@ -1551,6 +1539,7 @@ export function App() {
       minSize={{ width: 850, height: 500 }}
       maxSize={null}
       closeOnPress={false}
+      smoothWheel
     >
       {AppWindow}
     </Window>

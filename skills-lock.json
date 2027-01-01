@@ -1,13 +1,5 @@
 {
-  "version": 2,
   "skills": {
-    "slint": {
-      "source": "slint-ui/ai-plugins",
-      "commit": "c2991ef3275c01ff92e74e44fecd623ec6aca621",
-      "sourceType": "github",
-      "skillPath": "skills/slint/SKILL.md",
-      "computedHash": "963937e48cb017008dfd9c153e26069e278a3ee7504e7958ef753fd48a5e6275"
-    },
     "gpui-kit": {
       "commit": "b5f9294694dc63f7ff0dc4a6bebb69fefa6146b4",
       "computedHash": "4cd19979ed04b027c61286d497efb1b6ba4ff8e02f11cfe3ee4a713d136c2a13",
@@ -22,75 +14,75 @@
       "source": "longbridge/gpui-kit",
       "sourceType": "github"
     },
+    "iced-rs": {
+      "commit": "e05ff449c9b364c3e74811ac53d5d759b6e02201",
+      "computedHash": "9bb7773ed4db14909d21544e4bbe712dc4e27d0a6fb50b1e1c2ad612aea55796",
+      "skillPath": "skills/iced-rs/SKILL.md",
+      "source": "vanillagreencom/kendex",
+      "sourceType": "github"
+    },
     "nsh": {
-      "commit": "0973ad4e6ae7476aa9df9a7b932ed7d9d3747d85",
-      "computedHash": "827279021457fab77abb8836ba366d6811f2bee47f7178517fbe3469b2b445de",
+      "commit": "8b7676a9c3e1c1ba0b8544af84f8744e0e2d5ada",
+      "computedHash": "c87f4415500ec99374959b4c3a26152a76027d803a851e76ab8af1810f618d6b",
       "skillPath": "skills/nsh/SKILL.md",
       "source": "longbridge/nsh",
       "sourceType": "github"
     },
     "nsh-design-guides": {
-      "commit": "0973ad4e6ae7476aa9df9a7b932ed7d9d3747d85",
-      "computedHash": "604900f4d49007fb27b589c110cbe5f7661d1ffc2e31105f47b66ccb609acfcd",
+      "commit": "8b7676a9c3e1c1ba0b8544af84f8744e0e2d5ada",
+      "computedHash": "1a62efd53ce6e7441bcacce74e8c4300eb5c59fb9dbea24e2261143f0a9c632d",
       "skillPath": "skills/nsh-design-guides/SKILL.md",
       "source": "longbridge/nsh",
       "sourceType": "github"
     },
     "qt-qml": {
-      "source": "TheQtCompanyRnD/agent-skills",
       "commit": "dce029506599e3a01bd628d106b005b37c17f525",
-      "sourceType": "github",
+      "computedHash": "784148bfd5e8d913fddc4e145d9e1fcfbf1073ce4f006b77b7b87128060642ea",
       "skillPath": "skills/qt-qml/SKILL.md",
-      "computedHash": "784148bfd5e8d913fddc4e145d9e1fcfbf1073ce4f006b77b7b87128060642ea"
+      "source": "TheQtCompanyRnD/agent-skills",
+      "sourceType": "github"
     },
     "qt-qml-docs": {
-      "source": "TheQtCompanyRnD/agent-skills",
       "commit": "dce029506599e3a01bd628d106b005b37c17f525",
-      "sourceType": "github",
+      "computedHash": "658aeefff0049e65c008a1681e3b431a50085a7c3773f8e08149f40ca3f0c894",
       "skillPath": "skills/qt-qml-docs/SKILL.md",
-      "computedHash": "658aeefff0049e65c008a1681e3b431a50085a7c3773f8e08149f40ca3f0c894"
+      "source": "TheQtCompanyRnD/agent-skills",
+      "sourceType": "github"
     },
     "qt-qml-profiler": {
-      "source": "TheQtCompanyRnD/agent-skills",
       "commit": "dce029506599e3a01bd628d106b005b37c17f525",
-      "sourceType": "github",
+      "computedHash": "c7e4167e692ba84806ab594e9638656061c56809ce3278e1dc39eff292230603",
       "skillPath": "skills/qt-qml-profiler/SKILL.md",
-      "computedHash": "c7e4167e692ba84806ab594e9638656061c56809ce3278e1dc39eff292230603"
+      "source": "TheQtCompanyRnD/agent-skills",
+      "sourceType": "github"
     },
     "qt-qml-review": {
-      "source": "TheQtCompanyRnD/agent-skills",
       "commit": "dce029506599e3a01bd628d106b005b37c17f525",
-      "sourceType": "github",
+      "computedHash": "e82bb295cd26ea46edc9870ab91da9d8a08022565ffe841db21b4ba5676125ea",
       "skillPath": "skills/qt-qml-review/SKILL.md",
-      "computedHash": "e82bb295cd26ea46edc9870ab91da9d8a08022565ffe841db21b4ba5676125ea"
+      "source": "TheQtCompanyRnD/agent-skills",
+      "sourceType": "github"
     },
     "qt-qml-test": {
-      "source": "TheQtCompanyRnD/agent-skills",
       "commit": "dce029506599e3a01bd628d106b005b37c17f525",
-      "sourceType": "github",
+      "computedHash": "3e183bf2675d05839ffc08bddcc52919ed2bafe81b97b80c6d061fd6192d4f1e",
       "skillPath": "skills/qt-qml-test/SKILL.md",
-      "computedHash": "3e183bf2675d05839ffc08bddcc52919ed2bafe81b97b80c6d061fd6192d4f1e"
+      "source": "TheQtCompanyRnD/agent-skills",
+      "sourceType": "github"
     },
     "qt-qml-test-run": {
-      "source": "TheQtCompanyRnD/agent-skills",
       "commit": "dce029506599e3a01bd628d106b005b37c17f525",
-      "sourceType": "github",
+      "computedHash": "685e9959d3edcf758b9de6f5d1bbcab3f21c109e3fad92711fe47af97cfdc2c9",
       "skillPath": "skills/qt-qml-test-run/SKILL.md",
-      "computedHash": "685e9959d3edcf758b9de6f5d1bbcab3f21c109e3fad92711fe47af97cfdc2c9"
+      "source": "TheQtCompanyRnD/agent-skills",
+      "sourceType": "github"
     },
     "qt-ui-design": {
-      "source": "TheQtCompanyRnD/agent-skills",
       "commit": "dce029506599e3a01bd628d106b005b37c17f525",
-      "sourceType": "github",
+      "computedHash": "c02290b0ce78e4fae27b7c514bc725508b6b6a0313a0ba28289b34f767c89c61",
       "skillPath": "skills/qt-ui-design/SKILL.md",
-      "computedHash": "c02290b0ce78e4fae27b7c514bc725508b6b6a0313a0ba28289b34f767c89c61"
-    },
-    "skill-creator": {
-      "source": "anthropics/skills",
-      "commit": "e4bb5d960d87126ff3b3a8af1a104b7db67560ba",
-      "sourceType": "github",
-      "skillPath": "skills/skill-creator/SKILL.md",
-      "computedHash": "2d7f889e6ae93c6c27d699856942c336b5b8644537496987d5571043d059b1dc"
+      "source": "TheQtCompanyRnD/agent-skills",
+      "sourceType": "github"
     },
     "rune": {
       "commit": "9f5126a8ce8e92dda7b061b36487900e30b3219a",
@@ -99,12 +91,20 @@
       "source": "anomalyco/rune",
       "sourceType": "github"
     },
-    "iced-rs": {
-      "commit": "e05ff449c9b364c3e74811ac53d5d759b6e02201",
-      "computedHash": "9bb7773ed4db14909d21544e4bbe712dc4e27d0a6fb50b1e1c2ad612aea55796",
-      "skillPath": "skills/iced-rs/SKILL.md",
-      "source": "vanillagreencom/kendex",
+    "skill-creator": {
+      "commit": "e4bb5d960d87126ff3b3a8af1a104b7db67560ba",
+      "computedHash": "2d7f889e6ae93c6c27d699856942c336b5b8644537496987d5571043d059b1dc",
+      "skillPath": "skills/skill-creator/SKILL.md",
+      "source": "anthropics/skills",
+      "sourceType": "github"
+    },
+    "slint": {
+      "commit": "c2991ef3275c01ff92e74e44fecd623ec6aca621",
+      "computedHash": "963937e48cb017008dfd9c153e26069e278a3ee7504e7958ef753fd48a5e6275",
+      "skillPath": "skills/slint/SKILL.md",
+      "source": "slint-ui/ai-plugins",
       "sourceType": "github"
     }
-  }
+  },
+  "version": 2
 }

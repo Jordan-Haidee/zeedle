@@ -185,7 +185,7 @@ pub struct LyricItem {
 }
 
 /// One read of the current file for playback and system media controls.
-#[derive(Debug, Clone, PartialEq, JsObject)]
+#[derive(Debug, Clone, Default, PartialEq, JsObject)]
 pub struct TrackDetails {
     pub lyrics: Vec<LyricItem>,
     pub cover: String,
@@ -231,11 +231,25 @@ pub struct PlaybackState {
     pub completed: u32,
 }
 
-// Per-engine state keeps the row indices scoped to the accepted scan.
-#[derive(Clone, Default)]
+// The accepted scan, shared by the asynchronous `scan` that fills it and
+// the synchronous `song_order` / `matching_songs` that read it. A signal
+// would need a reactive runtime, which a synchronous module call from a
+// TSX listener does not have in NSH 0.12 (it panics), so the state lives
+// behind a mutex instead: every caller, on any thread, can read it.
+#[derive(Default)]
 struct LibraryState {
     generation: u64,
     songs: std::sync::Arc<Vec<shared::SongInfo>>,
+}
+
+static LIBRARY: std::sync::OnceLock<std::sync::Mutex<LibraryState>> = std::sync::OnceLock::new();
+
+fn library() -> &'static std::sync::Mutex<LibraryState> {
+    LIBRARY.get_or_init(|| std::sync::Mutex::new(LibraryState::default()))
+}
+
+fn library_songs() -> std::sync::Arc<Vec<shared::SongInfo>> {
+    library().lock().unwrap_or_else(std::sync::PoisonError::into_inner).songs.clone()
 }
 
 impl From<&shared::SongInfo> for SongInfo {
@@ -320,20 +334,23 @@ impl Music {
     }
     /// Scan one directory for supported music files and read their Lofty tags.
     pub async fn scan(directory: String) -> Vec<SongInfo> {
-        let state = global::<LibraryState>();
-        state.update(|s| s.generation = s.generation.wrapping_add(1));
-        let generation = state.get_untracked().generation;
+        let generation = {
+            let mut state = library().lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            state.generation = state.generation.wrapping_add(1);
+            state.generation
+        };
         // Native async functions are polled on the NSH engine thread.
         let songs =
             blocking(move || shared::scan(Path::new(&directory))).await.unwrap_or_else(|error| {
                 log::error!("library scan worker failed: {error}");
                 Vec::new()
             });
-        if state.get_untracked().generation != generation {
+        let rows = songs.iter().map(SongInfo::from).collect();
+        let mut state = library().lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if state.generation != generation {
             return Vec::new();
         }
-        let rows = songs.iter().map(SongInfo::from).collect();
-        state.update(move |s| s.songs = std::sync::Arc::new(songs));
+        state.songs = std::sync::Arc::new(songs);
         rows
     }
 
@@ -345,19 +362,16 @@ impl Music {
             config::SortKey::BySinger => shared::SortField::Artist,
             config::SortKey::ByDuration => shared::SortField::Duration,
         };
-        let library = global::<LibraryState>().get_untracked();
-        shared::sorted_indices(&library.songs, field, ascending)
-            .into_iter()
-            .map(|i| i as i32)
-            .collect()
+        let songs = library_songs();
+        shared::sorted_indices(&songs, field, ascending).into_iter().map(|i| i as i32).collect()
     }
 
     /// Matching row indices in descending relevance order.
     #[must_use]
     #[expect(clippy::needless_pass_by_value, reason = "NSH module arguments are owned")]
     pub fn matching_songs(query: String) -> Vec<i32> {
-        let library = global::<LibraryState>().get_untracked();
-        shared::search_indices(&library.songs, &query).into_iter().map(|i| i as i32).collect()
+        let songs = library_songs();
+        shared::search_indices(&songs, &query).into_iter().map(|i| i as i32).collect()
     }
 
     /// Record how long it took the initial window to become visible.
@@ -365,14 +379,18 @@ impl Music {
         log::info!("{}", first_screen_ready_message(elapsed_ms));
     }
 
+    // The file reads and writes below block for as long as a tag parse or an
+    // image decode takes, so they run through `blocking()` like `scan` does
+    // instead of freezing the engine thread that an `async` member runs on.
+
     /// Load artwork, album and timed lyrics together.
     pub async fn track_details(path: String) -> TrackDetails {
-        library::track_details(Path::new(&path))
+        blocking(move || library::track_details(Path::new(&path))).await.unwrap_or_default()
     }
 
     /// Read the editable text tags from an audio file.
     pub async fn editor_metadata(path: String) -> EditorMetadata {
-        library::editor_metadata(Path::new(&path))
+        blocking(move || library::editor_metadata(Path::new(&path))).await.unwrap_or_default()
     }
 
     /// Update the title, artist and album tags with Lofty.
@@ -385,39 +403,53 @@ impl Music {
         lyrics_path: String,
     ) -> String {
         log::info!("updating metadata for {path}");
-        library::update_metadata(
-            Path::new(&path),
-            &title,
-            &artist,
-            &album,
-            Path::new(&cover_path),
-            Path::new(&lyrics_path),
-        )
+        blocking(move || {
+            library::update_metadata(
+                Path::new(&path),
+                &title,
+                &artist,
+                &album,
+                Path::new(&cover_path),
+                Path::new(&lyrics_path),
+            )
+        })
+        .await
+        .unwrap_or_else(|error| error.to_string())
     }
 
     /// Preview a local PNG or JPEG file as an image data URL.
     pub async fn cover_file(path: String) -> String {
-        let Ok(bytes) = std::fs::read(path) else {
-            return String::new();
-        };
-        library::image_data_url(&bytes).unwrap_or_default()
+        blocking(move || {
+            let Ok(bytes) = std::fs::read(path) else {
+                return String::new();
+            };
+            library::image_data_url(&bytes).unwrap_or_default()
+        })
+        .await
+        .unwrap_or_default()
     }
 
     /// Read and validate an external LRC file for the metadata editor.
     pub async fn lyrics_file(path: String) -> String {
-        library::read_external_lyrics(Path::new(&path)).unwrap_or_default()
+        blocking(move || library::read_external_lyrics(Path::new(&path)).unwrap_or_default())
+            .await
+            .unwrap_or_default()
     }
 
     /// Delete a selected audio file. An empty result means it was deleted.
     pub async fn delete_song(path: String) -> String {
         log::info!("deleting song file: {path}");
-        std::fs::remove_file(&path).map_or_else(
-            |error| {
-                log::error!("failed to delete {path}: {error}");
-                error.to_string()
-            },
-            |()| String::new(),
-        )
+        blocking(move || {
+            std::fs::remove_file(&path).map_or_else(
+                |error| {
+                    log::error!("failed to delete {path}: {error}");
+                    error.to_string()
+                },
+                |()| String::new(),
+            )
+        })
+        .await
+        .unwrap_or_else(|error| error.to_string())
     }
 
     /// The default Music directory for this user.

@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Migrated the NSH frontend from NSH 0.11.1 to 0.12.0 (`nsh-core` 0.12.0,
+  TypeScript 7.1.2 in `nsh check`). No visual change: themes, classes, and
+  layout are untouched. The migration uses the 0.12 window-level `smoothWheel`
+  for every scroll view, gives each metadata-editor field its own signal as
+  0.12's controlled-Input rule requires, runs the Rust bridge's file reads
+  and writes through `blocking()` like the library scan already did, and
+  keeps the scanned library behind a mutex: in 0.12 a synchronous module
+  call made from a TSX listener has no reactive runtime, so the signal it
+  used to read panics.
+
 - Moved under \crates/\ in the workspace restructure; no behavior change.
 
 - Licensed the original crate source under [MIT](LICENSE).

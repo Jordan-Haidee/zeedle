@@ -17,6 +17,10 @@
 
 ---
 
+<p align="center">
+  <img src="../../../assets/gui-nsh.png" alt="Zeedle NSH playing Love Story at 00:15 with the live spectrum" width="900">
+</p>
+
 Zeedle is a lightweight desktop music player focused on your local library. This project brings the original Zeedle experience to [Native Shell](https://nsh.dev), with a TSX interface and a Rust audio and metadata backend.
 
 [Zeedle](../../../README.md) · Run frontend commands in `crates/gui/nsh/`. Playback, settings and logging live in [the shared core](../../core/src/).
@@ -34,7 +38,7 @@ Zeedle is a lightweight desktop music player focused on your local library. This
 
 ## Development setup
 
-Zeedle uses NSH 0.11.1 and Rust for its native audio backend. Bun runs the TypeScript formatter, linter and helper scripts. Install the tools below for your platform, then clone this repository.
+Zeedle uses NSH 0.12.0 and Rust for its native audio backend. Bun runs the TypeScript formatter, linter and helper scripts. Install the tools below for your platform, then clone this repository.
 
 ### Windows
 
@@ -50,7 +54,7 @@ Use Windows 10 version 1809 or later. Install:
 3. The [NSH CLI](https://nsh.dev/docs/installation/), pinned to the version used by this repository's CI:
 
    ```powershell
-   $env:NSH_VERSION = 'v0.11.1'
+   $env:NSH_VERSION = 'v0.12.0'
    irm https://nsh.dev/install.ps1 | iex
    ```
 
@@ -66,7 +70,7 @@ Use Windows 10 version 1809 or later. Install:
 Install Git, Rust via [rustup](https://www.rust-lang.org/tools/install) (the pinned nightly of `rust-toolchain.toml`), and [Bun](https://bun.com/docs/installation). Install the repository's NSH version with the official installer:
 
 ```sh
-export NSH_VERSION=v0.11.1
+export NSH_VERSION=v0.12.0
 curl -fsSL https://nsh.dev/install.sh | sh
 ```
 
@@ -87,7 +91,7 @@ The Git hook checks staged TS/TSX formatting and lint with Bun's built-in tools,
 Check the installed tools and source:
 
 ```sh
-nsh --version # expected: 0.11.1
+nsh --version # expected: 0.12.0
 rustc --version
 bun --version
 nsh check -v
@@ -115,7 +119,7 @@ await app.screenshot("target/dev-check.png");
 '@ | nsh test App.tsx --target windows --headless
 ```
 
-This captures the app through the test host and saves the image under the ignored `target/` directory.
+This captures the app through the test host and saves the image under the ignored `target/` directory. The screenshot at the top of this README is `target/gallery.png` from `tests/readme-screenshots.test.tsx` (run with `--target windows --headless`), copied to `../../../assets/gui-nsh.png`: Love Story playing at 00:15 with the live spectrum.
 
 To run the Tailwind language-server check:
 

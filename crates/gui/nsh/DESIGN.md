@@ -14,6 +14,7 @@
 | Gallery song row click | No pressed background; the row only has its existing pointer hover wash | No change |
 | Hidden title bar avoids native window controls | `nsh/base` `TitleBar` measures the row and updates its insets immediately on resize/full-screen changes | No change |
 | Window title bar drag, double-click, minimize, maximize, and close | Native window actions; no app-authored motion | Follows the platform |
+| Mouse wheel in the gallery, lyrics, and settings scroll views | `smoothWheel` on the window (NSH 0.12): a notch glides to its resting place over 100–300 ms instead of landing at once; the resting layout is unchanged | NSH ignores `smoothWheel` while the system reduces motion |
 
 ## Keyboard behavior
 

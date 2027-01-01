@@ -17,6 +17,10 @@
 
 ---
 
+<p align="center">
+  <img src="../../../assets/gui-nsh.png" alt="Zeedle NSH 正在播放 Love Story（00:15），频谱为该进度真实频谱" width="900">
+</p>
+
 Zeedle 是一款轻量级桌面音乐播放器，专注于本地音乐库。本项目使用 TSX 界面和 Rust 音频、元数据后端，将 [原版 Zeedle](https://github.com/Jordan-Haidee/zeedle) 移植到 [Native Shell](https://nsh.dev)。
 
 [返回项目首页](../../../README-zh.md) · 以下命令在 `crates/gui/nsh/` 中运行。播放、配置和日志由[共享核心](../../core/src/)提供。
@@ -34,7 +38,7 @@ Zeedle 是一款轻量级桌面音乐播放器，专注于本地音乐库。本�
 
 ## 开发环境
 
-Zeedle 使用 NSH 0.11.1 和 Rust 构建原生音频后端。Bun 用于运行 TypeScript 格式化、静态检查和辅助脚本。请为你的平台安装以下工具，然后克隆仓库。
+Zeedle 使用 NSH 0.12.0 和 Rust 构建原生音频后端。Bun 用于运行 TypeScript 格式化、静态检查和辅助脚本。请为你的平台安装以下工具，然后克隆仓库。
 
 ### Windows
 
@@ -50,7 +54,7 @@ Zeedle 使用 NSH 0.11.1 和 Rust 构建原生音频后端。Bun 用于运行 Ty
 3. [NSH CLI](https://nsh.dev/docs/installation/)，使用本仓库 CI 固定的版本：
 
    ```powershell
-   $env:NSH_VERSION = 'v0.11.1'
+   $env:NSH_VERSION = 'v0.12.0'
    irm https://nsh.dev/install.ps1 | iex
    ```
 
@@ -66,7 +70,7 @@ Zeedle 使用 NSH 0.11.1 和 Rust 构建原生音频后端。Bun 用于运行 Ty
 安装 Git、通过 [rustup](https://www.rust-lang.org/tools/install) 安装 Rust（`rust-toolchain.toml` 固定的 nightly），以及 [Bun](https://bun.com/docs/installation)。然后通过官方安装脚本安装本仓库所用的 NSH 版本：
 
 ```sh
-export NSH_VERSION=v0.11.1
+export NSH_VERSION=v0.12.0
 curl -fsSL https://nsh.dev/install.sh | sh
 ```
 
@@ -87,7 +91,7 @@ Git hook 会在每次提交前用 Bun 内置工具检查暂存的 TS/TSX 文件�
 检查已安装的工具和源码：
 
 ```sh
-nsh --version # 应为 0.11.1
+nsh --version # 应为 0.12.0
 rustc --version
 bun --version
 nsh check -v
@@ -115,7 +119,7 @@ await app.screenshot("target/dev-check.png");
 '@ | nsh test App.tsx --target windows --headless
 ```
 
-截图由 test host 捕获并保存到被忽略的 `target/` 目录。
+截图由 test host 捕获并保存到被忽略的 `target/` 目录。本页顶部截图为 `tests/readme-screenshots.test.tsx`（以 `--target windows --headless` 运行）生成的 `target/gallery.png`，复制为 `../../../assets/gui-nsh.png`：Love Story 播放中（00:15），频谱为其实时频谱。
 
 运行 Tailwind language server 检查：
 
