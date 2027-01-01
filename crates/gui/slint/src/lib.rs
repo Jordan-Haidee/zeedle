@@ -25,6 +25,8 @@ fn is_system_light() -> bool {
     matches!(dark_light::detect(), Ok(dark_light::Mode::Light))
 }
 
+#[cfg(test)]
+mod headless;
 mod utils;
 
 /// Message in channel: ui --> backend

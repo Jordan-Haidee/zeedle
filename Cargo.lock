@@ -14381,6 +14381,7 @@ name = "zeedle-slint"
 version = "0.8.5"
 dependencies = [
  "dark-light 2.0.0",
+ "i-slint-renderer-software",
  "image",
  "lofty",
  "log",
