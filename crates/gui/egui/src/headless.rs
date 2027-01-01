@@ -1462,9 +1462,9 @@ fn edit_success_reloads_current_details() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
-/// Regenerates `assets/gui-egui.png` (the README screenshot) at the same
-/// moment as the NSH screenshot: Love Story highlighted, 00:15 / 03:56,
-/// quiet spectrum mound, same song artwork.
+/// Verifies the README screenshot moment against the NSH capture: Love Story
+/// highlighted, 00:15 / 03:56, quiet spectrum mound, same song artwork, and
+/// writes `target/headless/<timestamp>/readme.png`.
 #[test]
 fn readme_screenshot_shows_playing_progress_and_spectrum() {
     let mut player = fixture();
@@ -1591,8 +1591,6 @@ fn readme_screenshot_shows_playing_progress_and_spectrum() {
         cover_px[0] > 190 && cover_px[1] > 160 && cover_px[2] > 150,
         "embedded cover in player panel: {cover_px:?}"
     );
-    let assets = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../assets/gui-egui.png");
-    image.save(&assets).unwrap();
     sim.save_snapshot("readme");
 }
 
