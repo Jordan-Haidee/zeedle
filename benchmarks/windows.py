@@ -18,8 +18,8 @@ user = c.windll.user32
 user.SetProcessDPIAware()
 callback = c.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
 clock = time.perf_counter
-ICED = {"iced-wgpu": "wgpu", "iced-tiny-skia": "tiny-skia"}
-GUIS = ["slint", "cpui", "gpui", "qt", "rune", "nsh"]
+ICED = {"iced": "tiny-skia", "iced-tiny-skia": "tiny-skia", "iced-wgpu": "wgpu"}
+GUIS = ["slint", "cpui", "iced", "gpui", "qt", "rune", "nsh", "egui"]
 
 
 def window(pid):
@@ -109,7 +109,7 @@ progress = 0.0
 play_mode = "Random"
 sort_key = "BySinger"
 sort_ascending = false
-lang = "{"zh_CN" if gui == "slint" else "zh"}"
+lang = "zh"
 light_ui = true
 follow_system_theme = false
 volume = 0.05
@@ -118,6 +118,7 @@ current_page = 0
 sidebar_expanded = false
 gallery_viewport_y = 0.0
 close_to_tray = false
+check_for_updates = false
 """, encoding="utf-8")
     env = dict(os.environ, ZEEDLE_CONFIG_PATH=str(config))
     startup = None
@@ -175,7 +176,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("track", type=Path)
     parser.add_argument("--root", type=Path, default=Path("F:/"))
-    parser.add_argument("--guis", nargs="+", choices=[*GUIS, *ICED], default=GUIS)
+    parser.add_argument("--guis", nargs="+", choices=[*dict.fromkeys([*GUIS, *ICED])], default=GUIS)
     parser.add_argument("--runs", type=int, nargs="+", default=[0,1,2,3])
     parser.add_argument("--screens", type=Path, help="Desktop captures for non-Iced frontends only")
     args = parser.parse_args()

@@ -1,5 +1,92 @@
 # Zeedle GUI benchmark (Windows)
 
+## Eight-frontend comparison (0.8.5)
+
+All eight frontends now ship as installed Windows x64 builds under
+`F:\zeedle-<gui>\`. Each was measured with the same 44.1 kHz stereo FLAC
+(`audios/爱情转移.flac`, 4:15), volume 0.05, live spectrum enabled, light
+theme, `lang = "zh"` and `check_for_updates = false` in an isolated temporary
+config. One warm-up launch preceded three measured runs per frontend in
+rotating order.
+
+| Frontend | Startup, median (ms) | Startup, all runs (ms) | CPU while playing, mean (% of whole machine) | Working set, mean (MiB) | Rendering |
+| --- | ---: | --- | ---: | ---: | --- |
+| Slint | 78.0 | 77.2, 79.0, 78.0 | 0.495 | 38.9 | Good |
+| Rune | 86.9 | 91.7, 84.9, 86.9 | 0.446 | 129.0 | Good |
+| Iced | 123.4 | 127.3, 123.4, 121.8 | 0.514 | 35.0 | Good |
+| CPUI | 169.8 | 175.7, 166.0, 169.8 | 0.342 | 41.3 | Good |
+| egui | 273.2 | 273.2, 287.2, 270.1 | 0.530 | 102.8 | Good |
+| GPUI | 285.7 | 277.8, 290.1, 285.7 | 0.328 | 79.1 | Good |
+| NSH | 309.5 | 313.5, 309.5, 307.0 | 0.495 | 78.7 | Good |
+| Qt | 312.0 | 312.0, 301.5, 317.1 | 1.087 | 91.1 | Good |
+
+Warm-up (run 0, excluded): Slint 75.3 ms, CPUI 179.2 ms, Iced 129.0 ms,
+GPUI 281.9 ms, Qt 319.8 ms, Rune 96.2 ms, NSH 318.1 ms, egui 266.6 ms.
+
+Reading the numbers:
+
+- Slint opens the first window fastest (78 ms), followed by Rune (87 ms)
+  and Iced (123 ms). Qt is last at 312 ms, nearly four times Slint.
+- Iced has the smallest playing footprint (35.0 MiB working set), just below
+  Slint (38.9 MiB) and CPUI (41.3 MiB). Rune is the heaviest (129.0 MiB),
+  ahead of egui (102.8 MiB) and Qt (91.1 MiB).
+- GPUI (0.328 %) and CPUI (0.342 %) use the least CPU while playing; Qt is
+  the outlier at 1.087 %. All eight stay around or below 1.1 % of the
+  machine, so differences under roughly 0.2 percentage points are noise.
+- Startup speed and steady-state footprint do not correlate: Rune starts
+  second fastest but uses the most memory, while Iced starts third fastest
+  and uses the least.
+
+### Rendering quality (fresh captures)
+
+All eight render the same dark-theme library sharply at 900 × 510 logical
+pixels (1078 × 611 at 115 % DPI). Edge response (`FIND_EDGES` mean/stddev on
+the header and first list rows of the new README gallery captures) is:
+
+| Frontend | Edge-response mean | Edge-response stddev |
+| --- | ---: | ---: |
+| NSH | 9.7 | 46.7 |
+| egui | 8.5 | 43.2 |
+| Slint | 8.3 | 43.3 |
+| Rune | 8.3 | 43.0 |
+| GPUI | 7.6 | 41.4 |
+| Iced | 7.0 | 39.3 |
+| CPUI | 6.9 | 39.1 |
+| Qt | 6.6 | 38.5 |
+
+The spread is about ±19 % around the mean, matching the glyph weight and
+hinting differences seen visually; no frontend is blurry or mis-hinted, and
+all eight grade **Good**. These dark-theme numbers are not directly
+comparable with the older light-theme table further down.
+
+### Method
+
+Reproduce with [`benchmarks/windows.py`](benchmarks/windows.py) on an
+unlocked Windows desktop with no player already running:
+
+```sh
+python -B benchmarks/windows.py audios/<track>.flac --root F:/ --guis slint cpui iced gpui qt rune nsh egui
+```
+
+- Machine: Intel Core i5-10300H (4 cores / 8 threads), 31.8 GiB RAM,
+  Windows build 26300. Installed 0.8.5 packages under `F:\zeedle-<gui>\`.
+- Window resized to 900 × 510 logical px (1078 × 611 px at 115 % DPI) before
+  measuring, so captures and layout are comparable. Iced keeps the
+  benchmark's non-activating tiny-skia launch path.
+- One warm-up launch per frontend, then 3 measured runs in rotating order.
+  **Startup** = process launch to the first visible main window
+  (≥ 600 × 350 px), reported as the median of the 3 runs.
+- After a 3 s settle the harness presses Space and waits until the WASAPI
+  peak meter of the process shows audio, then samples for 20 s at 4 Hz:
+  **CPU** = process-tree user+system time ÷ elapsed ÷ 8 logical cores,
+  **memory** = mean process-tree working set. Every measured run had an
+  audible signal in all 80 samples, no child processes and the same file
+  saved back to the config.
+- Five measured runs wrote `progress = 0.0` on close (all three Slint runs
+  and two GPUI runs); the other 19 saved 20.30–20.57 s. All 24 still passed
+  the 80/80 audible check with the same track, so the zero is a save-time
+  state quirk, not a playback failure.
+
 ## Iced 0.8.3 software renderer comparison
 
 Two Windows x64 Release builds used the same Zeedle source with the idle
