@@ -254,14 +254,19 @@ pub struct PlaybackStatus {
     pub completed: u32,
 }
 
-/// Frontend id used to pick this GUI's release asset on GitHub.
+/// Frontend id used to pick this GUI's release asset on GitHub. Only the
+/// Windows check path reads it (and the states only it sets).
+#[cfg(windows)]
 const UPDATE_GUI_ID: &str = "nsh";
 
 // Mirror of the state legend the About page renders: 0 idle, 1 checking,
 // 2 up to date, 3 available, 4 downloading, 5 downloaded, 6 failed.
 const UPDATE_IDLE: i32 = 0;
+#[cfg(windows)]
 const UPDATE_CHECKING: i32 = 1;
+#[cfg(windows)]
 const UPDATE_UP_TO_DATE: i32 = 2;
+#[cfg(windows)]
 const UPDATE_AVAILABLE: i32 = 3;
 const UPDATE_DOWNLOADING: i32 = 4;
 const UPDATE_DOWNLOADED: i32 = 5;
@@ -711,6 +716,7 @@ fn persist_update_fields(last_checked: Option<u64>, skipped_version: Option<&str
     }
 }
 
+#[cfg(windows)]
 fn finish_update_check(
     result: Result<zeedle_core::update::UpdateOutcome, zeedle_core::update::UpdateError>,
     manual: bool,

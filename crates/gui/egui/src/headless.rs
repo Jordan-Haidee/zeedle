@@ -1160,11 +1160,13 @@ fn dialogs_keyboard_validation_and_delete_error() {
     let output = sim.settle();
     let confirm_at = find_text(&output.shapes, "Delete song").expect("confirm button");
     sim.click(confirm_at.x, confirm_at.y);
-    for _ in 0..40 {
+    // The delete runs on a real worker thread while `advance` only moves
+    // virtual time, so wait on the wall clock: on slow CI runners the
+    // worker needs more real time than 40 instant virtual frames give it.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while sim.player.dialog.is_some() && std::time::Instant::now() < deadline {
         sim.advance(0.05);
-        if sim.player.dialog.is_none() {
-            break;
-        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
     }
     // NSH: a failed delete closes the dialog and reports via the error toast.
     assert!(sim.player.dialog.is_none(), "delete dialog closes on error");

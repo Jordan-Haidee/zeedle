@@ -326,8 +326,8 @@ pub fn launch_installer(_path: &Path) -> Result<(), UpdateError> {
 #[cfg(test)]
 mod tests {
     use super::{
-        ReleaseInfo, UpdateOutcome, asset_name_for, check_for_update_at, download_update,
-        host_asset_name, is_newer, parse_latest, parse_version, should_auto_check,
+        ReleaseInfo, UpdateOutcome, asset_name_for, download_update, host_asset_name, is_newer,
+        parse_latest, parse_version, should_auto_check,
     };
 
     /// Serve one HTTP response on a loopback port; returns (base_url, thread).
@@ -474,6 +474,8 @@ mod tests {
     #[cfg(all(windows, target_arch = "x86_64"))]
     #[test]
     fn check_against_a_local_release_endpoint() {
+        use super::check_for_update_at;
+
         let (base, server) = serve_once(RELEASE_JSON, "application/json");
         let outcome =
             check_for_update_at("slint", "0.8.4", &format!("{base}/releases/latest")).unwrap();

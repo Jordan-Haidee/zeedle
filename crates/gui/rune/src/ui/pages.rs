@@ -760,10 +760,8 @@ pub fn about(s: &State, t: Theme) -> El {
                 .child(label(format!("{} Jordan Haidee", s.t("Author:")), 14., t.fg))
                 .child(link(s.t("Github"), "https://github.com/Jordan-Haidee/Zeedle")),
         );
-    let mut column = col().w_full().max_w(440.).gap(16.).child(identity);
+    let column = col().w_full().max_w(440.).gap(16.).child(identity);
     #[cfg(windows)]
-    {
-        column = column.child(updates_card(s, t));
-    }
+    let column = column.child(updates_card(s, t));
     scroll("about-scroll").padding(16.).child(col().w_full().items_center().child(column))
 }
