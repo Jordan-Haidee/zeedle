@@ -132,7 +132,7 @@ jobs:
       - name: Test all workspace features
         if: matrix.task == 'test'
         run: cargo test --locked --workspace --all-features
-      # CPUI, GPUI and NSH run their standalone suites in dedicated workflows.
+      # CPUI, Egui, GPUI and NSH run their standalone suites in dedicated workflows.
       - name: Test Qt
         if: matrix.task == 'test'
         run: cargo test --locked --manifest-path crates/gui/qt/Cargo.toml --all-features

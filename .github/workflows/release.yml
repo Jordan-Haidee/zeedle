@@ -11,7 +11,7 @@ on:
         default: false
       gui:
         type: choice
-        options: [all, slint, cpui, iced, gpui, qt, rune, nsh]
+        options: [all, slint, cpui, iced, gpui, qt, rune, nsh, egui]
         default: all
       target:
         type: choice
@@ -107,6 +107,9 @@ jobs:
             libxcursor-dev libxkbcommon-x11-dev libvulkan1 mold pkg-config xvfb xauth dpkg-dev
           if [[ "$GUI" == nsh || "$GUI" == rune ]]; then
             sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev libgstreamer-plugins-base1.0-dev
+          fi
+          if [[ "$GUI" == egui ]]; then
+            sudo apt-get install -y libgtk-3-dev
           fi
           if [[ "$GUI" == qt ]]; then
             sudo apt-get install -y libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-xkb1
