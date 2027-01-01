@@ -39,6 +39,32 @@ pub struct EditState {
     pub saving: bool,
 }
 
+/// The update check/download state, mirroring the Slint frontend's legend:
+/// 0 idle, 1 checking, 2 up-to-date, 3 available, 4 downloading, 5 downloaded,
+/// 6 failed.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum UpdateStatus {
+    #[default]
+    Idle,
+    Checking,
+    UpToDate,
+    Available,
+    Downloading,
+    Downloaded,
+    Failed,
+}
+
+/// A result reported by an update check or download thread.
+pub(crate) enum UpdateMessage {
+    Check {
+        manual: bool,
+        respect_skipped: bool,
+        result: Result<zeedle_core::update::UpdateOutcome, zeedle_core::update::UpdateError>,
+    },
+    Progress(u64, u64),
+    DownloadFinished(Result<PathBuf, zeedle_core::update::UpdateError>),
+}
+
 pub struct App {
     pub config: Config,
     pub page: Page,
@@ -126,6 +152,24 @@ pub struct App {
     pub tray_language: Option<Language>,
     /// The platform refused a tray icon; do not try again.
     pub tray_failed: bool,
+    /// The update check/download state shown on the About page.
+    pub update_status: UpdateStatus,
+    /// The newer release found by the last check, if any.
+    pub update_available: Option<zeedle_core::update::ReleaseInfo>,
+    /// The downloaded installer, ready to launch.
+    pub update_installer: Option<PathBuf>,
+    /// Download progress, as a percentage (0-100).
+    pub update_progress: f32,
+    /// Download progress as `x.x MB / y.y MB (n%)`.
+    pub update_progress_text: String,
+    /// The last manual check/download/install error, shown on failure.
+    pub update_error: String,
+    /// The background check in flight.
+    pub update_check_rx: Option<Receiver<UpdateMessage>>,
+    /// The background download in flight.
+    pub update_download_rx: Option<Receiver<UpdateMessage>>,
+    /// The throttled automatic check runs once, from `update`.
+    pub update_auto_check_started: bool,
 }
 
 impl App {
@@ -207,6 +251,15 @@ impl App {
             tray: None,
             tray_language: None,
             tray_failed: false,
+            update_status: UpdateStatus::Idle,
+            update_available: None,
+            update_installer: None,
+            update_progress: 0.0,
+            update_progress_text: String::new(),
+            update_error: String::new(),
+            update_check_rx: None,
+            update_download_rx: None,
+            update_auto_check_started: false,
         };
         audio::set_volume(app.volume);
         audio::set_spectrum_enabled(app.show_spectrum);
@@ -264,6 +317,9 @@ impl App {
             sidebar_expanded: self.sidebar_expanded,
             gallery_viewport_y: self.gallery_offset,
             close_to_tray: self.close_to_tray,
+            check_for_updates: self.config.check_for_updates,
+            last_update_check: self.config.last_update_check,
+            skipped_update_version: self.config.skipped_update_version.clone(),
         };
         match self.config.save_at(&self.config_path) {
             Ok(()) => {
@@ -387,6 +443,246 @@ impl App {
     fn start_pending_scan(&mut self) {
         if let Some(path) = self.pending_scan.take() {
             self.refresh_songs(path);
+        }
+    }
+
+    /// Starts a background update check for this frontend; [`App::poll_update`]
+    /// applies its result. Automatic checks sleep first so startup stays quiet;
+    /// manual checks (and those from turning the automatic check on) run now.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub fn start_update_check(
+        &mut self,
+        manual: bool,
+        respect_skipped: bool,
+        waker: Option<Waker>,
+    ) {
+        if self.update_check_rx.is_some() {
+            return;
+        }
+        self.update_status = UpdateStatus::Checking;
+        self.update_error.clear();
+        self.needs_repaint = true;
+        let (sender, receiver) = std::sync::mpsc::channel();
+        self.update_check_rx = Some(receiver);
+        let spawned =
+            std::thread::Builder::new().name("zeedle-update-check".into()).spawn(move || {
+                if !manual {
+                    std::thread::sleep(Duration::from_millis(3000));
+                }
+                let result =
+                    zeedle_core::update::check_for_update("cpui", env!("CARGO_PKG_VERSION"));
+                let _ = sender.send(UpdateMessage::Check {
+                    manual,
+                    respect_skipped,
+                    result,
+                });
+                if let Some(waker) = waker {
+                    waker.wake();
+                }
+            });
+        if let Err(error) = spawned {
+            self.update_check_rx = None;
+            self.update_status = UpdateStatus::Failed;
+            self.update_error = error.to_string();
+            log::error!("could not start the update check: {error}");
+        }
+    }
+
+    /// Downloads the available release in the background, reporting progress
+    /// through [`App::poll_update`].
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub fn start_update_download(&mut self) {
+        if self.update_download_rx.is_some() {
+            return;
+        }
+        let Some(info) = self.update_available.clone() else {
+            return;
+        };
+        self.update_status = UpdateStatus::Downloading;
+        self.update_error.clear();
+        self.update_progress = 0.0;
+        self.update_progress_text = format!("0.0 MB / {}", format_mb(info.asset_size));
+        self.needs_repaint = true;
+        let dest = zeedle_core::update::download_path_for(&info);
+        let (sender, receiver) = std::sync::mpsc::channel();
+        self.update_download_rx = Some(receiver);
+        let progress_sender = sender.clone();
+        let spawned =
+            std::thread::Builder::new().name("zeedle-update-download".into()).spawn(move || {
+                let result =
+                    zeedle_core::update::download_update(&info, &dest, move |done, total| {
+                        let _ = progress_sender.send(UpdateMessage::Progress(done, total));
+                    });
+                let _ = sender.send(UpdateMessage::DownloadFinished(result));
+            });
+        if let Err(error) = spawned {
+            self.update_download_rx = None;
+            self.update_status = UpdateStatus::Failed;
+            self.update_error = error.to_string();
+            log::error!("could not start the update download: {error}");
+        }
+    }
+
+    /// Applies finished update checks and downloads, if any are ready.
+    pub fn poll_update(&mut self) {
+        let mut messages = Vec::new();
+        let mut check_disconnected = false;
+        let mut download_disconnected = false;
+        if let Some(receiver) = &self.update_check_rx {
+            loop {
+                match receiver.try_recv() {
+                    Ok(message) => messages.push(message),
+                    Err(TryRecvError::Empty) => break,
+                    Err(TryRecvError::Disconnected) => {
+                        check_disconnected = true;
+                        break;
+                    }
+                }
+            }
+        }
+        if let Some(receiver) = &self.update_download_rx {
+            loop {
+                match receiver.try_recv() {
+                    Ok(message) => messages.push(message),
+                    Err(TryRecvError::Empty) => break,
+                    Err(TryRecvError::Disconnected) => {
+                        download_disconnected = true;
+                        break;
+                    }
+                }
+            }
+        }
+        for message in messages {
+            self.apply_update_message(message);
+        }
+        if check_disconnected && self.update_check_rx.is_some() {
+            self.update_check_rx = None;
+            if self.update_status == UpdateStatus::Checking {
+                self.update_status = UpdateStatus::Idle;
+            }
+        }
+        if download_disconnected && self.update_download_rx.is_some() {
+            self.update_download_rx = None;
+            if self.update_status == UpdateStatus::Downloading {
+                self.update_status = UpdateStatus::Idle;
+            }
+        }
+    }
+
+    fn apply_update_message(&mut self, message: UpdateMessage) {
+        use zeedle_core::update::UpdateOutcome;
+
+        match message {
+            UpdateMessage::Check {
+                manual,
+                respect_skipped,
+                result,
+            } => {
+                self.update_check_rx = None;
+                // Every finished check, automatic or manual, re-arms the
+                // throttle; the exit save persists the new timestamp.
+                self.config.last_update_check = zeedle_core::update::now_unix();
+                self.touch_config();
+                self.update_error.clear();
+                match result {
+                    Ok(UpdateOutcome::UpToDate) => {
+                        self.update_status = if manual {
+                            UpdateStatus::UpToDate
+                        } else {
+                            UpdateStatus::Idle
+                        };
+                    }
+                    Ok(UpdateOutcome::Available(info)) => {
+                        let skipped = respect_skipped
+                            && !self.config.skipped_update_version.is_empty()
+                            && self.config.skipped_update_version == info.version;
+                        self.update_available = Some(info.clone());
+                        self.update_status = if skipped {
+                            UpdateStatus::Idle
+                        } else {
+                            UpdateStatus::Available
+                        };
+                        if skipped {
+                            log::info!("update {} available but skipped by the user", info.version);
+                        }
+                    }
+                    Err(error) => {
+                        if manual {
+                            self.update_status = UpdateStatus::Failed;
+                            self.update_error = error.to_string();
+                        } else {
+                            self.update_status = UpdateStatus::Idle;
+                            log::warn!("automatic update check failed: {error}");
+                        }
+                    }
+                }
+            }
+            UpdateMessage::Progress(downloaded, total) => {
+                let percent =
+                    downloaded.saturating_mul(100).checked_div(total).unwrap_or(0).min(100);
+                if (self.update_progress as u64) == percent {
+                    return;
+                }
+                self.update_progress = percent as f32;
+                self.update_progress_text =
+                    format!("{} / {} ({}%)", format_mb(downloaded), format_mb(total), percent);
+            }
+            UpdateMessage::DownloadFinished(result) => {
+                self.update_download_rx = None;
+                match result {
+                    Ok(path) => {
+                        self.update_installer = Some(path);
+                        self.update_progress = 100.0;
+                        self.update_status = UpdateStatus::Downloaded;
+                        self.update_error.clear();
+                    }
+                    Err(error) => {
+                        self.update_status = UpdateStatus::Failed;
+                        self.update_error = error.to_string();
+                    }
+                }
+            }
+        }
+        self.needs_repaint = true;
+    }
+
+    /// Records the available version as skipped; automatic checks stay quiet
+    /// about it from then on (manual checks ignore the skip).
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub fn skip_available_update(&mut self) {
+        let Some(info) = self.update_available.clone() else {
+            return;
+        };
+        self.config.skipped_update_version = info.version;
+        self.touch_config();
+        self.update_status = UpdateStatus::Idle;
+        self.update_error.clear();
+        self.needs_repaint = true;
+    }
+
+    /// Saves the config, stops playback and launches the downloaded installer.
+    /// Returns whether the caller should quit for real (not hide to the tray)
+    /// so the installer can replace the app files.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub fn install_downloaded_update(&mut self) -> bool {
+        let Some(path) = self.update_installer.clone() else {
+            return false;
+        };
+        self.save_config_on_exit();
+        if self.audio_enabled {
+            audio::stop();
+        }
+        match zeedle_core::update::launch_installer(&path) {
+            Ok(()) => {
+                log::info!("installer launched, quitting so it can replace the app");
+                true
+            }
+            Err(error) => {
+                self.update_status = UpdateStatus::Failed;
+                self.update_error = error.to_string();
+                self.needs_repaint = true;
+                false
+            }
         }
     }
 
@@ -705,6 +1001,7 @@ impl cpui::App for App {
         }
         self.poll_scan();
         self.poll_playback();
+        self.poll_update();
         let palette = Self::palette(ui);
         ui.container(cpui::Style::column().fill().bg(palette.page).border(1.0, palette.border))
             .children(|ui| {
@@ -726,6 +1023,12 @@ impl cpui::App for App {
         if self.seek_preview.is_some() {
             ui.request_repaint_after(Duration::from_millis(80));
         }
+        // Update checks and downloads report through channels with no waker
+        // when started from the About page; keep drawing while they run so
+        // their progress and results are drained promptly.
+        if matches!(self.update_status, UpdateStatus::Checking | UpdateStatus::Downloading) {
+            ui.request_repaint_after(Duration::from_millis(80));
+        }
         // Playback changed outside `ui` (a new song, a seek, a scan result):
         // draw once even if the worker was paused at the time.
         if self.needs_repaint {
@@ -744,7 +1047,22 @@ impl cpui::App for App {
             self.scan_started = true;
             self.start_scan(self.directory.clone(), Some(app.waker()));
         }
+        // The throttled automatic update check likewise runs once from here,
+        // so its thread can wake the app when it finishes. Windows only.
+        if !self.update_auto_check_started {
+            self.update_auto_check_started = true;
+            #[cfg(windows)]
+            if self.config.check_for_updates
+                && zeedle_core::update::should_auto_check(
+                    zeedle_core::update::now_unix(),
+                    self.config.last_update_check,
+                )
+            {
+                self.start_update_check(false, true, Some(app.waker()));
+            }
+        }
         self.poll_scan();
+        self.poll_update();
         self.ensure_tray(app.waker());
         self.poll_tray(app);
 
@@ -777,6 +1095,11 @@ impl cpui::App for App {
             true
         }
     }
+}
+
+/// Formats a byte count as `x.x MB`, as the update progress text does.
+fn format_mb(bytes: u64) -> String {
+    format!("{:.1} MB", bytes as f64 / (1024.0 * 1024.0))
 }
 
 /// The cover art of `path` as a bitmap.
@@ -998,6 +1321,16 @@ impl App {
             tray: None,
             tray_language: None,
             tray_failed: true,
+            update_status: UpdateStatus::Idle,
+            update_available: None,
+            update_installer: None,
+            update_progress: 0.0,
+            update_progress_text: String::new(),
+            update_error: String::new(),
+            update_check_rx: None,
+            update_download_rx: None,
+            // The fixture has no live event loop for the automatic check.
+            update_auto_check_started: true,
             config,
         }
     }
@@ -1130,8 +1463,8 @@ mod tests {
             song("Silent", "Someone"),
         ];
         assert_eq!(search_indices(&songs, "nova"), vec![0, 1, 2, 3]);
-        assert_eq!(search_indices(&songs, "  "), Vec::new());
-        assert_eq!(search_indices(&songs, "missing"), Vec::new());
+        assert_eq!(search_indices(&songs, "  "), Vec::<u32>::new());
+        assert_eq!(search_indices(&songs, "missing"), Vec::<u32>::new());
     }
 
     #[test]

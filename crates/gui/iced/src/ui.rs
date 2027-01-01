@@ -6,6 +6,8 @@ use iced::{
     },
 };
 
+#[cfg(windows)]
+use super::UpdateStatus;
 use super::{Message as M, Player, SortField, timestamp};
 
 type View<'a> = Element<'a, M>;
@@ -43,6 +45,30 @@ fn caption_text(value: &str, width: f32) -> String {
     let ends: Vec<_> = value.grapheme_indices(true).map(|(index, _)| index).collect();
     let count = ends.partition_point(|&end| fits(&format!("{}…", &value[..end])));
     count.checked_sub(1).map_or_else(String::new, |i| format!("{}…", &value[..ends[i]]))
+}
+
+/// Flatten Markdown links to their link text (the About description
+/// renders as plain text here, unlike Slint's styled text).
+fn strip_markdown_links(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(open) = rest.find('[') {
+        out.push_str(&rest[..open]);
+        let after = &rest[open + 1..];
+        let Some(close) = after.find("](") else {
+            out.push('[');
+            rest = after;
+            continue;
+        };
+        out.push_str(&after[..close]);
+        let after_link = &after[close + 2..];
+        match after_link.find(')') {
+            Some(end) => rest = &after_link[end + 1..],
+            None => rest = after_link,
+        }
+    }
+    out.push_str(rest);
+    out
 }
 
 const BOLD: Font = Font {
@@ -976,6 +1002,219 @@ impl Player {
         .style(trackless)
         .into()
     }
+    fn about(&self, c: Colors) -> View<'_> {
+        let link = |label: &'static str, url| {
+            button(text(label).size(14).color(c.accent))
+                .style(button::text)
+                .padding(0)
+                .on_press(M::Link(url))
+        };
+        // Identity card: cover, name, version, description and credits,
+        // centered (the unified About layout shared with the Slint GUI).
+        let identity = container(
+            column![
+                cover(64.),
+                text("Zeedle Iced").size(20).font(BOLD).color(c.fg).align_x(Center),
+                text(self.tr("Version {}").replace("{}", env!("CARGO_PKG_VERSION")))
+                    .size(13)
+                    .color(c.faint)
+                    .align_x(Center),
+                text(strip_markdown_links(
+                    self.tr("Music at the speed of a blink, designed for pure simplicity")
+                ))
+                .size(13)
+                .color(c.muted)
+                .align_x(Center),
+                row![
+                    text(self.tr("Built by")).size(14),
+                    link("Rodio", "https://github.com/RustAudio/rodio"),
+                    text(self.tr("and")).size(14),
+                    link("Iced", "https://iced.rs")
+                ]
+                .spacing(4)
+                .align_y(Center),
+                text(format!("{} Jordan Haidee", self.tr("Author:")))
+                    .size(14)
+                    .color(c.fg)
+                    .align_x(Center),
+                link("Github", "https://github.com/Jordan-Haidee/Zeedle")
+            ]
+            .align_x(Center)
+            .spacing(8),
+        )
+        .padding(18)
+        .width(Fill)
+        .style(move |_| container::Style {
+            background: Some(c.panel.into()),
+            text_color: Some(c.fg),
+            border: border::rounded(8).width(1).color(c.border),
+            ..Default::default()
+        });
+        let column = column![identity].width(440).spacing(16).align_x(Center);
+        #[cfg(windows)]
+        let column = column.push(self.updates_card(c));
+        scrollable(container(column).center_x(Fill).padding(iced::Padding {
+            top: 24.,
+            right: 24.,
+            bottom: 24.,
+            left: 24.,
+        }))
+        .height(Fill)
+        .direction(thin_scrollbar())
+        .style(trackless)
+        .into()
+    }
+    /// Update card (Windows only): status, actions, download progress and
+    /// the automatic-check switch.
+    #[cfg(windows)]
+    fn updates_card(&self, c: Colors) -> View<'_> {
+        let status_text: String = match self.update_status {
+            UpdateStatus::Checking => self.tr("Checking for updates...").into(),
+            UpdateStatus::UpToDate => self.tr("You're up to date.").into(),
+            UpdateStatus::Available => self.update_available.as_ref().map_or_else(
+                || self.tr("Check for the latest version of Zeedle.").into(),
+                |info| {
+                    self.tr("Version {} is available for download.").replace("{}", &info.version)
+                },
+            ),
+            UpdateStatus::Downloading => self.tr("Downloading update...").into(),
+            UpdateStatus::Downloaded => self.tr("Update downloaded and ready to install.").into(),
+            UpdateStatus::Failed => self.tr("Update check failed.").into(),
+            UpdateStatus::Idle => self.tr("Check for the latest version of Zeedle.").into(),
+        };
+        let action = |label: &'static str, msg: M, primary: bool| {
+            button(text(self.tr(label)).size(14).color(if primary {
+                c.bg
+            } else {
+                c.fg
+            }))
+            .padding([6, 12])
+            .style(move |_, status| button::Style {
+                background: Some(
+                    if primary {
+                        c.accent
+                    } else if matches!(status, button::Status::Hovered | button::Status::Pressed) {
+                        c.raised
+                    } else {
+                        c.button_bg
+                    }
+                    .into(),
+                ),
+                text_color: if primary {
+                    c.bg
+                } else {
+                    c.fg
+                },
+                border: border::rounded(4).width(1).color(if primary {
+                    c.accent
+                } else {
+                    c.input_border
+                }),
+                ..Default::default()
+            })
+            .on_press(msg)
+        };
+        let mut card = column![
+            text(self.tr("Updates")).size(12).font(SEMIBOLD).color(c.faint),
+            container(Space::new())
+                .width(Fill)
+                .height(1)
+                .style(move |_| container::background(c.divider)),
+            text(status_text).size(13).color(c.muted).width(Fill).align_x(Center),
+        ]
+        .spacing(10);
+        if self.update_status == UpdateStatus::Failed && !self.update_error.is_empty() {
+            card = card.push(
+                text(self.update_error.clone()).size(12).color(c.faint).width(Fill).align_x(Center),
+            );
+        }
+        if self.update_status == UpdateStatus::Downloading {
+            card = card
+                .push(iced::widget::progress_bar(0.0..=100.0, self.update_progress).girth(6).style(
+                    move |_| iced::widget::progress_bar::Style {
+                        background: c.track.into(),
+                        bar: c.accent.into(),
+                        border: border::rounded(3),
+                    },
+                ))
+                .push(
+                    text(self.update_progress_text.clone())
+                        .size(12)
+                        .color(c.faint)
+                        .width(Fill)
+                        .align_x(Center),
+                );
+        }
+        if self.update_status == UpdateStatus::Available {
+            card = card.push(
+                container(
+                    row![
+                        action("Download update", M::UpdateDownload, true),
+                        action("Release notes", M::UpdateReleaseNotes, false)
+                    ]
+                    .spacing(8)
+                    .align_y(Center),
+                )
+                .width(Fill)
+                .align_x(Center),
+            );
+        }
+        if self.update_status == UpdateStatus::Downloaded {
+            card = card.push(
+                container(
+                    row![action("Install update", M::UpdateInstall, true)]
+                        .spacing(8)
+                        .align_y(Center),
+                )
+                .width(Fill)
+                .align_x(Center),
+            );
+        }
+        let mut second_row = row![].spacing(8).align_y(Center);
+        let mut has_second_row = false;
+        if !matches!(self.update_status, UpdateStatus::Checking | UpdateStatus::Downloading) {
+            second_row = second_row.push(action("Check for updates", M::UpdateCheck, false));
+            has_second_row = true;
+        }
+        if self.update_status == UpdateStatus::Available {
+            second_row = second_row.push(action("Skip this version", M::UpdateSkip, false));
+            has_second_row = true;
+        }
+        if has_second_row {
+            card = card.push(container(second_row).width(Fill).align_x(Center));
+        }
+        let checked = self.config.check_for_updates;
+        let auto_check = checkbox(checked)
+            .label(self.tr("Automatically check for updates"))
+            .size(18)
+            .style(move |_, _| checkbox::Style {
+                background: if checked {
+                    c.accent
+                } else {
+                    Color::TRANSPARENT
+                }
+                .into(),
+                icon_color: c.bg,
+                border: border::rounded(3).width(1).color(if checked {
+                    c.accent
+                } else {
+                    c.checkbox_border
+                }),
+                text_color: Some(c.fg),
+            })
+            .on_toggle(M::UpdateAuto);
+        card = card.push(container(row![auto_check].align_y(Center)).width(Fill).align_x(Center));
+        container(card)
+            .padding(16)
+            .width(Fill)
+            .style(move |_| container::Style {
+                background: Some(c.panel.into()),
+                text_color: Some(c.fg),
+                border: border::rounded(8).width(1).color(c.border),
+                ..Default::default()
+            })
+            .into()
+    }
     fn controls(&self, c: Colors) -> View<'_> {
         let pos = self.preview.unwrap_or(self.state.position);
         let name = self.current.map_or_else(
@@ -1182,48 +1421,11 @@ impl Player {
         } else {
             10.
         };
-        let link = |label: &'static str, url| {
-            button(text(label).size(14).color(c.accent))
-                .style(button::text)
-                .padding(0)
-                .on_press(M::Link(url))
-        };
         let page = match self.config.current_page {
             1 => self.library_view(c, true),
             2 => self.lyrics(c),
             3 => self.settings(c),
-            4 => container(
-                column![
-                    cover(120.),
-                    text(format!(
-                        "Zeedle Iced\n{}",
-                        self.tr("Music at the speed of a blink, designed for pure simplicity")
-                    ))
-                    .size(14)
-                    .align_x(Center),
-                    row![
-                        text(self.tr("Built by")).size(14),
-                        link("Rodio", "https://github.com/RustAudio/rodio"),
-                        text(self.tr("and")).size(14),
-                        link("Iced", "https://iced.rs")
-                    ]
-                    .spacing(4)
-                    .align_y(Center),
-                    text(format!(
-                        "{} Jordan Haidee\n{} {}",
-                        self.tr("Author:"),
-                        self.tr("Version:"),
-                        env!("CARGO_PKG_VERSION")
-                    ))
-                    .size(14)
-                    .align_x(Center),
-                    link("Github", "https://github.com/Jordan-Haidee/Zeedle")
-                ]
-                .align_x(Center)
-                .spacing(10),
-            )
-            .center(Fill)
-            .into(),
+            4 => self.about(c),
             _ => self.library_view(c, false),
         };
         let mut body = column![container(page).height(Fill).width(Fill)];
@@ -1373,7 +1575,7 @@ fn cover(size: f32) -> View<'static> {
 
 #[cfg(test)]
 mod caption_tests {
-    use super::caption_text;
+    use super::{caption_text, strip_markdown_links};
 
     #[test]
     fn single_line_and_width_sensitive() {
@@ -1391,5 +1593,17 @@ B",
         assert_eq!(caption_text(&short, 120.), short);
         assert_eq!(caption_text(&label, 0.), "");
         assert_eq!(caption_text(&label, 4000.), label);
+    }
+
+    #[test]
+    fn markdown_links_flatten_to_link_text() {
+        assert_eq!(
+            strip_markdown_links(
+                "Built by [Rodio](https://example.invalid) and [Iced](https://iced.rs)"
+            ),
+            "Built by Rodio and Iced"
+        );
+        assert_eq!(strip_markdown_links("plain [text"), "plain [text");
+        assert_eq!(strip_markdown_links("plain text"), "plain text");
     }
 }

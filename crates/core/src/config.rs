@@ -47,6 +47,20 @@ pub struct Settings<M, S> {
     pub gallery_viewport_y: f32,
     #[serde(default)]
     pub close_to_tray: bool,
+    /// Whether the app may check GitHub for a newer release on its own.
+    /// Defaults to on for configs written before updates existed.
+    #[serde(default = "default_true")]
+    pub check_for_updates: bool,
+    /// Unix seconds of the last update check (auto or manual); 0 = never.
+    #[serde(default)]
+    pub last_update_check: u64,
+    /// Release version the user chose to skip; empty = nothing skipped.
+    #[serde(default)]
+    pub skipped_update_version: String,
+}
+
+fn default_true() -> bool {
+    true
 }
 
 impl<M: Default, S: Default> Default for Settings<M, S> {
@@ -67,6 +81,9 @@ impl<M: Default, S: Default> Default for Settings<M, S> {
             sidebar_expanded: false,
             gallery_viewport_y: 0.0,
             close_to_tray: false,
+            check_for_updates: true,
+            last_update_check: 0,
+            skipped_update_version: String::new(),
         }
     }
 }
@@ -174,6 +191,9 @@ impl<M: Setting, S: Setting> Settings<M, S> {
             sidebar_expanded: pick!(sidebar_expanded),
             gallery_viewport_y: pick!(gallery_viewport_y),
             close_to_tray: pick!(close_to_tray),
+            check_for_updates: pick!(check_for_updates),
+            last_update_check: pick!(last_update_check),
+            skipped_update_version: pick!(skipped_update_version),
         }
     }
 }
@@ -232,6 +252,9 @@ mod tests {
         assert!(!config.sidebar_expanded);
         assert_eq!(config.gallery_viewport_y, 0.0);
         assert!(!config.close_to_tray);
+        assert!(config.check_for_updates);
+        assert_eq!(config.last_update_check, 0);
+        assert_eq!(config.skipped_update_version, "");
 
         assert_eq!(
             Config::path_for_home(Path::new("/home/tester")),
@@ -261,6 +284,9 @@ volume = 1.0
         assert!(!config.sidebar_expanded);
         assert_eq!(config.gallery_viewport_y, 0.0);
         assert!(!config.close_to_tray);
+        assert!(config.check_for_updates);
+        assert_eq!(config.last_update_check, 0);
+        assert_eq!(config.skipped_update_version, "");
 
         for locale in ["zh", "zh_CN", "zh-CN"] {
             let translated = text.replace("lang = \"\"", &format!("lang = \"{locale}\""));

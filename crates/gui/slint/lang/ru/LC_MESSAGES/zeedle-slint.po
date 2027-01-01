@@ -283,3 +283,78 @@ msgstr "Повторно сканировать песни"
 msgctxt "AppTray"
 msgid "Exit"
 msgstr "Выход"
+
+#: ui/app.slint:503
+msgctxt "MainWindow"
+msgid "Version {}"
+msgstr "Версия {}"
+
+#: ui/app.slint:541
+msgctxt "MainWindow"
+msgid "Updates"
+msgstr "Обновления"
+
+#: ui/app.slint:554
+msgctxt "MainWindow"
+msgid "Checking for updates..."
+msgstr "Проверка обновлений..."
+
+#: ui/app.slint:555
+msgctxt "MainWindow"
+msgid "You're up to date."
+msgstr "У вас последняя версия."
+
+#: ui/app.slint:556
+msgctxt "MainWindow"
+msgid "Version {} is available for download."
+msgstr "Версия {} доступна для загрузки."
+
+#: ui/app.slint:557
+msgctxt "MainWindow"
+msgid "Downloading update..."
+msgstr "Загрузка обновления..."
+
+#: ui/app.slint:558
+msgctxt "MainWindow"
+msgid "Update downloaded and ready to install."
+msgstr "Обновление загружено и готово к установке."
+
+#: ui/app.slint:559
+msgctxt "MainWindow"
+msgid "Update check failed."
+msgstr "Не удалось проверить обновления."
+
+#: ui/app.slint:560
+msgctxt "MainWindow"
+msgid "Check for the latest version of Zeedle."
+msgstr "Проверить последнюю версию Zeedle."
+
+#: ui/app.slint:609
+msgctxt "MainWindow"
+msgid "Download update"
+msgstr "Загрузить обновление"
+
+#: ui/app.slint:615
+msgctxt "MainWindow"
+msgid "Release notes"
+msgstr "Примечания к выпуску"
+
+#: ui/app.slint:620
+msgctxt "MainWindow"
+msgid "Install update"
+msgstr "Установить обновление"
+
+#: ui/app.slint:631
+msgctxt "MainWindow"
+msgid "Check for updates"
+msgstr "Проверить обновления"
+
+#: ui/app.slint:636
+msgctxt "MainWindow"
+msgid "Skip this version"
+msgstr "Пропустить эту версию"
+
+#: ui/app.slint:646
+msgctxt "MainWindow"
+msgid "Automatically check for updates"
+msgstr "Автоматически проверять обновления"

@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { Palette } from "std-widgets.slint";
+import { Button, CheckBox, Palette } from "std-widgets.slint";
 import { ControlPanel } from "control_panel.slint";
 import { Sidebar } from "sidebar.slint";
 import { SpectrumView } from "spectrum.slint";
@@ -62,6 +62,20 @@ export global DisplayGlobal {
     in-out property <bool> light_ui;
     in-out property <bool> follow_system_theme;
     in-out property <bool> close_to_tray;
+    // GitHub self-update (Windows only). update-state: 0 idle, 1 checking,
+    // 2 up to date, 3 available, 4 downloading, 5 downloaded, 6 failed.
+    in-out property <bool> check_for_updates: true;
+    in-out property <bool> update_supported: false;
+    in-out property <int> update_state: 0;
+    in-out property <string> update_version: "";
+    in-out property <string> update_url: "";
+    in-out property <string> update_error: "";
+    in-out property <float> update_progress: 0;
+    in-out property <string> update_progress_text: "";
+    in-out property <int> update_last_checked: 0;
+    in-out property <string> skipped_update_version: "";
+    in-out property <string> app_version: "";
+    in-out property <string> app_description: "";
     in-out property <[SongInfo]> song_list;
     in-out property <[SongInfo]> search_results;
     in-out property <string> search_query;
@@ -123,6 +137,11 @@ export component MainWindow inherits Window {
     callback set_show_spectrum(bool);
     callback set_follow_system_theme(bool);
     callback set_close_to_tray(bool);
+    callback check_for_updates();
+    callback download_update();
+    callback install_update();
+    callback skip_update();
+    callback set_check_for_updates(bool);
     callback select_song_dir();
     callback search_songs(string);
     callback delete_song(SongInfo);
@@ -430,27 +449,211 @@ export component MainWindow inherits Window {
                         height: 100%;
                         background: Theme.surface;
 
-                        VerticalLayout {
+                        Flickable {
                             width: 100%;
                             height: 100%;
-                            alignment: center;
-                            spacing: 10px;
+                            content-height: about-layout.preferred-height;
 
-                            HorizontalLayout {
+                            about-layout := VerticalLayout {
+                                width: 100%;
+                                padding-top: 12px;
+                                padding-bottom: 12px;
+                                spacing: 14px;
                                 alignment: center;
 
-                                Image {
-                                    source: @image-url("../../assets/cover.svg");
-                                    width: 120px;
-                                    height: 120px;
-                                }
-                            }
+                                HorizontalLayout {
+                                    alignment: center;
 
-                            StyledText {
-                                text: DisplayGlobal.about_info;
-                                link-color: Theme.accent;
-                                horizontal-alignment: center;
-                                link-clicked(link) => { open_url_in_browser(link) }
+                                    VerticalLayout {
+                                        width: 440px;
+                                        spacing: 16px;
+
+                                        // Identity card: cover, name, version,
+                                        // description and credits, centered.
+                                        Rectangle {
+                                            border-radius: 12px;
+                                            border-width: 1px;
+                                            border-color: Theme.border;
+                                            background: Theme.panel;
+
+                                            VerticalLayout {
+                                                padding: 16px;
+                                                spacing: 6px;
+                                                alignment: center;
+
+                                                HorizontalLayout {
+                                                    alignment: center;
+
+                                                    Image {
+                                                        source: @image-url("../../assets/cover.svg");
+                                                        width: 56px;
+                                                        height: 56px;
+                                                    }
+                                                }
+
+                                                Text {
+                                                    text: "Zeedle Slint";
+                                                    font-size: 20px;
+                                                    font-weight: 700;
+                                                    color: Theme.text;
+                                                    horizontal-alignment: center;
+                                                }
+
+                                                Text {
+                                                    text: @tr("Version {}", DisplayGlobal.app_version);
+                                                    font-size: 13px;
+                                                    color: Theme.text-tertiary;
+                                                    horizontal-alignment: center;
+                                                }
+
+                                                Text {
+                                                    text: DisplayGlobal.app_description;
+                                                    font-size: 13px;
+                                                    color: Theme.text-secondary;
+                                                    horizontal-alignment: center;
+                                                    wrap: word-wrap;
+                                                }
+
+                                                StyledText {
+                                                    text: DisplayGlobal.about_info;
+                                                    link-color: Theme.accent;
+                                                    horizontal-alignment: center;
+                                                    link-clicked(link) => { root.open_url_in_browser(link) }
+                                                }
+                                            }
+                                        }
+
+                                        // Update card (Windows only): status,
+                                        // actions, download progress and the
+                                        // automatic-check switch.
+                                        Rectangle {
+                                            visible: DisplayGlobal.update_supported;
+                                            border-radius: 12px;
+                                            border-width: 1px;
+                                            border-color: Theme.border;
+                                            background: Theme.panel;
+
+                                            VerticalLayout {
+                                                padding: 14px;
+                                                spacing: 8px;
+
+                                                Text {
+                                                    text: @tr("Updates");
+                                                    font-size: 12px;
+                                                    font-weight: 600;
+                                                    color: Theme.text-tertiary;
+                                                    letter-spacing: 0.3px;
+                                                }
+
+                                                Rectangle {
+                                                    height: 1px;
+                                                    background: Theme.divider;
+                                                }
+
+                                                Text {
+                                                    text: DisplayGlobal.update_state == 1 ? @tr("Checking for updates...") :
+                                                        DisplayGlobal.update_state == 2 ? @tr("You're up to date.") :
+                                                        DisplayGlobal.update_state == 3 ? @tr("Version {} is available for download.", DisplayGlobal.update_version) :
+                                                        DisplayGlobal.update_state == 4 ? @tr("Downloading update...") :
+                                                        DisplayGlobal.update_state == 5 ? @tr("Update downloaded and ready to install.") :
+                                                        DisplayGlobal.update_state == 6 ? @tr("Update check failed.") :
+                                                        @tr("Check for the latest version of Zeedle.");
+                                                    font-size: 13px;
+                                                    color: Theme.text-secondary;
+                                                    horizontal-alignment: center;
+                                                    wrap: word-wrap;
+                                                }
+
+                                                Text {
+                                                    visible: DisplayGlobal.update_state == 6 && DisplayGlobal.update_error != "";
+                                                    text: DisplayGlobal.update_error;
+                                                    font-size: 12px;
+                                                    color: Theme.text-tertiary;
+                                                    horizontal-alignment: center;
+                                                    wrap: word-wrap;
+                                                }
+
+                                                if DisplayGlobal.update_state == 4: VerticalLayout {
+                                                    spacing: 6px;
+
+                                                    Rectangle {
+                                                        height: 6px;
+                                                        border-radius: 3px;
+                                                        background: Theme.hover;
+
+                                                        Rectangle {
+                                                            x: 0;
+                                                            width: parent.width * DisplayGlobal.update_progress / 100;
+                                                            height: 100%;
+                                                            border-radius: 3px;
+                                                            background: Theme.accent;
+                                                        }
+                                                    }
+
+                                                    Text {
+                                                        text: DisplayGlobal.update_progress_text;
+                                                        font-size: 12px;
+                                                        color: Theme.text-tertiary;
+                                                        horizontal-alignment: center;
+                                                    }
+                                                }
+
+                                                VerticalLayout {
+                                                    spacing: 8px;
+
+                                                    HorizontalLayout {
+                                                        alignment: center;
+                                                        spacing: 8px;
+
+                                                        if DisplayGlobal.update_state == 3: Button {
+                                                            text: @tr("Download update");
+                                                            primary: true;
+                                                            clicked => { root.download_update(); }
+                                                        }
+
+                                                        if DisplayGlobal.update_state == 3: Button {
+                                                            text: @tr("Release notes");
+                                                            clicked => { root.open_url_in_browser(DisplayGlobal.update_url); }
+                                                        }
+
+                                                        if DisplayGlobal.update_state == 5: Button {
+                                                            text: @tr("Install update");
+                                                            primary: true;
+                                                            clicked => { root.install_update(); }
+                                                        }
+                                                    }
+
+                                                    HorizontalLayout {
+                                                        alignment: center;
+                                                        spacing: 8px;
+
+                                                        if DisplayGlobal.update_state != 1 && DisplayGlobal.update_state != 4: Button {
+                                                            text: @tr("Check for updates");
+                                                            clicked => { root.check_for_updates(); }
+                                                        }
+
+                                                        if DisplayGlobal.update_state == 3: Button {
+                                                            text: @tr("Skip this version");
+                                                            clicked => { root.skip_update(); }
+                                                        }
+                                                    }
+                                                }
+
+                                                HorizontalLayout {
+                                                    alignment: center;
+
+                                                    CheckBox {
+                                                        text: @tr("Automatically check for updates");
+                                                        checked <=> DisplayGlobal.check_for_updates;
+                                                        toggled => {
+                                                            root.set_check_for_updates(self.checked);
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }

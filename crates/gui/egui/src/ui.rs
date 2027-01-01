@@ -129,6 +129,32 @@ fn wrap_lines(painter: &Painter, s: &str, size: f32, max_w: f32, max_lines: usiz
     lines
 }
 
+/// Flatten Markdown links (`[text](url)`) to their link text, since the
+/// About description renders as plain painter text here.
+fn strip_markdown_links(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(open) = rest.find('[') {
+        out.push_str(&rest[..open]);
+        let after = &rest[open + 1..];
+        let Some(close) = after.find("](") else {
+            out.push('[');
+            rest = after;
+            continue;
+        };
+        out.push_str(&after[..close]);
+        let after_link = &after[close + 2..];
+        if let Some(end) = after_link.find(')') {
+            rest = &after_link[end + 1..];
+        } else {
+            out.push_str(&after[..close]);
+            rest = after_link;
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
 fn alpha(color: Color32, f: f32) -> Color32 {
     let a = (f32::from(color.a()) * f.clamp(0.0, 1.0)).round() as u8;
     Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), a)
@@ -1406,82 +1432,372 @@ impl super::Player {
         }
     }
 
+    /// A painted push-button like the Settings browse/lang buttons: accent
+    /// fill for the primary action, the raised button surface otherwise.
+    /// Returns whether it was clicked; `label_w` is its text width at 14px.
+    #[cfg(windows)]
+    fn about_button(
+        ui: &egui::Ui,
+        x: f32,
+        y: f32,
+        label: &str,
+        primary: bool,
+        id: &str,
+        c: theme::Colors,
+    ) -> bool {
+        let painter = ui.painter();
+        let w = text_width(painter, label, 14.0) + 24.0;
+        let rect = Rect::from_min_size(pos2(x, y), vec2(w, 32.0));
+        let resp = ui.interact(rect, Id::unique(id), Sense::CLICK);
+        let pressed = resp.hovered() && ui.ctx().input(|i| i.pointer.primary_down());
+        let fill = if primary {
+            c.accent
+        } else if pressed {
+            c.press
+        } else if resp.hovered() {
+            c.raised
+        } else {
+            c.button_bg
+        };
+        painter.rect_filled(rect, CornerRadius::same(4), fill);
+        painter.rect_stroke(
+            rect.shrink(0.5),
+            CornerRadius::same(4),
+            Stroke::new(
+                1.0,
+                if primary {
+                    c.accent
+                } else {
+                    c.input_border
+                },
+            ),
+            StrokeKind::Inside,
+        );
+        txt(
+            painter,
+            rect.center(),
+            Align2::CENTER_CENTER,
+            label,
+            14.0,
+            if primary {
+                c.accent_fg
+            } else {
+                c.fg
+            },
+            500,
+        );
+        resp.clicked()
+    }
+
+    fn about_card(painter: &Painter, x: f32, y: f32, w: f32, h: f32, c: theme::Colors) -> Rect {
+        let card = Rect::from_min_size(pos2(x, y), vec2(w, h));
+        painter.rect_filled(card, CornerRadius::same(12), c.panel);
+        painter.rect_stroke(
+            card.shrink(0.5),
+            CornerRadius::same(12),
+            Stroke::new(1.0, c.border),
+            StrokeKind::Inside,
+        );
+        card
+    }
+
+    #[cfg(windows)]
+    fn update_status_text(&self) -> String {
+        match self.update_state {
+            super::UPDATE_CHECKING => self.tr("Checking for updates...").to_owned(),
+            super::UPDATE_UP_TO_DATE => self.tr("You're up to date.").to_owned(),
+            super::UPDATE_AVAILABLE => {
+                let version =
+                    self.update_info.as_ref().map_or_else(String::new, |info| info.version.clone());
+                self.tr("Version {} is available for download.").replace("{}", &version)
+            }
+            super::UPDATE_DOWNLOADING => self.tr("Downloading update...").to_owned(),
+            super::UPDATE_DOWNLOADED => {
+                self.tr("Update downloaded and ready to install.").to_owned()
+            }
+            super::UPDATE_FAILED => self.tr("Update check failed.").to_owned(),
+            _ => self.tr("Check for the latest version of Zeedle.").to_owned(),
+        }
+    }
+
+    /// Height of the Updates card for the current state, mirroring the
+    /// layout in `updates_card` so the centered column can be positioned.
+    #[cfg(windows)]
+    fn updates_card_height(&self, painter: &Painter, col_w: f32) -> f32 {
+        let inner_w = (col_w - 28.0).max(0.0);
+        let mut h = 14.0 + 16.0 + 10.0 + 1.0 + 10.0;
+        h += wrap_lines(painter, &self.update_status_text(), 13.0, inner_w, 2).len() as f32 * 18.0;
+        if self.update_state == super::UPDATE_FAILED && !self.update_error.is_empty() {
+            h +=
+                6.0 + wrap_lines(painter, &self.update_error, 12.0, inner_w, 3).len() as f32 * 16.0;
+        }
+        if self.update_state == super::UPDATE_DOWNLOADING {
+            h += 10.0 + 6.0 + 6.0 + 16.0;
+        }
+        let row1 = self.update_state == super::UPDATE_AVAILABLE
+            || self.update_state == super::UPDATE_DOWNLOADED;
+        let row2 = self.update_state != super::UPDATE_CHECKING
+            && self.update_state != super::UPDATE_DOWNLOADING;
+        if row1 {
+            h += 10.0 + 32.0;
+        }
+        if row2 {
+            h += if row1 {
+                8.0
+            } else {
+                10.0
+            } + 32.0;
+        }
+        h += 10.0 + 18.0 + 14.0;
+        h
+    }
+
+    #[cfg(windows)]
+    #[allow(clippy::too_many_lines)]
+    fn updates_card(&mut self, ui: &mut egui::Ui, x: f32, y: f32, w: f32, c: theme::Colors) {
+        let ctx = ui.ctx().clone();
+        let painter = ui.painter().clone();
+        let cx = x + w / 2.0;
+        let inner_w = (w - 28.0).max(0.0);
+        let h = self.updates_card_height(&painter, w);
+        Self::about_card(&painter, x, y, w, h, c);
+        txt(
+            &painter,
+            pos2(x + 14.0, y + 14.0 + 8.0),
+            Align2::LEFT_CENTER,
+            self.tr("Updates"),
+            12.0,
+            c.faint,
+            600,
+        );
+        let mut cy = y + 14.0 + 16.0 + 10.0;
+        painter.rect_filled(
+            Rect::from_min_size(pos2(x + 14.0, cy), vec2(inner_w, 1.0)),
+            CornerRadius::ZERO,
+            c.divider,
+        );
+        cy += 1.0 + 10.0;
+        for line in wrap_lines(&painter, &self.update_status_text(), 13.0, inner_w, 2) {
+            txt(&painter, pos2(cx, cy + 9.0), Align2::CENTER_CENTER, &line, 13.0, c.muted, 400);
+            cy += 18.0;
+        }
+        if self.update_state == super::UPDATE_FAILED && !self.update_error.is_empty() {
+            cy += 6.0;
+            for line in wrap_lines(&painter, &self.update_error.clone(), 12.0, inner_w, 3) {
+                txt(&painter, pos2(cx, cy + 8.0), Align2::CENTER_CENTER, &line, 12.0, c.faint, 400);
+                cy += 16.0;
+            }
+        }
+        if self.update_state == super::UPDATE_DOWNLOADING {
+            cy += 10.0;
+            let bar = Rect::from_min_size(pos2(x + 14.0, cy), vec2(inner_w, 6.0));
+            painter.rect_filled(bar, CornerRadius::same(3), c.track);
+            let frac = (self.update_progress / 100.0).clamp(0.0, 1.0);
+            if frac > 0.0 {
+                painter.rect_filled(
+                    Rect::from_min_size(bar.left_top(), vec2(bar.width() * frac, 6.0)),
+                    CornerRadius::same(3),
+                    c.accent,
+                );
+            }
+            cy += 6.0 + 6.0;
+            txt(
+                &painter,
+                pos2(cx, cy + 8.0),
+                Align2::CENTER_CENTER,
+                &self.update_progress_text,
+                12.0,
+                c.faint,
+                400,
+            );
+            cy += 16.0;
+        }
+
+        // Snapshot the action targets before painting (clicks mutate self).
+        let state = self.update_state;
+        let release_url =
+            self.update_info.as_ref().map_or_else(String::new, |info| info.html_url.clone());
+        let available = state == super::UPDATE_AVAILABLE;
+        let downloaded = state == super::UPDATE_DOWNLOADED;
+
+        let (mut download_clicked, mut release_clicked, mut install_clicked) =
+            (false, false, false);
+        if available || downloaded {
+            cy += 10.0;
+            if available {
+                let download_label = self.tr("Download update");
+                let release_label = self.tr("Release notes");
+                let w1 = text_width(&painter, download_label, 14.0) + 24.0;
+                let w2 = text_width(&painter, release_label, 14.0) + 24.0;
+                let mut bx = cx - (w1 + 8.0 + w2) / 2.0;
+                download_clicked =
+                    Self::about_button(ui, bx, cy, download_label, true, "update-download", c);
+                bx += w1 + 8.0;
+                release_clicked =
+                    Self::about_button(ui, bx, cy, release_label, false, "update-release", c);
+            } else {
+                let install_label = self.tr("Install update");
+                let w1 = text_width(&painter, install_label, 14.0) + 24.0;
+                install_clicked = Self::about_button(
+                    ui,
+                    cx - w1 / 2.0,
+                    cy,
+                    install_label,
+                    true,
+                    "update-install",
+                    c,
+                );
+            }
+            cy += 32.0;
+        }
+
+        let (mut check_clicked, mut skip_clicked) = (false, false);
+        let show_check = state != super::UPDATE_CHECKING && state != super::UPDATE_DOWNLOADING;
+        if show_check || available {
+            cy += if available || downloaded {
+                8.0
+            } else {
+                10.0
+            };
+            let check_label = self.tr("Check for updates");
+            let skip_label = self.tr("Skip this version");
+            let w1 = if show_check {
+                text_width(&painter, check_label, 14.0) + 24.0
+            } else {
+                0.0
+            };
+            let w2 = if available {
+                text_width(&painter, skip_label, 14.0) + 24.0
+            } else {
+                0.0
+            };
+            let total =
+                w1 + if show_check && available {
+                    8.0
+                } else {
+                    0.0
+                } + w2;
+            let mut bx = cx - total / 2.0;
+            if show_check {
+                check_clicked =
+                    Self::about_button(ui, bx, cy, check_label, false, "update-check", c);
+                bx += w1 + 8.0;
+            }
+            if available {
+                skip_clicked = Self::about_button(ui, bx, cy, skip_label, false, "update-skip", c);
+            }
+            cy += 32.0;
+        }
+
+        cy += 10.0;
+        let auto_label = self.tr("Automatically check for updates");
+        let auto_w = 18.0 + 10.0 + text_width(&painter, auto_label, 14.0) + 8.0;
+        let auto_clicked = self.checkbox_row(
+            ui,
+            cx - auto_w / 2.0,
+            cy,
+            auto_label,
+            self.config.check_for_updates,
+            c,
+            "update-auto-check",
+        );
+        let _ = cy;
+
+        if download_clicked {
+            self.start_download();
+        } else if release_clicked {
+            if open::that_detached(&release_url).is_err() {
+                self.page_error = self.tr("No app could open that link.").to_owned();
+            }
+        } else if install_clicked {
+            self.install_update(&ctx);
+        } else if check_clicked {
+            self.start_update_check(true);
+        } else if skip_clicked {
+            self.skip_update();
+        } else if auto_clicked {
+            self.config.check_for_updates = !self.config.check_for_updates;
+            if self.config.check_for_updates {
+                self.start_update_check(true);
+            }
+        }
+    }
+
     fn about_page(&mut self, ui: &mut egui::Ui, rect: Rect, c: theme::Colors) {
         let ctx = ui.ctx().clone();
         let painter = ui.painter().clone();
         let cx = rect.center().x;
-        let total_h = 120.0 + 10.0 + 40.0 + 10.0 + 20.0 + 10.0 + 40.0 + 10.0 + 20.0;
-        let mut y = rect.center().y - total_h / 2.0;
+        let col_w = (rect.width() - 32.0).clamp(0.0, 440.0);
+        let col_x = cx - col_w / 2.0;
+        let description = strip_markdown_links(
+            self.tr("Music at the speed of a blink, designed for pure simplicity"),
+        );
+        let desc_lines = wrap_lines(&painter, &description, 13.0, (col_w - 36.0).max(0.0), 2);
+        let identity_h = 18.0
+            + 64.0
+            + 8.0
+            + 26.0
+            + 6.0
+            + 18.0
+            + 8.0
+            + desc_lines.len() as f32 * 18.0
+            + 8.0
+            + 18.0
+            + 6.0
+            + 20.0
+            + 18.0;
+        #[cfg(windows)]
+        let updates_h = self.updates_card_height(&painter, col_w);
+        #[cfg(not(windows))]
+        let updates_h = 0.0f32;
+        let gap = if updates_h > 0.0 {
+            14.0
+        } else {
+            0.0
+        };
+        let total_h = identity_h + gap + updates_h;
+        let top = rect.top() + ((rect.height() - total_h) / 2.0).max(12.0);
+        let mut y = top;
+        Self::about_card(&painter, col_x, y, col_w, identity_h, c);
         let tex = self.fallback_texture(&ctx);
         Self::paint_cover_at(
             ui,
-            Rect::from_min_size(pos2(cx - 60.0, y), vec2(120.0, 120.0)),
+            Rect::from_min_size(pos2(cx - 32.0, y + 18.0), vec2(64.0, 64.0)),
             tex,
             CoverFit::Cover,
-            0,
+            8,
         );
-        y += 120.0 + 10.0;
-        txt(&painter, pos2(cx, y + 10.0), Align2::CENTER_CENTER, "Zeedle egui", 14.0, c.fg, 400);
+        y += 18.0 + 64.0 + 8.0;
+        txt(&painter, pos2(cx, y + 13.0), Align2::CENTER_CENTER, "Zeedle egui", 20.0, c.fg, 700);
+        y += 26.0 + 6.0;
         txt(
             &painter,
-            pos2(cx, y + 30.0),
-            Align2::CENTER_CENTER,
-            self.tr("Music at the speed of a blink, designed for pure simplicity"),
-            14.0,
-            c.fg,
-            400,
-        );
-        y += 40.0 + 10.0;
-        let built = self.tr("Built by");
-        let and = self.tr("and");
-        let row_w = text_width(&painter, built, 14.0)
-            + 4.0
-            + text_width(&painter, "Rodio", 14.0)
-            + 4.0
-            + text_width(&painter, and, 14.0)
-            + 4.0
-            + text_width(&painter, "egui", 14.0);
-        let mut lx = cx - row_w / 2.0;
-        txt(&painter, pos2(lx, y + 10.0), Align2::LEFT_CENTER, built, 14.0, c.fg, 400);
-        lx += text_width(&painter, built, 14.0) + 4.0;
-        self.link(
-            ui,
-            pos2(lx + text_width(&painter, "Rodio", 14.0) / 2.0, y + 10.0),
-            "Rodio",
-            "https://github.com/RustAudio/rodio",
-            c,
-        );
-        lx += text_width(&painter, "Rodio", 14.0) + 4.0;
-        txt(&painter, pos2(lx, y + 10.0), Align2::LEFT_CENTER, and, 14.0, c.fg, 400);
-        lx += text_width(&painter, and, 14.0) + 4.0;
-        self.link(
-            ui,
-            pos2(lx + text_width(&painter, "egui", 14.0) / 2.0, y + 10.0),
-            "egui",
-            "https://www.egui.rs",
-            c,
-        );
-        y += 20.0 + 10.0;
-        txt(
-            &painter,
-            pos2(cx, y + 10.0),
-            Align2::CENTER_CENTER,
-            &format!("{} Jordan Haidee", self.tr("Author:")),
-            14.0,
-            c.fg,
-            400,
-        );
-        txt(
-            &painter,
-            pos2(cx, y + 30.0),
+            pos2(cx, y + 9.0),
             Align2::CENTER_CENTER,
             &format!("{} {}", self.tr("Version:"), env!("CARGO_PKG_VERSION")),
-            14.0,
-            c.fg,
+            13.0,
+            c.faint,
             400,
         );
-        y += 40.0 + 10.0;
+        y += 18.0 + 8.0;
+        for line in &desc_lines {
+            txt(&painter, pos2(cx, y + 9.0), Align2::CENTER_CENTER, line, 13.0, c.muted, 400);
+            y += 18.0;
+        }
+        y += 8.0;
+        txt(
+            &painter,
+            pos2(cx, y + 9.0),
+            Align2::CENTER_CENTER,
+            &format!("{} Jordan Haidee", self.tr("Author:")),
+            13.0,
+            c.muted,
+            400,
+        );
+        y += 18.0 + 6.0;
         self.link(ui, pos2(cx, y + 10.0), "Github", "https://github.com/Jordan-Haidee/Zeedle", c);
+        #[cfg(windows)]
+        self.updates_card(ui, col_x, top + identity_h + gap, col_w, c);
     }
 
     #[allow(clippy::too_many_arguments)]

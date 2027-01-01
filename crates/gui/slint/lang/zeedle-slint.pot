@@ -272,3 +272,78 @@ msgstr ""
 msgctxt "AppTray"
 msgid "Exit"
 msgstr ""
+
+#: ui/app.slint:503
+msgctxt "MainWindow"
+msgid "Version {}"
+msgstr ""
+
+#: ui/app.slint:541
+msgctxt "MainWindow"
+msgid "Updates"
+msgstr ""
+
+#: ui/app.slint:554
+msgctxt "MainWindow"
+msgid "Checking for updates..."
+msgstr ""
+
+#: ui/app.slint:555
+msgctxt "MainWindow"
+msgid "You're up to date."
+msgstr ""
+
+#: ui/app.slint:556
+msgctxt "MainWindow"
+msgid "Version {} is available for download."
+msgstr ""
+
+#: ui/app.slint:557
+msgctxt "MainWindow"
+msgid "Downloading update..."
+msgstr ""
+
+#: ui/app.slint:558
+msgctxt "MainWindow"
+msgid "Update downloaded and ready to install."
+msgstr ""
+
+#: ui/app.slint:559
+msgctxt "MainWindow"
+msgid "Update check failed."
+msgstr ""
+
+#: ui/app.slint:560
+msgctxt "MainWindow"
+msgid "Check for the latest version of Zeedle."
+msgstr ""
+
+#: ui/app.slint:609
+msgctxt "MainWindow"
+msgid "Download update"
+msgstr ""
+
+#: ui/app.slint:615
+msgctxt "MainWindow"
+msgid "Release notes"
+msgstr ""
+
+#: ui/app.slint:620
+msgctxt "MainWindow"
+msgid "Install update"
+msgstr ""
+
+#: ui/app.slint:631
+msgctxt "MainWindow"
+msgid "Check for updates"
+msgstr ""
+
+#: ui/app.slint:636
+msgctxt "MainWindow"
+msgid "Skip this version"
+msgstr ""
+
+#: ui/app.slint:646
+msgctxt "MainWindow"
+msgid "Automatically check for updates"
+msgstr ""

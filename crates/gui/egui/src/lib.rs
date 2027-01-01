@@ -22,6 +22,42 @@ use zeedle_core::{
 
 type Config = Settings<String, String>;
 
+/// Frontend id used to pick this GUI's release asset on GitHub (see
+/// `zeedle_core::update`).
+const UPDATE_GUI_ID: &str = "egui";
+
+// Mirror of the update-state legend in the Slint frontend (DisplayGlobal):
+// 0 idle, 1 checking, 2 up-to-date, 3 available, 4 downloading,
+// 5 downloaded, 6 failed.
+pub const UPDATE_IDLE: i32 = 0;
+pub const UPDATE_CHECKING: i32 = 1;
+pub const UPDATE_UP_TO_DATE: i32 = 2;
+pub const UPDATE_AVAILABLE: i32 = 3;
+pub const UPDATE_DOWNLOADING: i32 = 4;
+pub const UPDATE_DOWNLOADED: i32 = 5;
+pub const UPDATE_FAILED: i32 = 6;
+
+/// Events sent from the update worker threads to the UI thread, which
+/// polls the channel each frame (egui is immediate-mode).
+pub enum UpdateEvent {
+    Check {
+        manual: bool,
+        result: Result<zeedle_core::update::UpdateOutcome, zeedle_core::update::UpdateError>,
+    },
+    Progress {
+        downloaded: u64,
+        total: u64,
+    },
+    Download {
+        result: Result<PathBuf, zeedle_core::update::UpdateError>,
+    },
+}
+
+#[cfg(windows)]
+fn format_mb(bytes: u64) -> String {
+    format!("{:.1} MB", bytes as f64 / (1024.0 * 1024.0))
+}
+
 const WINDOW_W: f32 = 900.0;
 const WINDOW_H: f32 = 510.0;
 
@@ -101,6 +137,16 @@ pub struct Player {
     pub pending_seek: Option<(f32, f64)>,
     pub scan_rx: Option<mpsc::Receiver<(PathBuf, Vec<SongInfo>)>>,
     pub now_t: f64,
+    pub update_state: i32,
+    pub update_info: Option<zeedle_core::update::ReleaseInfo>,
+    pub update_installer: Option<PathBuf>,
+    pub update_progress: f32,
+    pub update_progress_text: String,
+    pub update_error: String,
+    pub update_rx: Option<mpsc::Receiver<UpdateEvent>>,
+    /// Set when quitting for an update install: bypasses close-to-tray so
+    /// the installer can replace the application files.
+    pub force_close: bool,
 }
 
 #[must_use]
@@ -164,6 +210,7 @@ impl Player {
         player.prev_snapshot = Some(initial);
         let dir = player.config.song_dir.clone();
         player.refresh_songs(dir);
+        player.maybe_auto_check_update();
         player
     }
 
@@ -236,6 +283,9 @@ impl Player {
             sidebar_expanded: self.config.sidebar_expanded,
             gallery_viewport_y: self.gallery_offset.max(0.0),
             close_to_tray: self.config.close_to_tray,
+            check_for_updates: self.config.check_for_updates,
+            last_update_check: self.config.last_update_check,
+            skipped_update_version: self.config.skipped_update_version.clone(),
         }
     }
 
@@ -598,6 +648,227 @@ impl Player {
         }
     }
 
+    /// Kick off the throttled automatic check at startup (Windows only,
+    /// mirroring the Slint frontend). The manual flag travels with the
+    /// result so failures stay silent and a skipped version stays hidden.
+    fn maybe_auto_check_update(&mut self) {
+        #[cfg(windows)]
+        {
+            if self.config.check_for_updates
+                && zeedle_core::update::should_auto_check(
+                    zeedle_core::update::now_unix(),
+                    self.config.last_update_check,
+                )
+            {
+                self.start_update_check(false);
+            }
+        }
+        #[cfg(not(windows))]
+        {
+            // Updates are Windows-only for now; nothing to do.
+        }
+    }
+
+    #[cfg(windows)]
+    pub fn start_update_check(&mut self, manual: bool) {
+        if self.update_state == UPDATE_CHECKING || self.update_state == UPDATE_DOWNLOADING {
+            return;
+        }
+        self.update_state = UPDATE_CHECKING;
+        self.update_error.clear();
+        let (tx, rx) = mpsc::channel();
+        self.update_rx = Some(rx);
+        thread::spawn(move || {
+            if !manual {
+                thread::sleep(Duration::from_secs(3));
+            }
+            let result =
+                zeedle_core::update::check_for_update(UPDATE_GUI_ID, env!("CARGO_PKG_VERSION"));
+            let _ = tx.send(UpdateEvent::Check {
+                manual,
+                result,
+            });
+        });
+    }
+
+    #[cfg(windows)]
+    fn finish_update_check(
+        &mut self,
+        manual: bool,
+        result: Result<zeedle_core::update::UpdateOutcome, zeedle_core::update::UpdateError>,
+    ) {
+        use zeedle_core::update::UpdateOutcome;
+
+        // Record the attempt immediately; the snapshot debounce in
+        // `logic` persists it (and any later toggle/skip) via save_config.
+        self.config.last_update_check = zeedle_core::update::now_unix();
+        self.update_error.clear();
+        match result {
+            Ok(UpdateOutcome::UpToDate) => {
+                self.update_state = if manual {
+                    UPDATE_UP_TO_DATE
+                } else {
+                    UPDATE_IDLE
+                };
+            }
+            Ok(UpdateOutcome::Available(info)) => {
+                let skipped = !manual
+                    && !self.config.skipped_update_version.is_empty()
+                    && self.config.skipped_update_version == info.version;
+                if skipped {
+                    log::info!("update {} available but skipped by the user", info.version);
+                }
+                self.update_state = if skipped {
+                    UPDATE_IDLE
+                } else {
+                    UPDATE_AVAILABLE
+                };
+                self.update_info = Some(info);
+            }
+            Err(error) => {
+                if manual {
+                    self.update_state = UPDATE_FAILED;
+                    self.update_error = error.to_string();
+                } else {
+                    self.update_state = UPDATE_IDLE;
+                    log::warn!("automatic update check failed: {error}");
+                }
+            }
+        }
+    }
+
+    #[cfg(windows)]
+    pub fn start_download(&mut self) {
+        let Some(info) = self.update_info.clone() else {
+            return;
+        };
+        if self.update_state == UPDATE_CHECKING || self.update_state == UPDATE_DOWNLOADING {
+            return;
+        }
+        self.update_state = UPDATE_DOWNLOADING;
+        self.update_progress = 0.0;
+        self.update_progress_text = format!("0.0 MB / {}", format_mb(info.asset_size));
+        self.update_error.clear();
+        let dest = zeedle_core::update::download_path_for(&info);
+        let (tx, rx) = mpsc::channel();
+        self.update_rx = Some(rx);
+        thread::spawn(move || {
+            let tx_progress = tx.clone();
+            let mut last_percent: i32 = -1;
+            let progress = move |downloaded: u64, total: u64| {
+                let percent = downloaded
+                    .saturating_mul(100)
+                    .checked_div(total)
+                    .and_then(|value| i32::try_from(value).ok())
+                    .unwrap_or(0);
+                if percent == last_percent {
+                    return;
+                }
+                last_percent = percent;
+                let _ = tx_progress.send(UpdateEvent::Progress {
+                    downloaded,
+                    total,
+                });
+            };
+            let result = zeedle_core::update::download_update(&info, &dest, progress);
+            let _ = tx.send(UpdateEvent::Download {
+                result,
+            });
+        });
+    }
+
+    #[cfg(windows)]
+    pub fn skip_update(&mut self) {
+        if let Some(info) = &self.update_info {
+            self.config.skipped_update_version.clone_from(&info.version);
+        }
+        self.update_state = UPDATE_IDLE;
+    }
+
+    /// Save settings, stop playback, launch the downloaded installer and
+    /// quit for real (not hide-to-tray) so it can replace the app files.
+    #[cfg(windows)]
+    pub fn install_update(&mut self, ctx: &egui::Context) {
+        let Some(path) = self.update_installer.clone() else {
+            return;
+        };
+        self.save_config();
+        self.stop_playback();
+        match zeedle_core::update::launch_installer(&path) {
+            Ok(()) => {
+                log::info!("installer launched, quitting so it can replace the app");
+                self.force_close = true;
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+            Err(error) => {
+                self.update_state = UPDATE_FAILED;
+                self.update_error = error.to_string();
+            }
+        }
+    }
+
+    fn poll_update(&mut self) {
+        #[cfg(windows)]
+        {
+            let Some(rx) = self.update_rx.take() else {
+                return;
+            };
+            let mut disconnected = false;
+            loop {
+                match rx.try_recv() {
+                    Ok(UpdateEvent::Check {
+                        manual,
+                        result,
+                    }) => {
+                        self.finish_update_check(manual, result);
+                    }
+                    Ok(UpdateEvent::Progress {
+                        downloaded,
+                        total,
+                    }) => {
+                        let percent = downloaded
+                            .saturating_mul(100)
+                            .checked_div(total)
+                            .and_then(|value| i32::try_from(value).ok())
+                            .unwrap_or(0);
+                        self.update_progress = percent.max(0) as f32;
+                        self.update_progress_text = format!(
+                            "{} / {} ({}%)",
+                            format_mb(downloaded),
+                            format_mb(total),
+                            percent.max(0)
+                        );
+                    }
+                    Ok(UpdateEvent::Download {
+                        result,
+                    }) => match result {
+                        Ok(path) => {
+                            self.update_installer = Some(path);
+                            self.update_progress = 100.0;
+                            self.update_state = UPDATE_DOWNLOADED;
+                        }
+                        Err(error) => {
+                            self.update_state = UPDATE_FAILED;
+                            self.update_error = error.to_string();
+                        }
+                    },
+                    Err(mpsc::TryRecvError::Empty) => break,
+                    Err(mpsc::TryRecvError::Disconnected) => {
+                        disconnected = true;
+                        break;
+                    }
+                }
+            }
+            if !disconnected {
+                self.update_rx = Some(rx);
+            }
+        }
+        #[cfg(not(windows))]
+        {
+            // No update channel is ever opened off Windows.
+        }
+    }
+
     fn poll_tray(&mut self, ctx: &egui::Context) {
         if !self.tray_initialized && self.persist && !self.hidden {
             self.tray =
@@ -615,6 +886,7 @@ impl Player {
             }
             Some(tray::Action::Quit) => {
                 self.save_config();
+                self.force_close = true;
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
             None => {}
@@ -639,6 +911,7 @@ impl Player {
         self.poll_scan();
         self.poll_details();
         self.poll_editor();
+        self.poll_update();
         self.poll_tray(ctx);
 
         if !self.headless {
@@ -696,7 +969,9 @@ impl Player {
 
         let close_requested = ctx.input(|i| i.viewport().close_requested());
         if close_requested {
-            if self.config.close_to_tray && self.tray.is_some() {
+            if self.force_close {
+                self.save_config();
+            } else if self.config.close_to_tray && self.tray.is_some() {
                 ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
                 self.hide_window(ctx);
             } else {
@@ -713,6 +988,7 @@ impl Player {
         } else if self.scan_rx.is_some()
             || self.details_rx.is_some()
             || self.edit_info_rx.is_some()
+            || self.update_rx.is_some()
             || self.dialog.as_ref().is_some_and(|d| d.busy)
         {
             // Worker results arrive on channels; poll them at 20 Hz while
@@ -765,6 +1041,8 @@ pub fn native_options() -> eframe::NativeOptions {
     }
 }
 
+// The `Result` is the signature eframe's app-creator hook requires.
+#[allow(clippy::unnecessary_wraps)]
 fn create_player(
     cc: &eframe::CreationContext<'_>,
 ) -> Result<Box<dyn eframe::App>, Box<dyn std::error::Error + Send + Sync>> {

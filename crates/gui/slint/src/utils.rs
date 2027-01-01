@@ -310,17 +310,43 @@ pub fn get_default_album_cover() -> slint::Image {
     slint::Image::load_from_svg_data(zeedle_assets::COVER_SVG).unwrap()
 }
 
-/// Get about info string
+/// Package description shown under the app name on the About page, with
+/// Markdown links flattened to their link text (it renders as plain text).
+pub fn get_about_description() -> String {
+    strip_markdown_links(env!("CARGO_PKG_DESCRIPTION"))
+}
+
+fn strip_markdown_links(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(open) = rest.find('[') {
+        out.push_str(&rest[..open]);
+        let after = &rest[open + 1..];
+        let Some(close) = after.find("](") else {
+            out.push('[');
+            rest = after;
+            continue;
+        };
+        let after_link = &after[close + 2..];
+        if let Some(end) = after_link.find(')') {
+            out.push_str(&after[..close]);
+            rest = &after_link[end + 1..];
+        } else {
+            // Unterminated link: keep "[text](..." as literal text.
+            out.push('[');
+            out.push_str(&after[..close]);
+            out.push_str("](");
+            rest = after_link;
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Credits/links line shown at the bottom of the About identity card.
+/// (Name, version and description are separate About properties now.)
 pub fn get_about_info() -> StyledText {
-    let name = "Zeedle Slint";
-    let s = format!(
-        "{}\n{}\nAuthor: {}\nVersion: {}\n[Github]({})",
-        name,
-        env!("CARGO_PKG_DESCRIPTION"),
-        "Jordan Haidee",
-        env!("CARGO_PKG_VERSION"),
-        env!("CARGO_PKG_REPOSITORY"),
-    );
+    let s = format!("Author: {}\n[Github]({})", "Jordan Haidee", env!("CARGO_PKG_REPOSITORY"));
     slint::StyledText::from_markdown(&s).unwrap()
 }
 
@@ -354,7 +380,22 @@ mod metadata_upload_tests {
         tag::{Accessor, ItemKey},
     };
 
-    use super::{read_song_edit_metadata, write_song_metadata};
+    use super::{
+        get_about_description, read_song_edit_metadata, strip_markdown_links, write_song_metadata,
+    };
+
+    #[test]
+    fn about_description_flattens_markdown_links() {
+        assert_eq!(
+            strip_markdown_links(
+                "Built by [Rodio](https://example.invalid) and [Slint UI](https://slint.dev)"
+            ),
+            "Built by Rodio and Slint UI"
+        );
+        assert_eq!(strip_markdown_links("plain [text"), "plain [text");
+        assert_eq!(strip_markdown_links("a [text](url"), "a [text](url");
+        assert!(!get_about_description().contains("http"));
+    }
 
     struct TestDirectory(PathBuf);
 

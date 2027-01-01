@@ -1,4 +1,7 @@
-use std::{path::Path, time::Duration};
+use std::{
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 use nsh_core::prelude::*;
 use zeedle_core::{audio, library as shared};
@@ -165,6 +168,40 @@ impl AppConfig {
         let config: config::Config = settings.into();
         config.save().map_or_else(|error| error.to_string(), |()| String::new())
     }
+
+    /// The update checker's status. TSX gets a tracked accessor: reading it in
+    /// JSX re-renders when the state, the available version or the download
+    /// progress changes, and Rust writes it — there is no poll. The first
+    /// call on an engine also starts the throttled automatic check.
+    pub fn update_status(_cx: &mut ModuleCx) -> Signal<UpdateStatus> {
+        start_update_pump();
+        global::<UpdateStatus>()
+    }
+
+    /// Check for a newer release now, on a background thread: manual checks
+    /// ignore the automatic-check throttle and any skipped version.
+    pub fn check_for_updates_now() {
+        spawn_update_check(true);
+    }
+
+    /// Download the available release on a background thread. Progress
+    /// travels on the `update_status` signal.
+    pub fn download_update() {
+        start_update_download();
+    }
+
+    /// Skip the available version: persist it as skipped and go idle.
+    pub fn skip_update() {
+        skip_current_update();
+    }
+
+    /// Stop audio and launch the downloaded installer. An empty result means
+    /// it launched, and the caller then quits for real so the installer can
+    /// replace the app files.
+    #[must_use]
+    pub fn install_update() -> String {
+        install_downloaded_update()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, JsObject)]
@@ -215,6 +252,41 @@ pub struct PlaybackStatus {
     /// from the position: a seek that is still settling can leave the position
     /// beyond a new track's duration for a moment.
     pub completed: u32,
+}
+
+/// Frontend id used to pick this GUI's release asset on GitHub.
+const UPDATE_GUI_ID: &str = "nsh";
+
+// Mirror of the state legend the About page renders: 0 idle, 1 checking,
+// 2 up to date, 3 available, 4 downloading, 5 downloaded, 6 failed.
+const UPDATE_IDLE: i32 = 0;
+const UPDATE_CHECKING: i32 = 1;
+const UPDATE_UP_TO_DATE: i32 = 2;
+const UPDATE_AVAILABLE: i32 = 3;
+const UPDATE_DOWNLOADING: i32 = 4;
+const UPDATE_DOWNLOADED: i32 = 5;
+const UPDATE_FAILED: i32 = 6;
+
+/// GitHub self-update state, as the check/download threads report it for the
+/// About page. `progress_text` is pre-formatted (`"x.x MB / y.y MB (n%)"`)
+/// because only Rust knows the byte counts.
+#[derive(Clone, Debug, Default, PartialEq, JsObject)]
+pub struct UpdateStatus {
+    /// 0 idle, 1 checking, 2 up to date, 3 available, 4 downloading,
+    /// 5 downloaded, 6 failed.
+    pub state: i32,
+    /// The available release version, once a check found one.
+    pub version: String,
+    /// The available release's notes URL.
+    pub url: String,
+    /// Why the last manual check, download or install failed.
+    pub error: String,
+    /// Download progress from 0 to 100.
+    pub progress: f32,
+    /// Download progress as `"x.x MB / y.y MB (n%)"`.
+    pub progress_text: String,
+    /// Unix seconds of the last completed check (0 = never).
+    pub last_checked: u64,
 }
 
 /// One snapshot of the audio worker: the UI's signals, plus the position and
@@ -595,4 +667,258 @@ fn set_if_changed<T: PartialEq + 'static>(signal: Signal<T>, value: T) {
     if signal.with_untracked(|current| current != &value) {
         signal.set(value);
     }
+}
+
+/// Check/download state that outlives a single call. A mutex (not a signal)
+/// because the check and download threads are plain OS threads, like the
+/// library state above: the pump below copies the status into the signal
+/// while the engine runs.
+#[derive(Default)]
+struct UpdateRuntimeState {
+    status: UpdateStatus,
+    available: Option<zeedle_core::update::ReleaseInfo>,
+    installer: Option<PathBuf>,
+}
+
+static UPDATE_RUNTIME: std::sync::OnceLock<std::sync::Mutex<UpdateRuntimeState>> =
+    std::sync::OnceLock::new();
+
+fn lock_update_runtime() -> std::sync::MutexGuard<'static, UpdateRuntimeState> {
+    UPDATE_RUNTIME
+        .get_or_init(|| std::sync::Mutex::new(UpdateRuntimeState::default()))
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+fn format_mb(bytes: u64) -> String {
+    format!("{:.1} MB", bytes as f64 / (1024.0 * 1024.0))
+}
+
+/// Persist just the update fields into the shared config file, leaving every
+/// other field at its latest on-disk value — the same load-mutate-save the
+/// Slint frontend does, so a check finishing while TSX saves other settings
+/// cannot revert them.
+fn persist_update_fields(last_checked: Option<u64>, skipped_version: Option<&str>) {
+    let mut cfg = config::Config::load();
+    if let Some(value) = last_checked {
+        cfg.last_update_check = value;
+    }
+    if let Some(value) = skipped_version {
+        cfg.skipped_update_version = value.to_string();
+    }
+    if let Err(error) = cfg.save() {
+        log::error!("failed to save update settings: {error}");
+    }
+}
+
+fn finish_update_check(
+    result: Result<zeedle_core::update::UpdateOutcome, zeedle_core::update::UpdateError>,
+    manual: bool,
+    respect_skipped: bool,
+) {
+    use zeedle_core::update::UpdateOutcome;
+
+    let now = zeedle_core::update::now_unix();
+    persist_update_fields(Some(now), None);
+    let skipped_version = config::Config::load().skipped_update_version;
+    let mut runtime = lock_update_runtime();
+    runtime.status.last_checked = now;
+    runtime.status.error.clear();
+    match result {
+        Ok(UpdateOutcome::UpToDate) => {
+            runtime.status.state = if manual {
+                UPDATE_UP_TO_DATE
+            } else {
+                UPDATE_IDLE
+            };
+        }
+        Ok(UpdateOutcome::Available(info)) => {
+            let skipped =
+                respect_skipped && !skipped_version.is_empty() && skipped_version == info.version;
+            runtime.status.version.clone_from(&info.version);
+            runtime.status.url.clone_from(&info.html_url);
+            runtime.available = Some(info);
+            runtime.status.state = if skipped {
+                UPDATE_IDLE
+            } else {
+                UPDATE_AVAILABLE
+            };
+            if skipped {
+                log::info!("update {} available but skipped by the user", runtime.status.version);
+            }
+        }
+        Err(error) => {
+            if manual {
+                runtime.status.state = UPDATE_FAILED;
+                runtime.status.error = error.to_string();
+            } else {
+                runtime.status.state = UPDATE_IDLE;
+                log::warn!("automatic update check failed: {error}");
+            }
+        }
+    }
+}
+
+/// Run one blocking check on a plain thread (Windows only, as in every
+/// frontend for now). Automatic checks wait about three seconds first so
+/// startup never waits on the network, and respect a skipped version;
+/// manual checks do neither.
+fn spawn_update_check(manual: bool) {
+    #[cfg(windows)]
+    {
+        {
+            let mut runtime = lock_update_runtime();
+            runtime.status.state = UPDATE_CHECKING;
+            runtime.status.error.clear();
+        }
+        let respect_skipped = !manual;
+        std::thread::spawn(move || {
+            if !manual {
+                std::thread::sleep(Duration::from_millis(3000));
+            }
+            let result =
+                zeedle_core::update::check_for_update(UPDATE_GUI_ID, env!("CARGO_PKG_VERSION"));
+            finish_update_check(result, manual, respect_skipped);
+        });
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = manual;
+    }
+}
+
+/// Kick off the throttled automatic check (Windows only, via
+/// `spawn_update_check`'s gate).
+fn maybe_auto_check() {
+    let cfg = config::Config::load();
+    if cfg.check_for_updates
+        && zeedle_core::update::should_auto_check(
+            zeedle_core::update::now_unix(),
+            cfg.last_update_check,
+        )
+    {
+        spawn_update_check(false);
+    }
+}
+
+/// Download the available release on a plain thread, reporting progress
+/// (throttled to whole percents, as the Slint frontend does) through the
+/// shared runtime; the pump carries it to TSX.
+fn start_update_download() {
+    let (info, dest) = {
+        let mut runtime = lock_update_runtime();
+        if runtime.status.state == UPDATE_DOWNLOADING {
+            return;
+        }
+        let Some(info) = runtime.available.clone() else {
+            return;
+        };
+        runtime.status.state = UPDATE_DOWNLOADING;
+        runtime.status.progress = 0.0;
+        runtime.status.progress_text = format!("0.0 MB / {}", format_mb(info.asset_size));
+        runtime.status.error.clear();
+        let dest = zeedle_core::update::download_path_for(&info);
+        (info, dest)
+    };
+    std::thread::spawn(move || {
+        let mut last_percent: i32 = -1;
+        let result = zeedle_core::update::download_update(&info, &dest, |downloaded, total| {
+            let percent = downloaded
+                .saturating_mul(100)
+                .checked_div(total)
+                .and_then(|value| i32::try_from(value).ok())
+                .unwrap_or(0);
+            if percent == last_percent {
+                return;
+            }
+            last_percent = percent;
+            let text =
+                format!("{} / {} ({}%)", format_mb(downloaded), format_mb(total), percent.max(0));
+            let mut runtime = lock_update_runtime();
+            runtime.status.progress = percent.max(0) as f32;
+            runtime.status.progress_text = text;
+        });
+        let mut runtime = lock_update_runtime();
+        match result {
+            Ok(path) => {
+                runtime.installer = Some(path);
+                runtime.status.progress = 100.0;
+                runtime.status.state = UPDATE_DOWNLOADED;
+            }
+            Err(error) => {
+                runtime.status.state = UPDATE_FAILED;
+                runtime.status.error = error.to_string();
+            }
+        }
+    });
+}
+
+fn skip_current_update() {
+    let version = lock_update_runtime().status.version.clone();
+    if version.is_empty() {
+        return;
+    }
+    persist_update_fields(None, Some(&version));
+    lock_update_runtime().status.state = UPDATE_IDLE;
+    log::info!("update {version} skipped by the user");
+}
+
+/// Stop playback and launch the downloaded installer. An empty result means
+/// it launched; the TSX caller then quits for real (bypassing close-to-tray)
+/// so the installer can replace the application files. On failure the
+/// shared status goes failed, as the Slint frontend's install callback does.
+fn install_downloaded_update() -> String {
+    let Some(path) = lock_update_runtime().installer.clone() else {
+        return "The update has not been downloaded.".to_string();
+    };
+    audio::stop();
+    match zeedle_core::update::launch_installer(&path) {
+        Ok(()) => {
+            log::info!("installer launched, quitting so it can replace the app");
+            String::new()
+        }
+        Err(error) => {
+            let message = error.to_string();
+            let mut runtime = lock_update_runtime();
+            runtime.status.state = UPDATE_FAILED;
+            runtime.status.error.clone_from(&message);
+            message
+        }
+    }
+}
+
+/// Whether the update pump task of this engine started (one per engine, as
+/// with `PlaybackPump`).
+#[derive(Default, Clone, PartialEq)]
+struct UpdatePump {
+    running: bool,
+}
+
+/// The update status is copied from the shared runtime while the engine
+/// runs: the check/download threads are not on the engine thread, so they
+/// cannot write the signal themselves, and nothing in JS polls it. Starting
+/// the pump kicks off the automatic check, once per engine.
+fn start_update_pump() {
+    let pump = global::<UpdatePump>();
+    if pump.get_untracked().running {
+        return;
+    }
+    pump.update(|pump| pump.running = true);
+    spawn(async {
+        loop {
+            timer(UPDATE_POLL).await;
+            publish_update();
+        }
+    });
+    maybe_auto_check();
+}
+
+/// How often the shared runtime is copied into the signal: the status only
+/// moves on a check finishing or a whole download percent, so a tenth of a
+/// second loses nothing.
+const UPDATE_POLL: Duration = Duration::from_millis(100);
+
+fn publish_update() {
+    let snapshot = lock_update_runtime().status.clone();
+    set_if_changed(global::<UpdateStatus>(), snapshot);
 }

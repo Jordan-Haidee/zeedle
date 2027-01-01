@@ -24,7 +24,8 @@ import {
   type Signal,
   type ViewRef,
 } from "nsh";
-import { Checkbox as NshCheckbox, Input, TitleBar } from "nsh/base";
+import { Checkbox as NshCheckbox, Input, Switch, TitleBar } from "nsh/base";
+import { platform } from "process";
 import { ProgressSlider } from "./components/ProgressSlider";
 import { PlayerTransportButton, VolumeControl } from "./components/PlayerControls";
 import { Text } from "./components/Text";
@@ -38,6 +39,7 @@ import type { Page, PlayMode, SongInfo, SortField } from "./types";
 import type { AppSettings } from "zeedle-nsh/native";
 import { sameSongPath, timeLabel } from "./format";
 import { playback } from "./playbackStore";
+import { updates } from "./updateStore";
 import { lyricIndexAt, recordTrack, resetHistory, selectTrack } from "./playback";
 import { closeWindow } from "./window";
 
@@ -59,6 +61,13 @@ function AppWindow() {
   const page = signal<Page>(Math.max(0, Math.min(4, config.currentPage)) as Page);
   const expanded = signal(config.sidebarExpanded);
   const closeToTray = signal(config.closeToTray);
+  const checkForUpdates = signal(config.checkForUpdates);
+  const lastUpdateCheck = signal(config.lastUpdateCheck);
+  const skippedUpdateVersion = signal(config.skippedUpdateVersion);
+  const updateTrackWidth = signal(1);
+  // The self-update card and the automatic check exist on Windows only, as
+  // in the Slint frontend; the Rust side gates the check the same way.
+  const updatesSupported = platform === "windows";
   const light = () => colorScheme() === "light";
   const followSystem = signal(config.followSystemTheme);
   const language = signal<Language>(parseLanguage(config.lang));
@@ -154,6 +163,26 @@ function AppWindow() {
       () => win.hide(),
       () => Application.quit(),
     );
+  }
+
+  // Turning the switch on is an explicit request: check now (manual checks
+  // ignore the throttle and any skipped version, on the Rust side).
+  function setCheckForUpdates(enabled: boolean) {
+    checkForUpdates.set(enabled);
+    if (enabled) AppConfig.checkForUpdatesNow();
+  }
+
+  function skipUpdateVersion() {
+    const version = updates().version;
+    if (version) skippedUpdateVersion.set(version);
+    AppConfig.skipUpdate();
+  }
+
+  // Persist first, then let Rust stop audio and launch the installer;
+  // quitting here (not hiding to the tray) lets it replace the app files.
+  function installUpdate() {
+    saveConfig();
+    if (!AppConfig.installUpdate()) Application.quit();
   }
   win.on("closePress", handleWindowClose);
   async function openExternalUrl(url: string) {
@@ -548,6 +577,9 @@ function AppWindow() {
     sidebarExpanded: expanded(),
     galleryViewportY: galleryViewportY(),
     closeToTray: closeToTray(),
+    checkForUpdates: checkForUpdates(),
+    lastUpdateCheck: lastUpdateCheck(),
+    skippedUpdateVersion: skippedUpdateVersion(),
   }));
 
   function saveConfig() {
@@ -569,6 +601,13 @@ function AppWindow() {
     return () => clearTimeout(timer);
   });
   cleanup(saveConfig);
+
+  // A finished check persists its time on the Rust side; mirror it here so
+  // the next settings save carries the new value instead of the startup one.
+  effect(() => {
+    const checkedAt = updates().lastChecked;
+    if (checkedAt && checkedAt !== lastUpdateCheck()) lastUpdateCheck.set(checkedAt);
+  });
 
   // The worker's position drives the lyric scroll, and its count of finished
   // tracks advances the playlist. Both read signals, so they run on their
@@ -1085,25 +1124,159 @@ function AppWindow() {
       </View>
     );
 
+    // State legend mirrors the Slint frontend's `update-state`: 0 idle,
+    // 1 checking, 2 up to date, 3 available, 4 downloading, 5 downloaded,
+    // 6 failed.
+    const updateStatusText = () => {
+      const status = updates();
+      switch (status.state) {
+        case 1:
+          return t("Checking for updates...");
+        case 2:
+          return t("You're up to date.");
+        case 3:
+          return t("Version {} is available for download.").replace("{}", status.version);
+        case 4:
+          return t("Downloading update...");
+        case 5:
+          return t("Update downloaded and ready to install.");
+        case 6:
+          return t("Update check failed.");
+        default:
+          return t("Check for the latest version of Zeedle.");
+      }
+    };
+
+    const updateAction = (label: string, primary: boolean, testID: string, onPress: () => void) => (
+      <View
+        testID={testID}
+        accessibilityLabel={label}
+        onPress={onPress}
+        class={
+          primary
+            ? "h-8 items-center justify-center rounded bg-primary px-3"
+            : "h-8 items-center justify-center rounded border border-input-border bg-button px-3"
+        }
+      >
+        <Text style={textStyle(13, primary ? token("primary-foreground") : textColor(), "500")}>
+          {label}
+        </Text>
+      </View>
+    );
+
     return (
-      <View testID="screen-4" class="flex-1 items-center justify-center gap-2.5">
-        <Image src={cover} style={{ width: 120, height: 120 }} />
-        <Text numberOfLines={2} style={{ ...textStyle(14, textColor()), textAlign: "center" }}>
-          {`Zeedle NSH\n${t("Music at the speed of a blink, designed for pure simplicity")}`}
-        </Text>
-        <View
-          style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4 }}
-        >
-          <Text style={textStyle(14, textColor())}>{t("Built by")}</Text>
-          {aboutLink("Rodio", "https://github.com/RustAudio/rodio")}
-          <Text style={textStyle(14, textColor())}>{t("and")}</Text>
-          {aboutLink("NSH", "https://nsh.dev", "about-nsh-link")}
-        </View>
-        <Text numberOfLines={2} style={{ ...textStyle(14, textColor()), textAlign: "center" }}>
-          {t("Author:")} Jordan Haidee{"\n"}
-          {t("Version:")} {appInfo().version ?? ""}
-        </Text>
-        {aboutLink("Github", "https://github.com/Jordan-Haidee/Zeedle")}
+      <View testID="screen-4" class="flex-1 min-h-0">
+        <Scroll class="flex-1" contentClass="items-center p-6">
+          <View class="w-[440px] max-w-full items-center gap-2.5">
+            <Image src={cover} style={{ width: 64, height: 64 }} />
+            <Text style={textStyle(20, textColor(), "600")}>Zeedle NSH</Text>
+            <Text style={textStyle(13, mutedColor())}>
+              {`${t("Version:")} ${appInfo().version ?? ""}`}
+            </Text>
+            <Text
+              numberOfLines={2}
+              style={{ ...textStyle(13, secondaryColor()), textAlign: "center" }}
+            >
+              {t("Music at the speed of a blink, designed for pure simplicity")}
+            </Text>
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 4,
+              }}
+            >
+              <Text style={textStyle(14, textColor())}>{t("Built by")}</Text>
+              {aboutLink("Rodio", "https://github.com/RustAudio/rodio")}
+              <Text style={textStyle(14, textColor())}>{t("and")}</Text>
+              {aboutLink("NSH", "https://nsh.dev", "about-nsh-link")}
+            </View>
+            <Text style={textStyle(13, secondaryColor())}>{`${t("Author:")} Jordan Haidee`}</Text>
+            {aboutLink("Github", "https://github.com/Jordan-Haidee/Zeedle")}
+            {updatesSupported ? (
+              <View class="mt-1.5 w-full gap-2.5 rounded-lg border border-border bg-panel p-4">
+                <Text style={textStyle(12, mutedColor(), "600")}>{t("Updates")}</Text>
+                <View class="h-px bg-divider" />
+                <Text
+                  numberOfLines={2}
+                  style={{ ...textStyle(13, secondaryColor()), textAlign: "center" }}
+                >
+                  {updateStatusText()}
+                </Text>
+                {updates().state === 6 && updates().error ? (
+                  <Text
+                    numberOfLines={2}
+                    style={{ ...textStyle(12, mutedColor()), textAlign: "center" }}
+                  >
+                    {updates().error}
+                  </Text>
+                ) : null}
+                {updates().state === 4 ? (
+                  <View class="gap-1.5">
+                    <View
+                      class="h-1.5 w-full justify-center rounded-full bg-track"
+                      onLayout={(event) => updateTrackWidth.set(event.bounds.size.width)}
+                    >
+                      <View
+                        class="h-1.5 rounded-full bg-primary"
+                        style={{
+                          width: (updates().progress / 100) * updateTrackWidth(),
+                        }}
+                      />
+                    </View>
+                    <Text style={{ ...textStyle(12, mutedColor()), textAlign: "center" }}>
+                      {updates().progressText}
+                    </Text>
+                  </View>
+                ) : null}
+                <View class="flex-row flex-wrap items-center justify-center gap-2">
+                  {updates().state === 3
+                    ? updateAction(t("Download update"), true, "update-download", () =>
+                        AppConfig.downloadUpdate(),
+                      )
+                    : null}
+                  {updates().state === 3
+                    ? updateAction(
+                        t("Release notes"),
+                        false,
+                        "update-release-notes",
+                        () => void openExternalUrl(updates().url),
+                      )
+                    : null}
+                  {updates().state === 5
+                    ? updateAction(t("Install update"), true, "update-install", installUpdate)
+                    : null}
+                </View>
+                <View class="flex-row flex-wrap items-center justify-center gap-2">
+                  {updates().state !== 1 && updates().state !== 4
+                    ? updateAction(t("Check for updates"), false, "update-check", () =>
+                        AppConfig.checkForUpdatesNow(),
+                      )
+                    : null}
+                  {updates().state === 3
+                    ? updateAction(t("Skip this version"), false, "update-skip", skipUpdateVersion)
+                    : null}
+                </View>
+                <View class="flex-row items-center justify-center gap-2.5">
+                  <Switch
+                    checked={checkForUpdates()}
+                    accessibilityLabel={t("Automatically check for updates")}
+                    trackClass="h-5 w-9 rounded-full bg-track checked:bg-primary"
+                    thumbClass="size-4 translate-x-0.5 rounded-full bg-primary-foreground transition-transform duration-150 checked:translate-x-4"
+                    onChange={({ checked }) => setCheckForUpdates(checked)}
+                  />
+                  <Text
+                    onPress={() => setCheckForUpdates(!checkForUpdates())}
+                    style={textStyle(13, secondaryColor())}
+                  >
+                    {t("Automatically check for updates")}
+                  </Text>
+                </View>
+              </View>
+            ) : null}
+          </View>
+        </Scroll>
       </View>
     );
   }

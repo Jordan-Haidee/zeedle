@@ -2,7 +2,11 @@ use std::{
     cell::Cell,
     path::PathBuf,
     rc::Rc,
-    sync::mpsc,
+    sync::{
+        Arc,
+        atomic::{AtomicI32, Ordering},
+        mpsc,
+    },
     thread,
     time::{Duration, Instant},
 };
@@ -76,6 +80,12 @@ fn apply_config_to_ui(ui: &MainWindow, cfg: &Config) {
     display.set_about_info(utils::get_about_info());
     display.set_follow_system_theme(cfg.follow_system_theme);
     display.set_close_to_tray(cfg.close_to_tray);
+    display.set_check_for_updates(cfg.check_for_updates);
+    display.set_update_supported(cfg!(windows));
+    display.set_update_last_checked(i32::try_from(cfg.last_update_check).unwrap_or(i32::MAX));
+    display.set_skipped_update_version(cfg.skipped_update_version.as_str().into());
+    display.set_app_version(env!("CARGO_PKG_VERSION").into());
+    display.set_app_description(utils::get_about_description().into());
 
     let playback = ui.global::<PlaybackGlobal>();
     playback.set_paused(true);
@@ -659,7 +669,293 @@ fn start_player_backend_thread(
     });
 }
 
-fn register_ui_callbacks(ui: &MainWindow, tx: &mpsc::Sender<PlayerCommand>, tray_available: bool) {
+/// Frontend id used to pick this GUI's release asset on GitHub.
+const UPDATE_GUI_ID: &str = "slint";
+
+// Mirror of the `update-state` legend in ui/app.slint (DisplayGlobal).
+const UPDATE_IDLE: i32 = 0;
+const UPDATE_CHECKING: i32 = 1;
+const UPDATE_UP_TO_DATE: i32 = 2;
+const UPDATE_AVAILABLE: i32 = 3;
+const UPDATE_DOWNLOADING: i32 = 4;
+const UPDATE_DOWNLOADED: i32 = 5;
+const UPDATE_FAILED: i32 = 6;
+
+/// Check/download state that outlives a single callback invocation.
+/// `Arc<Mutex>` (not `Rc`) because results return via
+/// `slint::invoke_from_event_loop`, which requires `Send` closures.
+#[derive(Clone, Default)]
+struct UpdateRuntime {
+    available: Arc<std::sync::Mutex<Option<zeedle_core::update::ReleaseInfo>>>,
+    installer: Arc<std::sync::Mutex<Option<PathBuf>>>,
+}
+
+fn format_mb(bytes: u64) -> String {
+    format!("{:.1} MB", bytes as f64 / (1024.0 * 1024.0))
+}
+
+/// Persist just the update fields into the shared config file, leaving
+/// every other field at its latest on-disk value.
+fn persist_update_fields(
+    check_for_updates: Option<bool>,
+    last_checked: Option<i64>,
+    skipped_version: Option<&str>,
+) {
+    let mut cfg = Config::load();
+    if let Some(value) = check_for_updates {
+        cfg.check_for_updates = value;
+    }
+    if let Some(value) = last_checked {
+        cfg.last_update_check = u64::try_from(value).unwrap_or(0);
+    }
+    if let Some(value) = skipped_version {
+        cfg.skipped_update_version = value.to_string();
+    }
+    if let Err(error) = cfg.save() {
+        log::error!("failed to save update settings: {error}");
+    }
+}
+
+fn finish_update_check(
+    ui: &MainWindow,
+    runtime: &UpdateRuntime,
+    result: Result<zeedle_core::update::UpdateOutcome, zeedle_core::update::UpdateError>,
+    manual: bool,
+    respect_skipped: bool,
+) {
+    use zeedle_core::update::UpdateOutcome;
+
+    let display = ui.global::<DisplayGlobal>();
+    let now = zeedle_core::update::now_unix();
+    display.set_update_last_checked(i32::try_from(now).unwrap_or(i32::MAX));
+    persist_update_fields(None, Some(now as i64), None);
+    display.set_update_error("".into());
+    match result {
+        Ok(UpdateOutcome::UpToDate) => {
+            display.set_update_state(if manual {
+                UPDATE_UP_TO_DATE
+            } else {
+                UPDATE_IDLE
+            });
+        }
+        Ok(UpdateOutcome::Available(info)) => {
+            let skipped = respect_skipped
+                && !display.get_skipped_update_version().is_empty()
+                && display.get_skipped_update_version().as_str() == info.version;
+            *runtime.available.lock().expect("update runtime lock poisoned") = Some(info.clone());
+            display.set_update_version(info.version.as_str().into());
+            display.set_update_url(info.html_url.as_str().into());
+            display.set_update_state(if skipped {
+                UPDATE_IDLE
+            } else {
+                UPDATE_AVAILABLE
+            });
+            if skipped {
+                log::info!("update {} available but skipped by the user", info.version);
+            }
+        }
+        Err(error) => {
+            if manual {
+                display.set_update_state(UPDATE_FAILED);
+                display.set_update_error(error.to_string().into());
+            } else {
+                display.set_update_state(UPDATE_IDLE);
+                log::warn!("automatic update check failed: {error}");
+            }
+        }
+    }
+}
+
+fn spawn_update_check(
+    ui_weak: slint::Weak<MainWindow>,
+    runtime: UpdateRuntime,
+    manual: bool,
+    respect_skipped: bool,
+) {
+    thread::spawn(move || {
+        if !manual {
+            thread::sleep(Duration::from_millis(3000));
+        }
+        let result =
+            zeedle_core::update::check_for_update(UPDATE_GUI_ID, env!("CARGO_PKG_VERSION"));
+        let _ = slint::invoke_from_event_loop(move || {
+            if let Some(ui) = ui_weak.upgrade() {
+                finish_update_check(&ui, &runtime, result, manual, respect_skipped);
+            }
+        });
+    });
+}
+
+/// Kick off the throttled automatic check at startup (Windows only).
+fn maybe_auto_check(ui: &MainWindow, runtime: &UpdateRuntime, cfg: &Config) {
+    #[cfg(windows)]
+    {
+        if cfg.check_for_updates
+            && zeedle_core::update::should_auto_check(
+                zeedle_core::update::now_unix(),
+                cfg.last_update_check,
+            )
+        {
+            ui.global::<DisplayGlobal>().set_update_state(UPDATE_CHECKING);
+            spawn_update_check(ui.as_weak(), runtime.clone(), false, true);
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (ui, runtime, cfg);
+    }
+}
+
+fn register_update_callbacks(ui: &MainWindow, runtime: &UpdateRuntime) {
+    {
+        let weak = ui.as_weak();
+        let runtime = runtime.clone();
+        ui.on_check_for_updates(move || {
+            if let Some(ui) = weak.upgrade() {
+                ui.global::<DisplayGlobal>().set_update_state(UPDATE_CHECKING);
+                spawn_update_check(ui.as_weak(), runtime.clone(), true, false);
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let runtime = runtime.clone();
+        ui.on_set_check_for_updates(move |enabled| {
+            if let Some(ui) = weak.upgrade() {
+                ui.global::<DisplayGlobal>().set_check_for_updates(enabled);
+            }
+            persist_update_fields(Some(enabled), None, None);
+            log::info!("automatic update checks {enabled}");
+            // Turning the switch on is an explicit request: check now.
+            if enabled && let Some(ui) = weak.upgrade() {
+                ui.global::<DisplayGlobal>().set_update_state(UPDATE_CHECKING);
+                spawn_update_check(ui.as_weak(), runtime.clone(), true, false);
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_skip_update(move || {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            let display = ui.global::<DisplayGlobal>();
+            let version = display.get_update_version().to_string();
+            display.set_skipped_update_version(version.as_str().into());
+            display.set_update_state(UPDATE_IDLE);
+            persist_update_fields(None, None, Some(&version));
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let runtime = runtime.clone();
+        ui.on_download_update(move || {
+            let Some(info) =
+                runtime.available.lock().expect("update runtime lock poisoned").clone()
+            else {
+                return;
+            };
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            let display = ui.global::<DisplayGlobal>();
+            display.set_update_state(UPDATE_DOWNLOADING);
+            display.set_update_progress(0.0);
+            display.set_update_progress_text(
+                format!("0.0 MB / {}", format_mb(info.asset_size)).into(),
+            );
+            display.set_update_error("".into());
+            let dest = zeedle_core::update::download_path_for(&info);
+            let last_percent = Arc::new(AtomicI32::new(-1));
+            let weak_progress = ui.as_weak();
+            let weak_download = weak.clone();
+            let runtime = runtime.clone();
+            thread::spawn(move || {
+                let progress = {
+                    let last_percent = Arc::clone(&last_percent);
+                    let weak_progress = weak_progress.clone();
+                    move |downloaded: u64, total: u64| {
+                        let percent = downloaded
+                            .saturating_mul(100)
+                            .checked_div(total)
+                            .and_then(|value| i32::try_from(value).ok())
+                            .unwrap_or(0);
+                        if last_percent.swap(percent, Ordering::SeqCst) == percent {
+                            return;
+                        }
+                        let text = format!(
+                            "{} / {} ({}%)",
+                            format_mb(downloaded),
+                            format_mb(total),
+                            percent.max(0)
+                        );
+                        let weak_progress = weak_progress.clone();
+                        let _ = slint::invoke_from_event_loop(move || {
+                            if let Some(ui) = weak_progress.upgrade() {
+                                let display = ui.global::<DisplayGlobal>();
+                                display.set_update_progress(percent.max(0) as f32);
+                                display.set_update_progress_text(text.into());
+                            }
+                        });
+                    }
+                };
+                let result = zeedle_core::update::download_update(&info, &dest, progress);
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(ui) = weak_download.upgrade() {
+                        let display = ui.global::<DisplayGlobal>();
+                        match result {
+                            Ok(path) => {
+                                *runtime.installer.lock().expect("update runtime lock poisoned") =
+                                    Some(path);
+                                display.set_update_progress(100.0);
+                                display.set_update_state(UPDATE_DOWNLOADED);
+                            }
+                            Err(error) => {
+                                display.set_update_state(UPDATE_FAILED);
+                                display.set_update_error(error.to_string().into());
+                            }
+                        }
+                    }
+                });
+            });
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let runtime = runtime.clone();
+        ui.on_install_update(move || {
+            let Some(path) =
+                runtime.installer.lock().expect("update runtime lock poisoned").clone()
+            else {
+                return;
+            };
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            save_ui_state(&ui);
+            audio::stop();
+            match zeedle_core::update::launch_installer(&path) {
+                Ok(()) => {
+                    log::info!("installer launched, quitting so it can replace the app");
+                    slint::quit_event_loop().ok();
+                }
+                Err(error) => {
+                    let display = ui.global::<DisplayGlobal>();
+                    display.set_update_state(UPDATE_FAILED);
+                    display.set_update_error(error.to_string().into());
+                }
+            }
+        });
+    }
+}
+
+fn register_ui_callbacks(
+    ui: &MainWindow,
+    tx: &mpsc::Sender<PlayerCommand>,
+    tray_available: bool,
+    update_runtime: &UpdateRuntime,
+) {
+    register_update_callbacks(ui, update_runtime);
     {
         let tx = tx.clone();
         let weak = ui.as_weak();
@@ -1091,6 +1387,15 @@ fn save_ui_state(ui: &MainWindow) {
         volume: playback.get_volume(),
         show_spectrum: playback.get_show_spectrum(),
         close_to_tray: display.get_close_to_tray(),
+        check_for_updates: display.get_check_for_updates(),
+        last_update_check: pending.as_ref().map_or_else(
+            || u64::try_from(display.get_update_last_checked()).unwrap_or(0),
+            |cfg| cfg.last_update_check,
+        ),
+        skipped_update_version: pending.as_ref().map_or_else(
+            || display.get_skipped_update_version().to_string(),
+            |cfg| cfg.skipped_update_version.clone(),
+        ),
         current_page: ui.get_current_page(),
         sidebar_expanded: ui.get_sidebar_expanded(),
         gallery_viewport_y: pending
@@ -1229,10 +1534,13 @@ pub fn run() {
     // 初始化播放器状态
     audio::set_volume(cfg.volume);
     audio::set_spectrum_enabled(cfg.show_spectrum);
+    let update_cfg = cfg.clone();
     start_player_backend_thread(cfg, rx, ui.as_weak());
+    let update_runtime = UpdateRuntime::default();
 
     // UI 回调函数定义
-    register_ui_callbacks(&ui, &tx, tray.is_some());
+    register_ui_callbacks(&ui, &tx, tray.is_some(), &update_runtime);
+    maybe_auto_check(&ui, &update_runtime, &update_cfg);
     if let Some(tray) = tray.as_ref() {
         register_tray_callbacks(&ui, tray, tx.clone());
     }

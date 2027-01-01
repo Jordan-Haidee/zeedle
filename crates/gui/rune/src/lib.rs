@@ -9,6 +9,8 @@ mod player;
 mod scenes;
 mod types;
 mod ui;
+#[cfg(windows)]
+mod update;
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
@@ -48,6 +50,24 @@ enum Volume {
     Drag(f32),
 }
 
+// Update flow (Windows only), mirroring the Slint frontend's legend.
+#[cfg(windows)]
+const UPDATE_GUI_ID: &str = "rune";
+#[cfg(windows)]
+const UPDATE_IDLE: i32 = 0;
+#[cfg(windows)]
+const UPDATE_CHECKING: i32 = 1;
+#[cfg(windows)]
+const UPDATE_UP_TO_DATE: i32 = 2;
+#[cfg(windows)]
+const UPDATE_AVAILABLE: i32 = 3;
+#[cfg(windows)]
+const UPDATE_DOWNLOADING: i32 = 4;
+#[cfg(windows)]
+const UPDATE_DOWNLOADED: i32 = 5;
+#[cfg(windows)]
+const UPDATE_FAILED: i32 = 6;
+
 struct State {
     #[cfg(windows)]
     media: Option<media::Session>,
@@ -83,6 +103,18 @@ struct State {
     dialog: Dialog,
     error: String,
     tray: bool,
+    #[cfg(windows)]
+    update_status: i32,
+    #[cfg(windows)]
+    update_available: Option<zeedle_core::update::ReleaseInfo>,
+    #[cfg(windows)]
+    update_installer: Option<PathBuf>,
+    #[cfg(windows)]
+    update_progress: i32,
+    #[cfg(windows)]
+    update_progress_text: String,
+    #[cfg(windows)]
+    update_error: String,
 }
 impl State {
     fn new(mut cfg: Config) -> Self {
@@ -129,6 +161,18 @@ impl State {
             dialog: Dialog::None,
             error: String::new(),
             tray: false,
+            #[cfg(windows)]
+            update_status: UPDATE_IDLE,
+            #[cfg(windows)]
+            update_available: None,
+            #[cfg(windows)]
+            update_installer: None,
+            #[cfg(windows)]
+            update_progress: 0,
+            #[cfg(windows)]
+            update_progress_text: String::new(),
+            #[cfg(windows)]
+            update_error: String::new(),
         };
         s.translate();
         s
@@ -419,6 +463,8 @@ pub fn run() {
                 s.app = Some(h);
                 tx.instant();
                 s.scan();
+                #[cfg(windows)]
+                s.maybe_auto_check(tx);
             });
         })
         .on_close_request(|s, _| {

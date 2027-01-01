@@ -529,6 +529,195 @@ pub fn settings(s: &State, t: Theme) -> El {
             ),
     )
 }
+fn strip_markdown_links(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(open) = rest.find('[') {
+        out.push_str(&rest[..open]);
+        let after = &rest[open + 1..];
+        if let Some(close) = after.find("](")
+            && let Some(end) = after[close + 2..].find(')')
+        {
+            out.push_str(&after[..close]);
+            rest = &after[close + 2 + end + 1..];
+        } else {
+            out.push('[');
+            rest = after;
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+#[cfg(windows)]
+fn update_button(t: Theme, key: &'static str, text: &'static str, primary: bool) -> El {
+    button(t)
+        .key(key)
+        .label(text)
+        .h(28.)
+        .px(12.)
+        .fill(if primary {
+            t.accent
+        } else {
+            t.button
+        })
+        .border(
+            1.,
+            if primary {
+                t.accent
+            } else {
+                t.input
+            },
+        )
+        .child(label(
+            text,
+            14.,
+            if primary {
+                t.bg
+            } else {
+                t.fg
+            },
+        ))
+}
+
+#[cfg(windows)]
+fn updates_card(s: &State, t: Theme) -> El {
+    let status = match s.update_status {
+        UPDATE_CHECKING => s.t("Checking for updates...").into(),
+        UPDATE_UP_TO_DATE => s.t("You're up to date.").into(),
+        UPDATE_AVAILABLE => {
+            let version =
+                s.update_available.as_ref().map_or_else(String::new, |info| info.version.clone());
+            s.t("Version {} is available for download.").replace("{}", &version)
+        }
+        UPDATE_DOWNLOADING => s.t("Downloading update...").into(),
+        UPDATE_DOWNLOADED => s.t("Update downloaded and ready to install.").into(),
+        UPDATE_FAILED => s.t("Update check failed.").into(),
+        _ => s.t("Check for the latest version of Zeedle.").into(),
+    };
+    let mut card = col()
+        .key("updates-card")
+        .w_full()
+        .radius(8.)
+        .border(1., t.border)
+        .fill(t.panel)
+        .padding(17.)
+        .gap(10.)
+        .child(strong(s.t("Updates"), 12., t.muted))
+        .child(el().h(1.).w_full().fill(t.divider))
+        .child(row().w_full().center().child(label(status, 13., t.secondary)));
+    if s.update_status == UPDATE_FAILED && !s.update_error.is_empty() {
+        card =
+            card.child(row().w_full().center().child(label(s.update_error.clone(), 12., t.muted)));
+    }
+    if s.update_status == UPDATE_DOWNLOADING {
+        card = card.child(
+            col()
+                .w_full()
+                .gap(6.)
+                .child(
+                    el().w_full().h(6.).radius(3.).fill(t.track).child(
+                        el().w_frac((s.update_progress as f32 / 100.).clamp(0., 1.))
+                            .h(6.)
+                            .radius(3.)
+                            .fill(t.accent),
+                    ),
+                )
+                .child(row().w_full().center().child(label(
+                    s.update_progress_text.clone(),
+                    12.,
+                    t.muted,
+                ))),
+        );
+    }
+    let mut actions = col().w_full().gap(8.);
+    let mut has_actions = false;
+    let mut first_row = row().gap(8.).center();
+    let mut has_first = false;
+    if s.update_status == UPDATE_AVAILABLE {
+        first_row = first_row.child(
+            update_button(t, "Download update", s.t("Download update"), true)
+                .on_press(|s: &mut State, tx: &mut Tx| s.start_update_download(tx)),
+        );
+        let url =
+            s.update_available.as_ref().map_or_else(String::new, |info| info.html_url.clone());
+        first_row = first_row.child(
+            update_button(t, "Release notes", s.t("Release notes"), false).on_press(
+                move |s: &mut State, tx: &mut Tx| {
+                    if tx.open_url(&url).is_err() {
+                        s.error = s.t("No app could open that link.").into()
+                    }
+                },
+            ),
+        );
+        has_first = true;
+    }
+    if s.update_status == UPDATE_DOWNLOADED {
+        first_row = first_row.child(
+            update_button(t, "Install update", s.t("Install update"), true)
+                .on_press(|s: &mut State, tx: &mut Tx| s.install_update(tx)),
+        );
+        has_first = true;
+    }
+    if has_first {
+        actions = actions.child(first_row);
+        has_actions = true;
+    }
+    let mut second_row = row().gap(8.).center();
+    let mut has_second = false;
+    if s.update_status != UPDATE_CHECKING && s.update_status != UPDATE_DOWNLOADING {
+        second_row = second_row.child(
+            update_button(t, "Check for updates", s.t("Check for updates"), false)
+                .on_press(|s: &mut State, tx: &mut Tx| s.start_update_check(true, false, tx)),
+        );
+        has_second = true;
+    }
+    if s.update_status == UPDATE_AVAILABLE {
+        second_row = second_row.child(
+            update_button(t, "Skip this version", s.t("Skip this version"), false)
+                .on_press(|s: &mut State| s.skip_update()),
+        );
+        has_second = true;
+    }
+    if has_second {
+        actions = actions.child(second_row);
+        has_actions = true;
+    }
+    if has_actions {
+        card = card.child(actions);
+    }
+    let on = s.cfg.check_for_updates;
+    let mut checkbox = row().size(18., 18.).center().radius(3.).border(
+        1.,
+        Color::srgb(if t.dark {
+            0x9b9b9b
+        } else {
+            0x888888
+        }),
+    );
+    if on {
+        checkbox = checkbox
+            .fill(t.accent)
+            .border(1., t.accent)
+            .child(icon(glyph!("check"), 14.).color(t.bg));
+    }
+    let toggle = row()
+        .key("Automatically check for updates")
+        .label(s.t("Automatically check for updates"))
+        .role("checkbox")
+        .checked(on)
+        .items_center()
+        .gap(10.)
+        .h(18.)
+        .child(checkbox)
+        .child(label(s.t("Automatically check for updates"), 14., t.fg))
+        .on_press(|s: &mut State, tx: &mut Tx| {
+            let enabled = !s.cfg.check_for_updates;
+            s.set_update_auto_check(enabled, tx)
+        });
+    card.child(row().w_full().center().child(toggle))
+}
+
 pub fn about(s: &State, t: Theme) -> El {
     let link = |name: &'static str, url: &'static str| {
         label(name, 14., t.accent).role("link").on_press(move |s: &mut State, tx: &mut Tx| {
@@ -537,17 +726,24 @@ pub fn about(s: &State, t: Theme) -> El {
             }
         })
     };
-    col()
+    let identity = col()
         .w_full()
-        .grow(1.)
-        .center()
-        .gap(10.)
-        .child(picture(&s.logo, 120., 0.))
-        .child(col().items_center().child(label("Zeedle Rune", 14., t.fg)).child(label(
-            s.t("Music at the speed of a blink, designed for pure simplicity"),
-            14.,
-            t.fg,
-        )))
+        .items_center()
+        .radius(8.)
+        .border(1., t.border)
+        .fill(t.panel)
+        .padding(18.)
+        .gap(8.)
+        .child(picture(&s.logo, 64., 8.))
+        .child(strong("Zeedle Rune", 20., t.fg))
+        .child(label(s.t("Version {}").replace("{}", env!("CARGO_PKG_VERSION")), 13., t.muted))
+        .child(label(
+            strip_markdown_links(
+                s.t("Music at the speed of a blink, designed for pure simplicity"),
+            ),
+            13.,
+            t.secondary,
+        ))
         .child(
             row()
                 .gap(4.)
@@ -558,13 +754,16 @@ pub fn about(s: &State, t: Theme) -> El {
                 .child(link("Rune", "https://github.com/anomalyco/rune")),
         )
         .child(
-            col()
+            row()
+                .gap(4.)
                 .items_center()
                 .child(label(format!("{} Jordan Haidee", s.t("Author:")), 14., t.fg))
-                .child(label(
-                    format!("{} {}", s.t("Version:"), env!("CARGO_PKG_VERSION")),
-                    14.,
-                    t.fg,
-                )),
-        )
+                .child(link(s.t("Github"), "https://github.com/Jordan-Haidee/Zeedle")),
+        );
+    let mut column = col().w_full().max_w(440.).gap(16.).child(identity);
+    #[cfg(windows)]
+    {
+        column = column.child(updates_card(s, t));
+    }
+    scroll("about-scroll").padding(16.).child(col().w_full().items_center().child(column))
 }

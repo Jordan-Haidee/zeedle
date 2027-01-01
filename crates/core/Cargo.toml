@@ -18,7 +18,9 @@ rayon = "1.11"
 rodio = "0.22.2"
 rustfft = "6.2"
 serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 toml = "0.9"
+ureq = { version = "3", default-features = false, features = ["rustls"] }
 
 [lints]
 workspace = true

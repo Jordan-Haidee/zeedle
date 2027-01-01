@@ -93,6 +93,7 @@ struct AppView {
     gallery_scroll_restored: bool,
     search_scroll: UniformListScrollHandle,
     settings_scroll: ScrollHandle,
+    about_scroll: ScrollHandle,
     editor: Option<MetadataEditor>,
     delete_target: Option<Song>,
     close_to_tray: bool,
@@ -102,6 +103,20 @@ struct AppView {
     config: config::Config,
     config_base: config::Config,
     persist_config: bool,
+    #[cfg(windows)]
+    check_for_updates: bool,
+    #[cfg(windows)]
+    update_state: UpdateState,
+    #[cfg(windows)]
+    update_available: Option<zeedle_core::update::ReleaseInfo>,
+    #[cfg(windows)]
+    update_installer: Option<PathBuf>,
+    #[cfg(windows)]
+    update_progress: f32,
+    #[cfg(windows)]
+    update_progress_text: String,
+    #[cfg(windows)]
+    update_error: String,
     _search_observer: Subscription,
     _progress_subscription: Subscription,
     _volume_subscription: Subscription,
@@ -128,6 +143,46 @@ struct TransportStyle {
     hover: gpui_kit::Hsla,
     icon_size: f32,
     radius: f32,
+}
+
+/// Frontend id used to pick this GUI's release asset on GitHub.
+#[cfg(windows)]
+const UPDATE_GUI_ID: &str = "gpui";
+
+/// GitHub self-update state; mirrors the Slint `update-state` legend
+/// (0 idle, 1 checking, 2 up to date, 3 available, 4 downloading,
+/// 5 downloaded, 6 failed).
+#[cfg(windows)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum UpdateState {
+    #[default]
+    Idle,
+    Checking,
+    UpToDate,
+    Available,
+    Downloading,
+    Downloaded,
+    Failed,
+}
+
+#[cfg(windows)]
+enum UpdateDownloadEvent {
+    Progress(u64, u64),
+    Done(Result<PathBuf, zeedle_core::update::UpdateError>),
+}
+
+#[cfg(windows)]
+fn format_update_mb(bytes: u64) -> String {
+    format!("{:.1} MB", bytes as f64 / (1024.0 * 1024.0))
+}
+
+#[cfg(windows)]
+fn update_percent(downloaded: u64, total: u64) -> i32 {
+    downloaded
+        .saturating_mul(100)
+        .checked_div(total)
+        .and_then(|value| i32::try_from(value).ok())
+        .unwrap_or(0)
 }
 
 impl AppView {
@@ -229,6 +284,7 @@ impl AppView {
             gallery_scroll_restored: false,
             search_scroll: UniformListScrollHandle::new(),
             settings_scroll: ScrollHandle::new(),
+            about_scroll: ScrollHandle::new(),
             editor: None,
             delete_target: None,
             close_to_tray: false,
@@ -238,6 +294,20 @@ impl AppView {
             config: config::Config::default(),
             config_base: config::Config::default(),
             persist_config: false,
+            #[cfg(windows)]
+            check_for_updates: true,
+            #[cfg(windows)]
+            update_state: UpdateState::Idle,
+            #[cfg(windows)]
+            update_available: None,
+            #[cfg(windows)]
+            update_installer: None,
+            #[cfg(windows)]
+            update_progress: 0.0,
+            #[cfg(windows)]
+            update_progress_text: String::new(),
+            #[cfg(windows)]
+            update_error: String::new(),
             _search_observer: observer,
             _progress_subscription: progress_subscription,
             _volume_subscription: volume_subscription,
@@ -261,6 +331,10 @@ impl AppView {
         view.volume = config.volume.clamp(0.0, 1.0);
         view.play_mode = config.play_mode;
         view.show_spectrum = config.show_spectrum;
+        #[cfg(windows)]
+        {
+            view.check_for_updates = config.check_for_updates;
+        }
         view.current_path = config.current_song_path.clone();
         view.sort = Sort {
             field: match config.sort_key {
@@ -311,6 +385,8 @@ impl AppView {
         } else if view.persist_config {
             view.start_library(window, cx);
         }
+        #[cfg(windows)]
+        view.maybe_auto_check(window, cx);
         view
     }
     fn persist_config(&mut self) {
@@ -335,8 +411,15 @@ impl AppView {
         self.config.volume = self.volume;
         self.config.show_spectrum = self.show_spectrum;
         self.config.close_to_tray = self.close_to_tray;
+        #[cfg(windows)]
+        {
+            self.config.check_for_updates = self.check_for_updates;
+        }
     }
-    fn save_config_on_exit(&mut self) {
+    /// Persist the current config right away (the same merge-and-save the
+    /// exit path uses), so update fields survive even if the app is then
+    /// replaced by its installer.
+    fn save_config_now(&mut self) {
         if !self.persist_config {
             return;
         }
@@ -344,9 +427,18 @@ impl AppView {
         let latest = config::Config::load_at(&config::Config::path())
             .unwrap_or_else(|_| self.config_base.clone());
         let merged = self.config.merge_shared(&self.config_base, &latest);
-        if let Err(error) = merged.save() {
-            log::error!("failed to save shared Zeedle config: {error}");
+        match merged.save() {
+            Ok(()) => {
+                self.config = merged.clone();
+                self.config_base = merged;
+            }
+            Err(error) => {
+                log::error!("failed to save shared Zeedle config: {error}");
+            }
         }
+    }
+    fn save_config_on_exit(&mut self) {
+        self.save_config_now();
     }
     fn same_song_path(left: &std::path::Path, right: &std::path::Path) -> bool {
         let left = left.to_string_lossy().replace('\\', "/");
@@ -474,6 +566,228 @@ impl AppView {
             }
         })
         .detach();
+    }
+    /// Kick off the throttled automatic check at startup (Windows only,
+    /// and never in offscreen tests where `persist_config` is off).
+    #[cfg(windows)]
+    fn maybe_auto_check(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.persist_config
+            && self.check_for_updates
+            && zeedle_core::update::should_auto_check(
+                zeedle_core::update::now_unix(),
+                self.config.last_update_check,
+            )
+        {
+            self.start_update_check(window, cx, false);
+        }
+    }
+    #[cfg(windows)]
+    fn start_update_check(&mut self, window: &mut Window, cx: &mut Context<Self>, manual: bool) {
+        if matches!(self.update_state, UpdateState::Checking | UpdateState::Downloading) {
+            return;
+        }
+        self.update_state = UpdateState::Checking;
+        self.update_error.clear();
+        cx.notify();
+        cx.spawn_in(window, async move |this, cx| {
+            if !manual {
+                cx.background_executor().timer(Duration::from_millis(3000)).await;
+            }
+            let result = cx
+                .background_executor()
+                .spawn(async move {
+                    zeedle_core::update::check_for_update(UPDATE_GUI_ID, env!("CARGO_PKG_VERSION"))
+                })
+                .await;
+            if this
+                .update_in(cx, |view, _window, cx| {
+                    view.finish_update_check(result, manual);
+                    cx.notify();
+                })
+                .is_err()
+            {
+                log::warn!("update check finished after the view was closed");
+            }
+        })
+        .detach();
+    }
+    #[cfg(windows)]
+    fn finish_update_check(
+        &mut self,
+        result: Result<zeedle_core::update::UpdateOutcome, zeedle_core::update::UpdateError>,
+        manual: bool,
+    ) {
+        use zeedle_core::update::UpdateOutcome;
+
+        self.config.last_update_check = zeedle_core::update::now_unix();
+        self.update_error.clear();
+        match result {
+            Ok(UpdateOutcome::UpToDate) => {
+                self.update_state = if manual {
+                    UpdateState::UpToDate
+                } else {
+                    UpdateState::Idle
+                };
+            }
+            Ok(UpdateOutcome::Available(info)) => {
+                let skipped = !manual
+                    && !self.config.skipped_update_version.is_empty()
+                    && self.config.skipped_update_version == info.version;
+                if skipped {
+                    log::info!("update {} available but skipped by the user", info.version);
+                }
+                self.update_available = Some(info);
+                self.update_state = if skipped {
+                    UpdateState::Idle
+                } else {
+                    UpdateState::Available
+                };
+            }
+            Err(error) => {
+                if manual {
+                    self.update_state = UpdateState::Failed;
+                    self.update_error = error.to_string();
+                } else {
+                    self.update_state = UpdateState::Idle;
+                    log::warn!("automatic update check failed: {error}");
+                }
+            }
+        }
+        self.save_config_now();
+    }
+    #[cfg(windows)]
+    fn set_check_for_updates(
+        &mut self,
+        enabled: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.check_for_updates = enabled;
+        self.config.check_for_updates = enabled;
+        self.save_config_now();
+        log::info!("automatic update checks {enabled}");
+        cx.notify();
+        // Turning the switch on is an explicit request: check now.
+        if enabled {
+            self.start_update_check(window, cx, true);
+        }
+    }
+    #[cfg(windows)]
+    fn skip_available_update(&mut self) {
+        let Some(info) = self.update_available.clone() else {
+            return;
+        };
+        self.config.skipped_update_version = info.version;
+        self.update_state = UpdateState::Idle;
+        self.save_config_now();
+    }
+    #[cfg(windows)]
+    fn start_update_download(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(info) = self.update_available.clone() else {
+            return;
+        };
+        if self.update_state != UpdateState::Available {
+            return;
+        }
+        self.update_state = UpdateState::Downloading;
+        self.update_progress = 0.0;
+        self.update_progress_text = format!("0.0 MB / {}", format_update_mb(info.asset_size));
+        self.update_error.clear();
+        cx.notify();
+        let dest = zeedle_core::update::download_path_for(&info);
+        let (tx, rx) = async_channel::unbounded::<UpdateDownloadEvent>();
+        cx.spawn_in(window, async move |this, cx| {
+            let _download_task = cx.background_executor().spawn(async move {
+                let progress_tx = tx.clone();
+                let result =
+                    zeedle_core::update::download_update(&info, &dest, move |done, total| {
+                        let _ = progress_tx.try_send(UpdateDownloadEvent::Progress(done, total));
+                    });
+                let _ = tx.try_send(UpdateDownloadEvent::Done(result));
+            });
+            let mut last_percent: i32 = -1;
+            while let Ok(event) = rx.recv().await {
+                match event {
+                    UpdateDownloadEvent::Progress(downloaded, total) => {
+                        let percent = update_percent(downloaded, total);
+                        if percent == last_percent {
+                            continue;
+                        }
+                        last_percent = percent;
+                        let text = format!(
+                            "{} / {} ({}%)",
+                            format_update_mb(downloaded),
+                            format_update_mb(total),
+                            percent.max(0)
+                        );
+                        if this
+                            .update_in(cx, |view, _window, cx| {
+                                view.update_progress = percent.max(0) as f32;
+                                view.update_progress_text = text;
+                                cx.notify();
+                            })
+                            .is_err()
+                        {
+                            break;
+                        }
+                    }
+                    UpdateDownloadEvent::Done(result) => {
+                        if this
+                            .update_in(cx, |view, _window, cx| {
+                                view.finish_update_download(result);
+                                cx.notify();
+                            })
+                            .is_err()
+                        {
+                            log::warn!("update download finished after the view was closed");
+                        }
+                        break;
+                    }
+                }
+            }
+        })
+        .detach();
+    }
+    #[cfg(windows)]
+    fn finish_update_download(
+        &mut self,
+        result: Result<PathBuf, zeedle_core::update::UpdateError>,
+    ) {
+        match result {
+            Ok(path) => {
+                self.update_installer = Some(path);
+                self.update_progress = 100.0;
+                self.update_state = UpdateState::Downloaded;
+            }
+            Err(error) => {
+                self.update_state = UpdateState::Failed;
+                self.update_error = error.to_string();
+            }
+        }
+    }
+    #[cfg(windows)]
+    fn install_available_update(&mut self, cx: &mut Context<Self>) {
+        let Some(path) = self.update_installer.clone() else {
+            return;
+        };
+        self.save_config_now();
+        if self.persist_config {
+            audio::stop();
+        }
+        match zeedle_core::update::launch_installer(&path) {
+            Ok(()) => {
+                log::info!("installer launched, quitting so it can replace the app");
+                // `quit` is the real exit path: it bypasses the
+                // close-to-tray interception (window-close only) and runs
+                // the on-app-quit config save.
+                cx.quit();
+            }
+            Err(error) => {
+                self.update_state = UpdateState::Failed;
+                self.update_error = error.to_string();
+                cx.notify();
+            }
+        }
     }
     fn ensure_playback_poll(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.persist_config || self.playback_poll_running {
@@ -1919,9 +2233,149 @@ impl AppView {
                     ),
             )
     }
+    #[cfg(windows)]
+    fn render_updates_card(&self, cx: &mut Context<Self>) -> Div {
+        let muted = cx.theme().muted_foreground;
+        let border = cx.theme().border;
+        let panel = cx.theme().sidebar;
+        let available_version = self.update_available.as_ref().map(|info| info.version.clone());
+        let status = match self.update_state {
+            UpdateState::Checking => self.t("Checking for updates..."),
+            UpdateState::UpToDate => self.t("You're up to date."),
+            UpdateState::Available => self
+                .t("Version {} is available for download.")
+                .replace("{}", available_version.as_deref().unwrap_or_default()),
+            UpdateState::Downloading => self.t("Downloading update..."),
+            UpdateState::Downloaded => self.t("Update downloaded and ready to install."),
+            UpdateState::Failed => self.t("Update check failed."),
+            UpdateState::Idle => self.t("Check for the latest version of Zeedle."),
+        };
+        let mut card = div()
+            .flex()
+            .flex_col()
+            .gap_2p5()
+            .w_full()
+            .p_4()
+            .rounded_lg()
+            .border_1()
+            .border_color(border)
+            .bg(panel)
+            .child(
+                div()
+                    .text_size(rems(12.0 / 16.0))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(muted)
+                    .child(self.t("Updates")),
+            )
+            .child(div().h(px(1.)).bg(border))
+            .child(
+                div().text_size(rems(13.0 / 16.0)).text_color(muted).text_center().child(status),
+            );
+        if self.update_state == UpdateState::Failed && !self.update_error.is_empty() {
+            card = card.child(
+                div()
+                    .text_size(rems(12.0 / 16.0))
+                    .text_color(muted)
+                    .text_center()
+                    .child(self.update_error.clone()),
+            );
+        }
+        if self.update_state == UpdateState::Downloading {
+            card = card.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_1p5()
+                    .child(
+                        gpui_kit::component::progress::Progress::new("update-progress")
+                            .value(self.update_progress)
+                            .w_full(),
+                    )
+                    .child(
+                        div()
+                            .text_size(rems(12.0 / 16.0))
+                            .text_color(muted)
+                            .text_center()
+                            .child(self.update_progress_text.clone()),
+                    ),
+            );
+        }
+        let mut primary_row = div().flex().justify_center().gap_2();
+        let mut has_primary = false;
+        if self.update_state == UpdateState::Available {
+            has_primary = true;
+            primary_row = primary_row.child(
+                Button::new("update-download").label(self.t("Download update")).primary().on_click(
+                    cx.listener(|this, _, window, cx| {
+                        this.start_update_download(window, cx);
+                    }),
+                ),
+            );
+            if let Some(info) = &self.update_available {
+                let url = info.html_url.clone();
+                primary_row = primary_row.child(
+                    Button::new("update-release-notes").label(self.t("Release notes")).on_click(
+                        cx.listener(move |_this, _, _window, cx| {
+                            cx.open_url(&url);
+                        }),
+                    ),
+                );
+            }
+        }
+        if self.update_state == UpdateState::Downloaded {
+            has_primary = true;
+            primary_row = primary_row.child(
+                Button::new("update-install").label(self.t("Install update")).primary().on_click(
+                    cx.listener(|this, _, _window, cx| {
+                        this.install_available_update(cx);
+                    }),
+                ),
+            );
+        }
+        if has_primary {
+            card = card.child(primary_row);
+        }
+        let mut secondary_row = div().flex().justify_center().gap_2();
+        let mut has_secondary = false;
+        if !matches!(self.update_state, UpdateState::Checking | UpdateState::Downloading) {
+            has_secondary = true;
+            secondary_row = secondary_row.child(
+                Button::new("update-check").label(self.t("Check for updates")).on_click(
+                    cx.listener(|this, _, window, cx| {
+                        this.start_update_check(window, cx, true);
+                    }),
+                ),
+            );
+        }
+        if self.update_state == UpdateState::Available {
+            has_secondary = true;
+            secondary_row = secondary_row.child(
+                Button::new("update-skip").label(self.t("Skip this version")).on_click(
+                    cx.listener(|this, _, _window, cx| {
+                        this.skip_available_update();
+                        cx.notify();
+                    }),
+                ),
+            );
+        }
+        if has_secondary {
+            card = card.child(secondary_row);
+        }
+        card.child(
+            div().flex().justify_center().child(
+                Checkbox::new("update-auto-check")
+                    .label(self.t("Automatically check for updates"))
+                    .checked(self.check_for_updates)
+                    .on_change(cx.listener(|this, checked, window, cx| {
+                        this.set_check_for_updates(*checked, window, cx);
+                    })),
+            ),
+        )
+    }
     fn render_about(&self, cx: &mut Context<Self>) -> Div {
         let primary = cx.theme().primary;
         let ring = cx.theme().ring;
+        let muted = cx.theme().muted_foreground;
         let link = |id: &'static str, label: &'static str, href: &'static str, text: String| {
             Link::new(id)
                 .href(href)
@@ -1936,23 +2390,30 @@ impl AppView {
         let built_by = self.t("Built by");
         let and = self.t("and");
         let author = self.t("Author:");
-        let version = self.t("Version:");
+        let version = self.t("Version {}").replace("{}", env!("CARGO_PKG_VERSION"));
         let github = self.t("Github");
         let project_author = env!("CARGO_PKG_AUTHORS");
         let project_repository = env!("CARGO_PKG_REPOSITORY");
-        div()
+        let column = div()
             .flex()
             .flex_col()
-            .flex_1()
+            .w_full()
+            .max_w(rems(440.0 / 16.0))
             .items_center()
-            .justify_center()
             .gap_2p5()
-            .child(img("cover.png").size(rems(120.0 / 16.0)))
+            .child(img("cover.png").size(rems(64.0 / 16.0)))
             .child(
                 div()
-                    .text_size(rems(14.0 / 16.0))
+                    .text_size(rems(20.0 / 16.0))
+                    .font_weight(FontWeight::SEMIBOLD)
                     .text_center()
-                    .child(format!("Zeedle GPUI\n{tagline}")),
+                    .child("Zeedle GPUI"),
+            )
+            .child(
+                div().text_size(rems(13.0 / 16.0)).text_color(muted).text_center().child(version),
+            )
+            .child(
+                div().text_size(rems(13.0 / 16.0)).text_color(muted).text_center().child(tagline),
             )
             .child(
                 div()
@@ -1975,16 +2436,37 @@ impl AppView {
                         "GPUI Kit".into(),
                     ))),
             )
-            .child(div().text_size(rems(14.0 / 16.0)).text_center().child(format!(
-                "{author} {project_author}\n{version} {}",
-                env!("CARGO_PKG_VERSION")
-            )))
+            .child(
+                div()
+                    .text_size(rems(14.0 / 16.0))
+                    .text_center()
+                    .child(format!("{author} {project_author}")),
+            )
             .child(div().id("about-project").test_support().child(link(
                 "about-project-link",
                 "Github",
                 project_repository,
                 github,
-            )))
+            )));
+        #[cfg(windows)]
+        let column = column.child(self.render_updates_card(cx));
+        #[cfg(not(windows))]
+        let column = column;
+        div().flex().flex_col().flex_1().min_h_0().child(
+            div()
+                .id("about-scroll")
+                .test_support()
+                .track_scroll(&self.about_scroll)
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_h_0()
+                .items_center()
+                .overflow_y_scroll()
+                .px_6()
+                .py_6()
+                .child(column),
+        )
     }
     fn render_lyrics(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let foreground = cx.theme().foreground;

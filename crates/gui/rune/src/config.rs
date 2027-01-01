@@ -27,6 +27,9 @@ pub struct AppSettings {
     pub sidebar_expanded: bool,
     pub gallery_viewport_y: f32,
     pub close_to_tray: bool,
+    pub check_for_updates: bool,
+    pub last_update_check: u64,
+    pub skipped_update_version: String,
 }
 
 impl From<Config> for AppSettings {
@@ -49,6 +52,9 @@ impl From<Config> for AppSettings {
             sidebar_expanded: config.sidebar_expanded,
             gallery_viewport_y: config.gallery_viewport_y,
             close_to_tray: config.close_to_tray,
+            check_for_updates: config.check_for_updates,
+            last_update_check: config.last_update_check,
+            skipped_update_version: config.skipped_update_version,
         }
     }
 }
@@ -79,6 +85,9 @@ impl From<AppSettings> for Config {
             sidebar_expanded: settings.sidebar_expanded,
             gallery_viewport_y: settings.gallery_viewport_y.max(0.0),
             close_to_tray: settings.close_to_tray,
+            check_for_updates: settings.check_for_updates,
+            last_update_check: settings.last_update_check,
+            skipped_update_version: settings.skipped_update_version,
         }
     }
 }

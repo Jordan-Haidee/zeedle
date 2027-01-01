@@ -13,6 +13,8 @@ mod tray;
 mod ui;
 use iced::{Subscription, Task, keyboard, window};
 use media::Details;
+#[cfg(windows)]
+use zeedle_core::update::{ReleaseInfo, UpdateOutcome};
 use zeedle_core::{
     audio,
     config::Settings,
@@ -21,6 +23,48 @@ use zeedle_core::{
 };
 
 type Config = Settings<String, String>;
+
+/// Frontend id used to pick this GUI's release asset on GitHub.
+#[cfg(windows)]
+const UPDATE_GUI_ID: &str = "iced";
+
+/// Self-update state (Windows only), mirroring the Slint frontend's
+/// `update-state` legend: 0 idle, 1 checking, 2 up to date, 3 available,
+/// 4 downloading, 5 downloaded, 6 failed.
+#[cfg(windows)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum UpdateStatus {
+    #[default]
+    Idle,
+    Checking,
+    UpToDate,
+    Available,
+    Downloading,
+    Downloaded,
+    Failed,
+}
+
+/// Progress/final events streamed from the blocking download thread.
+#[cfg(windows)]
+#[derive(Clone, Debug)]
+enum UpdateDownloadEvent {
+    Progress(u64, u64),
+    Finished(Result<PathBuf, String>),
+}
+
+#[cfg(windows)]
+fn format_mb(bytes: u64) -> String {
+    format!("{:.1} MB", bytes as f64 / (1024.0 * 1024.0))
+}
+
+#[cfg(windows)]
+fn update_percent(downloaded: u64, total: u64) -> i32 {
+    downloaded
+        .saturating_mul(100)
+        .checked_div(total)
+        .and_then(|value| i32::try_from(value).ok())
+        .unwrap_or(0)
+}
 
 // Coalesce worker updates between UI polls. A paused player normally has no work.
 static AUDIO_CHANGED: AtomicBool = AtomicBool::new(false);
@@ -131,6 +175,18 @@ struct Player {
     hidden: bool,
 
     config: Config,
+    #[cfg(windows)]
+    update_status: UpdateStatus,
+    #[cfg(windows)]
+    update_available: Option<ReleaseInfo>,
+    #[cfg(windows)]
+    update_installer: Option<PathBuf>,
+    #[cfg(windows)]
+    update_progress: f32,
+    #[cfg(windows)]
+    update_progress_text: String,
+    #[cfg(windows)]
+    update_error: String,
     tracks: Arc<Vec<SongInfo>>,
     visible: Vec<usize>,
     current: Option<usize>,
@@ -183,6 +239,22 @@ enum Message {
     Seek(f32),
     Volume(f32),
     Tick,
+    #[cfg(windows)]
+    UpdateCheck,
+    #[cfg(windows)]
+    UpdateChecked(bool, Result<UpdateOutcome, String>),
+    #[cfg(windows)]
+    UpdateAuto(bool),
+    #[cfg(windows)]
+    UpdateSkip,
+    #[cfg(windows)]
+    UpdateDownload,
+    #[cfg(windows)]
+    UpdateDownloadEvent(UpdateDownloadEvent),
+    #[cfg(windows)]
+    UpdateInstall,
+    #[cfg(windows)]
+    UpdateReleaseNotes,
 }
 
 fn matches(tracks: &[SongInfo], query: &str) -> Vec<usize> {
@@ -376,8 +448,113 @@ impl Player {
         player.persist = true;
         audio::set_waker(Arc::new(|| AUDIO_CHANGED.store(true, Ordering::Relaxed)));
         player.state = audio::snapshot();
-        let task = player.update(Message::Folder(Some(folder)));
-        (player, task)
+        let folder_task = player.update(Message::Folder(Some(folder)));
+        #[cfg(windows)]
+        let update_task = player.auto_update_task();
+        #[cfg(not(windows))]
+        let update_task = Task::none();
+        (player, Task::batch([folder_task, update_task]))
+    }
+
+    /// Persist the config now (the same save `Drop` performs on exit).
+    /// Used before launching an installer, which replaces the app.
+    fn persist_now(&mut self) {
+        if !self.persist || self.loading {
+            return;
+        }
+        self.config.current_song_path =
+            self.current.map(|i| PathBuf::from(&self.tracks[i].song_path));
+        self.config.progress = audio::snapshot().position;
+        if let Err(e) = self.config.save() {
+            eprintln!("Cannot save settings: {e}");
+        }
+    }
+
+    /// Kick off the throttled automatic check at startup (Windows only).
+    #[cfg(windows)]
+    fn auto_update_task(&mut self) -> Task<Message> {
+        if self.config.check_for_updates
+            && zeedle_core::update::should_auto_check(
+                zeedle_core::update::now_unix(),
+                self.config.last_update_check,
+            )
+        {
+            self.update_status = UpdateStatus::Checking;
+            Self::update_check_task(false, true)
+        } else {
+            Task::none()
+        }
+    }
+
+    /// Run the blocking core check on a worker thread. Automatic checks
+    /// wait ~3s first so startup is not disturbed; manual ones run now.
+    /// Iced 0.14 has no `Task::sleep`/`task::spawn`, so this follows the
+    /// existing `Task::perform` + `spawn_blocking` pattern used for scans.
+    #[cfg(windows)]
+    fn update_check_task(manual: bool, delay: bool) -> Task<Message> {
+        Task::perform(
+            async move {
+                let result = tokio::task::spawn_blocking(move || {
+                    if delay {
+                        std::thread::sleep(Duration::from_secs(3));
+                    }
+                    zeedle_core::update::check_for_update(UPDATE_GUI_ID, env!("CARGO_PKG_VERSION"))
+                        .map_err(|error| error.to_string())
+                })
+                .await;
+                let result = match result {
+                    Ok(result) => result,
+                    Err(error) => Err(error.to_string()),
+                };
+                (manual, result)
+            },
+            |(manual, result)| Message::UpdateChecked(manual, result),
+        )
+    }
+
+    /// Apply a finished check, mirroring Slint's `finish_update_check`:
+    /// always stamp `last_update_check`, automatic errors stay silent.
+    /// The config fields are persisted by the usual save path (`Drop`),
+    /// exactly like the spectrum/tray toggles.
+    #[cfg(windows)]
+    fn finish_update_check(&mut self, manual: bool, result: Result<UpdateOutcome, String>) {
+        self.config.last_update_check = zeedle_core::update::now_unix();
+        self.update_error.clear();
+        match result {
+            Ok(UpdateOutcome::UpToDate) => {
+                self.update_available = None;
+                self.update_installer = None;
+                self.update_status = if manual {
+                    UpdateStatus::UpToDate
+                } else {
+                    UpdateStatus::Idle
+                };
+            }
+            Ok(UpdateOutcome::Available(info)) => {
+                let skipped = !manual
+                    && !self.config.skipped_update_version.is_empty()
+                    && self.config.skipped_update_version == info.version;
+                if skipped {
+                    eprintln!("update {} available but skipped by the user", info.version);
+                }
+                self.update_available = Some(info);
+                self.update_installer = None;
+                self.update_status = if skipped {
+                    UpdateStatus::Idle
+                } else {
+                    UpdateStatus::Available
+                };
+            }
+            Err(error) => {
+                if manual {
+                    self.update_status = UpdateStatus::Failed;
+                    self.update_error = error;
+                } else {
+                    self.update_status = UpdateStatus::Idle;
+                    eprintln!("automatic update check failed: {error}");
+                }
+            }
+        }
     }
 
     fn play(&mut self, i: usize, autoplay: bool) -> Task<Message> {
@@ -580,6 +757,122 @@ impl Player {
                 self.config.show_spectrum ^= true;
                 audio::set_spectrum_enabled(self.config.show_spectrum && !self.hidden);
             }
+            #[cfg(windows)]
+            Message::UpdateCheck => {
+                if matches!(self.update_status, UpdateStatus::Checking | UpdateStatus::Downloading)
+                {
+                    return Task::none();
+                }
+                self.update_status = UpdateStatus::Checking;
+                self.update_error.clear();
+                return Self::update_check_task(true, false);
+            }
+            #[cfg(windows)]
+            Message::UpdateChecked(manual, result) => {
+                self.finish_update_check(manual, result);
+            }
+            #[cfg(windows)]
+            Message::UpdateAuto(enabled) => {
+                self.config.check_for_updates = enabled;
+                // Turning the switch on is an explicit request: check now.
+                if enabled
+                    && !matches!(
+                        self.update_status,
+                        UpdateStatus::Checking | UpdateStatus::Downloading
+                    )
+                {
+                    self.update_status = UpdateStatus::Checking;
+                    self.update_error.clear();
+                    return Self::update_check_task(true, false);
+                }
+            }
+            #[cfg(windows)]
+            Message::UpdateSkip => {
+                if let Some(info) = &self.update_available {
+                    self.config.skipped_update_version.clone_from(&info.version);
+                }
+                self.update_status = UpdateStatus::Idle;
+            }
+            #[cfg(windows)]
+            Message::UpdateDownload => {
+                let Some(info) = self.update_available.clone() else {
+                    return Task::none();
+                };
+                self.update_status = UpdateStatus::Downloading;
+                self.update_progress = 0.;
+                self.update_progress_text =
+                    format!("{} / {} (0%)", format_mb(0), format_mb(info.asset_size));
+                self.update_error.clear();
+                let dest = zeedle_core::update::download_path_for(&info);
+                let (sender, receiver) =
+                    iced::futures::channel::mpsc::unbounded::<UpdateDownloadEvent>();
+                let progress_sender = sender.clone();
+                std::thread::spawn(move || {
+                    let mut last_percent = -1;
+                    let result = zeedle_core::update::download_update(
+                        &info,
+                        &dest,
+                        move |downloaded, total| {
+                            let percent = update_percent(downloaded, total);
+                            if percent == last_percent {
+                                return;
+                            }
+                            last_percent = percent;
+                            let _ = progress_sender
+                                .unbounded_send(UpdateDownloadEvent::Progress(downloaded, total));
+                        },
+                    );
+                    let _ = sender.unbounded_send(UpdateDownloadEvent::Finished(
+                        result.map_err(|error| error.to_string()),
+                    ));
+                });
+                return Task::run(receiver, Message::UpdateDownloadEvent);
+            }
+            #[cfg(windows)]
+            Message::UpdateDownloadEvent(event) => match event {
+                UpdateDownloadEvent::Progress(downloaded, total) => {
+                    let percent = update_percent(downloaded, total);
+                    self.update_progress = percent as f32;
+                    self.update_progress_text =
+                        format!("{} / {} ({}%)", format_mb(downloaded), format_mb(total), percent);
+                }
+                UpdateDownloadEvent::Finished(Ok(path)) => {
+                    self.update_installer = Some(path);
+                    self.update_progress = 100.;
+                    self.update_status = UpdateStatus::Downloaded;
+                }
+                UpdateDownloadEvent::Finished(Err(error)) => {
+                    self.update_status = UpdateStatus::Failed;
+                    self.update_error = error;
+                }
+            },
+            #[cfg(windows)]
+            Message::UpdateInstall => {
+                let Some(path) = self.update_installer.clone() else {
+                    return Task::none();
+                };
+                // Persist first, then stop audio and launch detached; the
+                // real exit below (never the tray hide) lets the installer
+                // replace the app files. `persist` is cleared so `Drop`
+                // does not re-save with the stopped (zero) progress.
+                self.persist_now();
+                self.persist = false;
+                audio::stop();
+                match zeedle_core::update::launch_installer(&path) {
+                    Ok(()) => return iced::exit(),
+                    Err(error) => {
+                        self.persist = true;
+                        self.update_status = UpdateStatus::Failed;
+                        self.update_error = error.to_string();
+                    }
+                }
+            }
+            #[cfg(windows)]
+            Message::UpdateReleaseNotes => {
+                if let Some(info) = &self.update_available {
+                    let _ = open::that_detached(&info.html_url);
+                }
+            }
             Message::Mode(random) => {
                 self.config.play_mode = if random {
                     "Random"
@@ -781,15 +1074,7 @@ impl Player {
 }
 impl Drop for Player {
     fn drop(&mut self) {
-        if !self.persist || self.loading {
-            return;
-        }
-        self.config.current_song_path =
-            self.current.map(|i| PathBuf::from(&self.tracks[i].song_path));
-        self.config.progress = audio::snapshot().position;
-        if let Err(e) = self.config.save() {
-            eprintln!("Cannot save settings: {e}");
-        }
+        self.persist_now();
     }
 }
 
@@ -900,6 +1185,56 @@ mod tests {
         assert_eq!(p.sidebar_width, 200.);
         assert_eq!(p.sidebar_labels, 1.);
         assert!(p.sidebar_anim.is_none());
+    }
+    #[cfg(windows)]
+    #[test]
+    fn update_check_finish_mirrors_slint() {
+        fn available(version: &str) -> UpdateOutcome {
+            UpdateOutcome::Available(ReleaseInfo {
+                version: version.into(),
+                html_url: "https://example.invalid/release".into(),
+                asset_name: "zeedle-iced-setup.exe".into(),
+                asset_url: "https://example.invalid/setup.exe".into(),
+                asset_size: 42,
+            })
+        }
+        let mut p = Player::default();
+        // Automatic check: a skipped version stays idle but is stored.
+        p.config.skipped_update_version = "1.0.0".into();
+        p.finish_update_check(false, Ok(available("1.0.0")));
+        assert_eq!(p.update_status, UpdateStatus::Idle);
+        assert_eq!(p.update_available.as_ref().unwrap().version, "1.0.0");
+        assert!(p.config.last_update_check > 0);
+        // Manual check ignores the skip.
+        p.finish_update_check(true, Ok(available("1.0.0")));
+        assert_eq!(p.update_status, UpdateStatus::Available);
+        // Automatic errors are silent; manual errors surface.
+        p.finish_update_check(false, Err("boom".into()));
+        assert_eq!(p.update_status, UpdateStatus::Idle);
+        assert_eq!(p.update_error, "");
+        p.finish_update_check(true, Err("boom".into()));
+        assert_eq!(p.update_status, UpdateStatus::Failed);
+        assert_eq!(p.update_error, "boom");
+        // Manual up-to-date reports up-to-date, automatic returns to idle.
+        p.finish_update_check(true, Ok(UpdateOutcome::UpToDate));
+        assert_eq!(p.update_status, UpdateStatus::UpToDate);
+        p.finish_update_check(false, Ok(UpdateOutcome::UpToDate));
+        assert_eq!(p.update_status, UpdateStatus::Idle);
+        // Skip stores the version in config and returns to idle.
+        p.finish_update_check(true, Ok(available("2.0.0")));
+        let _ = p.update(Message::UpdateSkip);
+        assert_eq!(p.config.skipped_update_version, "2.0.0");
+        assert_eq!(p.update_status, UpdateStatus::Idle);
+    }
+    #[cfg(windows)]
+    #[test]
+    fn update_progress_helpers() {
+        assert_eq!(update_percent(0, 100), 0);
+        assert_eq!(update_percent(50, 100), 50);
+        assert_eq!(update_percent(100, 100), 100);
+        assert_eq!(update_percent(1, 0), 0);
+        assert_eq!(format_mb(0), "0.0 MB");
+        assert_eq!(format_mb(1024 * 1024), "1.0 MB");
     }
 }
 

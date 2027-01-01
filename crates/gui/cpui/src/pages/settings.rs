@@ -188,7 +188,7 @@ impl App {
     }
 
     /// A checkbox and its label, both toggling; returns whether it was pressed.
-    fn check_row(ui: &mut Ui<'_>, checked: bool, label: &str) -> bool {
+    pub(crate) fn check_row(ui: &mut Ui<'_>, checked: bool, label: &str) -> bool {
         let p = Self::palette(ui);
         ui.row()
             .gap(10)

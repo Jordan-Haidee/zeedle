@@ -517,3 +517,45 @@ _version: 2
   fr: "Aucune application n'a pu ouvrir ce lien."
   de: "Keine App konnte diesen Link öffnen."
   ru: "Ни одно приложение не смогло открыть эту ссылку."
+"Updates":
+  en: "Updates"
+  zh-CN: "更新"
+"Check for updates":
+  en: "Check for updates"
+  zh-CN: "检查更新"
+"Download update":
+  en: "Download update"
+  zh-CN: "下载更新"
+"Install update":
+  en: "Install update"
+  zh-CN: "安装更新"
+"Release notes":
+  en: "Release notes"
+  zh-CN: "发行说明"
+"Skip this version":
+  en: "Skip this version"
+  zh-CN: "跳过此版本"
+"Automatically check for updates":
+  en: "Automatically check for updates"
+  zh-CN: "自动检查更新"
+"Checking for updates...":
+  en: "Checking for updates..."
+  zh-CN: "正在检查更新..."
+"You're up to date.":
+  en: "You're up to date."
+  zh-CN: "已是最新版本。"
+"Version {} is available for download.":
+  en: "Version {} is available for download."
+  zh-CN: "版本 {} 现已可下载。"
+"Downloading update...":
+  en: "Downloading update..."
+  zh-CN: "正在下载更新..."
+"Update downloaded and ready to install.":
+  en: "Update downloaded and ready to install."
+  zh-CN: "更新已下载，可开始安装。"
+"Update check failed.":
+  en: "Update check failed."
+  zh-CN: "更新检查失败。"
+"Check for the latest version of Zeedle.":
+  en: "Check for the latest version of Zeedle."
+  zh-CN: "检查 Zeedle 的最新版本。"

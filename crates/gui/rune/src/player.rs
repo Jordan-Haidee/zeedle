@@ -158,8 +158,15 @@ impl State {
         if let Some(w) = &mut self.writer {
             w.changed(&self.cfg)
         }
+        #[cfg(windows)]
+        let update_busy = self.update_busy();
+        #[cfg(not(windows))]
+        let update_busy = false;
+        if update_busy {
+            tx.wake_at(now + 0.1);
+        }
         if now < self.next_sample {
-            return false;
+            return update_busy;
         }
         if self.loading {
             self.next_sample = now + 0.04;
@@ -210,6 +217,7 @@ impl State {
         self.playing
             || before != (self.playing, self.position(), self.loaded)
             || !self.error.is_empty()
+            || update_busy
     }
     pub fn key(&mut self, ev: &KeyEvent, tx: &mut Tx) -> bool {
         if !matches!(self.dialog, Dialog::None) {

@@ -23,6 +23,11 @@ const configFromStorage = (storage: Record<string, string> = {}): AppSettings =>
   sidebarExpanded: true,
   galleryViewportY: 0,
   closeToTray: false,
+  // Off so opening the app in a headless test never starts a real update
+  // check against GitHub; the About card still renders with it off.
+  checkForUpdates: false,
+  lastUpdateCheck: 0,
+  skippedUpdateVersion: "",
 });
 
 /** The settings the app last saved, read the way the app writes them. */

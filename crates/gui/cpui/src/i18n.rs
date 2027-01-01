@@ -527,6 +527,154 @@ const TRANSLATIONS: &[(&str, [&str; 6])] = &[
         ],
     ),
     ("Exit", ["Exit", "退出", "Exit", "Exit", "Exit", "Exit"]),
+    (
+        "Version {}",
+        ["Version {}", "版本 {}", "Versión {}", "Version {}", "Version {}", "Версия {}"],
+    ),
+    ("Updates", ["Updates", "更新", "Actualizaciones", "Mises à jour", "Updates", "Обновления"]),
+    (
+        "Check for updates",
+        [
+            "Check for updates",
+            "检查更新",
+            "Buscar actualizaciones",
+            "Rechercher les mises à jour",
+            "Nach Updates suchen",
+            "Проверить обновления",
+        ],
+    ),
+    (
+        "Download update",
+        [
+            "Download update",
+            "下载更新",
+            "Descargar actualización",
+            "Télécharger la mise à jour",
+            "Update herunterladen",
+            "Скачать обновление",
+        ],
+    ),
+    (
+        "Install update",
+        [
+            "Install update",
+            "安装更新",
+            "Instalar actualización",
+            "Installer la mise à jour",
+            "Update installieren",
+            "Установить обновление",
+        ],
+    ),
+    (
+        "Release notes",
+        [
+            "Release notes",
+            "发行说明",
+            "Notas de la versión",
+            "Notes de version",
+            "Versionshinweise",
+            "Заметки о выпуске",
+        ],
+    ),
+    (
+        "Skip this version",
+        [
+            "Skip this version",
+            "跳过此版本",
+            "Omitir esta versión",
+            "Ignorer cette version",
+            "Diese Version überspringen",
+            "Пропустить эту версию",
+        ],
+    ),
+    (
+        "Automatically check for updates",
+        [
+            "Automatically check for updates",
+            "自动检查更新",
+            "Buscar actualizaciones automáticamente",
+            "Vérifier automatiquement les mises à jour",
+            "Automatisch nach Updates suchen",
+            "Автоматически проверять обновления",
+        ],
+    ),
+    (
+        "Checking for updates...",
+        [
+            "Checking for updates...",
+            "正在检查更新...",
+            "Buscando actualizaciones...",
+            "Recherche de mises à jour...",
+            "Suche nach Updates...",
+            "Проверка обновлений...",
+        ],
+    ),
+    (
+        "You're up to date.",
+        [
+            "You're up to date.",
+            "已是最新版本。",
+            "Estás al día.",
+            "Vous êtes à jour.",
+            "Du bist auf dem neuesten Stand.",
+            "У вас последняя версия.",
+        ],
+    ),
+    (
+        "Version {} is available for download.",
+        [
+            "Version {} is available for download.",
+            "版本 {} 现已可下载。",
+            "La versión {} está disponible para descargar.",
+            "La version {} est disponible au téléchargement.",
+            "Version {} kann heruntergeladen werden.",
+            "Версия {} доступна для загрузки.",
+        ],
+    ),
+    (
+        "Downloading update...",
+        [
+            "Downloading update...",
+            "正在下载更新...",
+            "Descargando actualización...",
+            "Téléchargement de la mise à jour...",
+            "Lade Update herunter...",
+            "Скачивание обновления...",
+        ],
+    ),
+    (
+        "Update downloaded and ready to install.",
+        [
+            "Update downloaded and ready to install.",
+            "更新已下载，可开始安装。",
+            "Actualización descargada y lista para instalar.",
+            "Mise à jour téléchargée, prête à installer.",
+            "Update heruntergeladen und bereit zur Installation.",
+            "Обновление скачано и готово к установке.",
+        ],
+    ),
+    (
+        "Update check failed.",
+        [
+            "Update check failed.",
+            "更新检查失败。",
+            "Error al buscar actualizaciones.",
+            "Échec de la vérification des mises à jour.",
+            "Aktualisierungssuche fehlgeschlagen.",
+            "Не удалось проверить обновления.",
+        ],
+    ),
+    (
+        "Check for the latest version of Zeedle.",
+        [
+            "Check for the latest version of Zeedle.",
+            "检查 Zeedle 的最新版本。",
+            "Busca la última versión de Zeedle.",
+            "Recherchez la dernière version de Zeedle.",
+            "Nach der neuesten Zeedle-Version suchen.",
+            "Проверьте последнюю версию Zeedle.",
+        ],
+    ),
 ];
 
 /// Translates `key` into `language`, falling back to the key itself.

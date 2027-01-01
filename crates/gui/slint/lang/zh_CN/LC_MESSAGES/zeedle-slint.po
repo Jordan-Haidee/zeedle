@@ -282,3 +282,78 @@ msgstr "重新扫描歌曲"
 msgctxt "AppTray"
 msgid "Exit"
 msgstr "退出"
+
+#: ui/app.slint:503
+msgctxt "MainWindow"
+msgid "Version {}"
+msgstr "版本 {}"
+
+#: ui/app.slint:541
+msgctxt "MainWindow"
+msgid "Updates"
+msgstr "更新"
+
+#: ui/app.slint:554
+msgctxt "MainWindow"
+msgid "Checking for updates..."
+msgstr "正在检查更新..."
+
+#: ui/app.slint:555
+msgctxt "MainWindow"
+msgid "You're up to date."
+msgstr "已是最新版本。"
+
+#: ui/app.slint:556
+msgctxt "MainWindow"
+msgid "Version {} is available for download."
+msgstr "版本 {} 现已可下载。"
+
+#: ui/app.slint:557
+msgctxt "MainWindow"
+msgid "Downloading update..."
+msgstr "正在下载更新..."
+
+#: ui/app.slint:558
+msgctxt "MainWindow"
+msgid "Update downloaded and ready to install."
+msgstr "更新已下载，可开始安装。"
+
+#: ui/app.slint:559
+msgctxt "MainWindow"
+msgid "Update check failed."
+msgstr "更新检查失败。"
+
+#: ui/app.slint:560
+msgctxt "MainWindow"
+msgid "Check for the latest version of Zeedle."
+msgstr "检查 Zeedle 的最新版本。"
+
+#: ui/app.slint:609
+msgctxt "MainWindow"
+msgid "Download update"
+msgstr "下载更新"
+
+#: ui/app.slint:615
+msgctxt "MainWindow"
+msgid "Release notes"
+msgstr "发行说明"
+
+#: ui/app.slint:620
+msgctxt "MainWindow"
+msgid "Install update"
+msgstr "安装更新"
+
+#: ui/app.slint:631
+msgctxt "MainWindow"
+msgid "Check for updates"
+msgstr "检查更新"
+
+#: ui/app.slint:636
+msgctxt "MainWindow"
+msgid "Skip this version"
+msgstr "跳过此版本"
+
+#: ui/app.slint:646
+msgctxt "MainWindow"
+msgid "Automatically check for updates"
+msgstr "自动检查更新"

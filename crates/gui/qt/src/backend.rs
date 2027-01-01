@@ -1,7 +1,11 @@
 use std::{
     cell::{Cell, RefCell},
-    path::Path,
-    sync::Arc,
+    path::{Path, PathBuf},
+    sync::{
+        Arc,
+        atomic::{AtomicI32, Ordering},
+    },
+    time::Duration,
 };
 
 use qtbridge::{QmlObject, qobject};
@@ -10,29 +14,127 @@ use zeedle_core::{audio, library as shared};
 
 use crate::{config, icons, library, tray};
 
+/// Frontend id used to pick this GUI's release asset on GitHub.
+const UPDATE_GUI_ID: &str = "qt";
+
+// Mirror of the update-state legend in the QML About page:
+// 0 idle, 1 checking, 2 up-to-date, 3 available, 4 downloading,
+// 5 downloaded, 6 failed.
+const UPDATE_IDLE: i32 = 0;
+const UPDATE_CHECKING: i32 = 1;
+const UPDATE_UP_TO_DATE: i32 = 2;
+const UPDATE_AVAILABLE: i32 = 3;
+const UPDATE_DOWNLOADING: i32 = 4;
+const UPDATE_DOWNLOADED: i32 = 5;
+const UPDATE_FAILED: i32 = 6;
+
+fn format_mb(bytes: u64) -> String {
+    format!("{:.1} MB", bytes as f64 / (1024.0 * 1024.0))
+}
+
 /// Single bridge between the reused Rust audio/library modules and QML.
-#[derive(Default)]
 pub struct Backend {
     tray: RefCell<Option<tray::Tray>>,
     tray_failed: Cell<bool>,
     songs: RefCell<Vec<shared::SongInfo>>,
     scan_id: Cell<u64>,
     selection: RefCell<zeedle_core::playback::PlaybackSelection<String>>,
+    // Self-update state (Windows only in the UI). The plain fields are
+    // exposed to QML through the `qproperty!`s below; every mutation
+    // happens on the Qt thread (slots or `invoke_mut` callbacks) and
+    // emits the matching notify signal.
+    update_state: i32,
+    update_version: String,
+    update_url: String,
+    update_progress: f32,
+    update_progress_text: String,
+    update_error: String,
+    check_for_updates_auto: bool,
+    last_update_check: i64,
+    skipped_update_version: String,
+    /// Whether the in-memory update fields above were synced from the
+    /// persisted config; while false, `save_config` adopts the values
+    /// QML sent instead of overwriting them with defaults.
+    update_config_loaded: bool,
+    available: Option<zeedle_core::update::ReleaseInfo>,
+    installer: Option<PathBuf>,
+    update_check_id: u64,
+}
+
+impl Default for Backend {
+    fn default() -> Self {
+        Self {
+            tray: RefCell::new(None),
+            tray_failed: Cell::new(false),
+            songs: RefCell::new(Vec::new()),
+            scan_id: Cell::new(0),
+            selection: RefCell::new(zeedle_core::playback::PlaybackSelection::default()),
+            update_state: UPDATE_IDLE,
+            update_version: String::new(),
+            update_url: String::new(),
+            update_progress: 0.0,
+            update_progress_text: String::new(),
+            update_error: String::new(),
+            check_for_updates_auto: true,
+            last_update_check: 0,
+            skipped_update_version: String::new(),
+            update_config_loaded: false,
+            available: None,
+            installer: None,
+            update_check_id: 0,
+        }
+    }
 }
 
 #[qobject(Singleton, ConvertToCamelCase)]
 impl Backend {
+    // -- update state (member properties; notify signals emitted by the
+    //    plain setters in the free `impl` below) ---------------------------
+    qproperty!("updateState", Member = update_state, Notify = update_state_changed);
+    qproperty!("updateVersion", Member = update_version, Notify = update_version_changed);
+    qproperty!("updateUrl", Member = update_url, Notify = update_url_changed);
+    qproperty!("updateProgress", Member = update_progress, Notify = update_progress_changed);
+    qproperty!(
+        "updateProgressText",
+        Member = update_progress_text,
+        Notify = update_progress_text_changed
+    );
+    qproperty!("updateError", Member = update_error, Notify = update_error_changed);
+    qproperty!(
+        "checkForUpdates",
+        Member = check_for_updates_auto,
+        Notify = check_for_updates_changed
+    );
+    qproperty!("lastUpdateCheck", Member = last_update_check, Notify = last_update_check_changed);
+    qproperty!(
+        "skippedUpdateVersion",
+        Member = skipped_update_version,
+        Notify = skipped_update_version_changed
+    );
+
     // -- configuration -----------------------------------------------------
     #[qslot]
-    fn load_config(&self) -> Value {
-        serde_json::to_value(config::Config::load()).unwrap_or_else(|_| json!({}))
+    fn load_config(&mut self) -> Value {
+        let config = config::Config::load();
+        self.sync_update_config(&config);
+        serde_json::to_value(&config).unwrap_or_else(|_| json!({}))
     }
 
     #[qslot]
-    fn save_config(&self, value: String) -> String {
-        let Ok(config) = serde_json::from_str::<config::Config>(&value) else {
+    fn save_config(&mut self, value: String) -> String {
+        let Ok(mut config) = serde_json::from_str::<config::Config>(&value) else {
             return "Invalid configuration".into();
         };
+        // The update fields are owned by the backend (check/skip mutate the
+        // in-memory copies and persist them immediately), so a QML save of
+        // the rest of the settings must not clobber them with stale values.
+        if self.update_config_loaded {
+            config.check_for_updates = self.check_for_updates_auto;
+            config.last_update_check = u64::try_from(self.last_update_check).unwrap_or(0);
+            config.skipped_update_version.clone_from(&self.skipped_update_version);
+        } else {
+            self.sync_update_config(&config);
+        }
         log::info!(
             "saving config state: song={:?}, progress={:.2}s",
             config.current_song_path,
@@ -264,6 +366,150 @@ impl Backend {
         serde_json::to_value(audio::snapshot()).unwrap_or_else(|_| json!({}))
     }
 
+    // -- self-update (Windows only; the card is hidden elsewhere) ----------
+    /// Throttled automatic check at startup, once QML has loaded the config.
+    #[qslot]
+    fn maybe_auto_check(&mut self) {
+        #[cfg(windows)]
+        if self.check_for_updates_auto
+            && zeedle_core::update::should_auto_check(
+                zeedle_core::update::now_unix(),
+                u64::try_from(self.last_update_check).unwrap_or(0),
+            )
+        {
+            self.set_update_state(UPDATE_CHECKING);
+            self.spawn_update_check(false);
+        }
+        #[cfg(not(windows))]
+        let _ = self;
+    }
+
+    /// Manual check from the About page's "Check for updates" button.
+    #[qslot]
+    fn check_for_updates(&mut self) {
+        #[cfg(windows)]
+        {
+            self.set_update_state(UPDATE_CHECKING);
+            self.set_update_error(String::new());
+            self.spawn_update_check(true);
+        }
+        #[cfg(not(windows))]
+        let _ = self;
+    }
+
+    #[qslot]
+    fn download_update(&mut self) {
+        let Some(info) = self.available.clone() else {
+            return;
+        };
+        #[cfg(windows)]
+        {
+            let dest = zeedle_core::update::download_path_for(&info);
+            self.set_update_state(UPDATE_DOWNLOADING);
+            self.set_update_progress(0.0);
+            self.set_update_progress_text(format!("0.0 MB / {}", format_mb(info.asset_size)));
+            self.set_update_error(String::new());
+            let handle = Arc::new(self.get_thread_handle());
+            let last_percent = Arc::new(AtomicI32::new(-1));
+            std::thread::spawn(move || {
+                let progress_handle = Arc::clone(&handle);
+                let last_percent = Arc::clone(&last_percent);
+                let result = zeedle_core::update::download_update(
+                    &info,
+                    &dest,
+                    move |downloaded: u64, total: u64| {
+                        let percent = downloaded
+                            .saturating_mul(100)
+                            .checked_div(total)
+                            .and_then(|value| i32::try_from(value).ok())
+                            .unwrap_or(0);
+                        if last_percent.swap(percent, Ordering::SeqCst) == percent {
+                            return;
+                        }
+                        let text = format!(
+                            "{} / {} ({}%)",
+                            format_mb(downloaded),
+                            format_mb(total),
+                            percent.max(0)
+                        );
+                        let progress_handle = Arc::clone(&progress_handle);
+                        progress_handle.invoke_mut(move |backend| {
+                            backend.set_update_progress(percent.max(0) as f32);
+                            backend.set_update_progress_text(text);
+                        });
+                    },
+                );
+                handle.invoke_mut(move |backend| match result {
+                    Ok(path) => {
+                        backend.installer = Some(path);
+                        backend.set_update_progress(100.0);
+                        backend.set_update_state(UPDATE_DOWNLOADED);
+                    }
+                    Err(error) => {
+                        backend.set_update_state(UPDATE_FAILED);
+                        backend.set_update_error(error.to_string());
+                    }
+                });
+            });
+        }
+        #[cfg(not(windows))]
+        let _ = info;
+    }
+
+    /// Save, stop audio, launch the installer, then ask QML to quit for real
+    /// (through the `install_launched` signal, like the tray's Exit) so the
+    /// close-to-tray interception in `onClosing` is bypassed.
+    #[qslot]
+    fn install_update(&mut self) {
+        let Some(path) = self.installer.clone() else {
+            return;
+        };
+        self.persist_update_fields();
+        audio::stop();
+        #[cfg(windows)]
+        let result = zeedle_core::update::launch_installer(&path);
+        #[cfg(not(windows))]
+        let result = Err(zeedle_core::update::UpdateError::UnsupportedPlatform);
+        match result {
+            Ok(()) => {
+                log::info!("installer launched, quitting so it can replace the app");
+                self.install_launched();
+            }
+            Err(error) => {
+                self.set_update_state(UPDATE_FAILED);
+                self.set_update_error(error.to_string());
+            }
+        }
+    }
+
+    #[qslot]
+    fn skip_update(&mut self) {
+        let version = self.update_version.clone();
+        self.set_skipped_update_version(version);
+        self.set_update_state(UPDATE_IDLE);
+        self.persist_update_fields();
+    }
+
+    #[qslot]
+    fn set_check_for_updates(&mut self, enabled: bool) {
+        let changed = self.check_for_updates_auto != enabled;
+        self.check_for_updates_auto = enabled;
+        self.check_for_updates_changed();
+        if !changed {
+            return;
+        }
+        self.update_config_loaded = true;
+        self.persist_update_fields();
+        log::info!("automatic update checks {enabled}");
+        // Turning the switch on is an explicit request: check now.
+        #[cfg(windows)]
+        if enabled {
+            self.set_update_state(UPDATE_CHECKING);
+            self.set_update_error(String::new());
+            self.spawn_update_check(true);
+        }
+    }
+
     // -- system tray -------------------------------------------------------
     /// Creates the tray icon once; returns whether it is available.
     ///
@@ -345,11 +591,182 @@ impl Backend {
 
     #[qsignal]
     fn error(&mut self, message: String);
+
+    #[qsignal]
+    fn update_state_changed(&mut self);
+
+    #[qsignal]
+    fn update_version_changed(&mut self);
+
+    #[qsignal]
+    fn update_url_changed(&mut self);
+
+    #[qsignal]
+    fn update_progress_changed(&mut self);
+
+    #[qsignal]
+    fn update_progress_text_changed(&mut self);
+
+    #[qsignal]
+    fn update_error_changed(&mut self);
+
+    #[qsignal]
+    fn check_for_updates_changed(&mut self);
+
+    #[qsignal]
+    fn last_update_check_changed(&mut self);
+
+    #[qsignal]
+    fn skipped_update_version_changed(&mut self);
+
+    /// Installer launched; QML mirrors the tray Exit (`quitting = true`,
+    /// save, `Qt.quit()`) so close-to-tray cannot intercept the quit.
+    #[qsignal]
+    fn install_launched(&mut self);
 }
 
 impl Backend {
     /// Runs on the Qt thread with the tray's menu or icon command.
     fn on_tray_command(&mut self, command: tray::TrayCommand) {
         self.tray_command(command.as_str().to_owned());
+    }
+
+    // -- self-update helpers (Qt thread only) ------------------------------
+    fn set_update_state(&mut self, state: i32) {
+        self.update_state = state;
+        self.update_state_changed();
+    }
+
+    fn set_update_version(&mut self, version: String) {
+        self.update_version = version;
+        self.update_version_changed();
+    }
+
+    fn set_update_url(&mut self, url: String) {
+        self.update_url = url;
+        self.update_url_changed();
+    }
+
+    fn set_update_progress(&mut self, progress: f32) {
+        self.update_progress = progress;
+        self.update_progress_changed();
+    }
+
+    fn set_update_progress_text(&mut self, text: String) {
+        self.update_progress_text = text;
+        self.update_progress_text_changed();
+    }
+
+    fn set_update_error(&mut self, error: String) {
+        self.update_error = error;
+        self.update_error_changed();
+    }
+
+    fn set_last_update_check(&mut self, checked: i64) {
+        self.last_update_check = checked;
+        self.last_update_check_changed();
+    }
+
+    fn set_skipped_update_version(&mut self, version: String) {
+        self.skipped_update_version = version;
+        self.skipped_update_version_changed();
+    }
+
+    /// Adopt the update fields from a loaded/saved config as the in-memory
+    /// source of truth.
+    fn sync_update_config(&mut self, config: &config::Config) {
+        self.check_for_updates_auto = config.check_for_updates;
+        self.check_for_updates_changed();
+        self.set_last_update_check(i64::try_from(config.last_update_check).unwrap_or(i64::MAX));
+        self.set_skipped_update_version(config.skipped_update_version.clone());
+        self.update_config_loaded = true;
+    }
+
+    /// Persist just the update fields, leaving every other field at its
+    /// latest value (the QML-owned settings may be newer than any snapshot
+    /// this backend could hold).
+    fn persist_update_fields(&self) {
+        let mut config = config::Config::load();
+        config.check_for_updates = self.check_for_updates_auto;
+        config.last_update_check = u64::try_from(self.last_update_check).unwrap_or(0);
+        config.skipped_update_version.clone_from(&self.skipped_update_version);
+        if let Err(error) = config.save() {
+            log::error!("failed to save update settings: {error}");
+        }
+    }
+
+    /// Blocking check on a worker thread; the result returns through
+    /// `invoke_mut` like the library scan, never touching QObjects off the
+    /// Qt thread. Automatic checks sleep ~3s first so startup is settled.
+    fn spawn_update_check(&mut self, manual: bool) {
+        #[cfg(not(windows))]
+        let _ = manual;
+        #[cfg(windows)]
+        {
+            self.update_check_id = self.update_check_id.wrapping_add(1);
+            let id = self.update_check_id;
+            let handle = self.get_thread_handle();
+            std::thread::spawn(move || {
+                if !manual {
+                    std::thread::sleep(Duration::from_millis(3000));
+                }
+                let result =
+                    zeedle_core::update::check_for_update(UPDATE_GUI_ID, env!("CARGO_PKG_VERSION"));
+                handle.invoke_mut(move |backend| backend.finish_update_check(result, manual, id));
+            });
+        }
+    }
+
+    fn finish_update_check(
+        &mut self,
+        result: Result<zeedle_core::update::UpdateOutcome, zeedle_core::update::UpdateError>,
+        manual: bool,
+        id: u64,
+    ) {
+        use zeedle_core::update::UpdateOutcome;
+
+        if self.update_check_id != id {
+            return;
+        }
+        let now = zeedle_core::update::now_unix();
+        self.set_last_update_check(i64::try_from(now).unwrap_or(i64::MAX));
+        self.persist_update_fields();
+        self.set_update_error(String::new());
+        match result {
+            Ok(UpdateOutcome::UpToDate) => {
+                self.set_update_state(if manual {
+                    UPDATE_UP_TO_DATE
+                } else {
+                    UPDATE_IDLE
+                });
+            }
+            Ok(UpdateOutcome::Available(info)) => {
+                // Automatic checks respect a skipped version; a manual check
+                // is an explicit request and always surfaces the update.
+                let skipped = !manual
+                    && !self.skipped_update_version.is_empty()
+                    && self.skipped_update_version == info.version;
+                self.set_update_version(info.version.clone());
+                self.set_update_url(info.html_url.clone());
+                self.available = Some(info.clone());
+                self.set_update_state(if skipped {
+                    UPDATE_IDLE
+                } else {
+                    UPDATE_AVAILABLE
+                });
+                if skipped {
+                    log::info!("update {} available but skipped by the user", info.version);
+                }
+            }
+            Err(error) => {
+                if manual {
+                    self.set_update_state(UPDATE_FAILED);
+                    self.set_update_error(error.to_string());
+                } else {
+                    self.set_update_state(UPDATE_IDLE);
+                    log::warn!("automatic update check failed: {error}");
+                }
+            }
+        }
     }
 }

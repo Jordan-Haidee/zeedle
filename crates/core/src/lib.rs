@@ -5,6 +5,7 @@ pub mod logger;
 pub mod metadata;
 pub mod playback;
 pub mod spectrum;
+pub mod update;
 
 /// Match the AppUserModelID on the installed Windows shortcuts before creating windows.
 pub fn set_app_identity(id: &str) {

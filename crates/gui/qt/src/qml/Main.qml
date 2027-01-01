@@ -88,6 +88,7 @@ ApplicationWindow {
     property bool showSpectrum: true
     property bool followSystem: true
     property bool closeToTray: false
+    property bool autoCheckUpdates: true
     property bool trayAvailable: false
     property bool quitting: false
     property bool loading: false
@@ -165,7 +166,13 @@ ApplicationWindow {
             current_page: page,
             sidebar_expanded: expanded,
             gallery_viewport_y: galleryViewportY,
-            close_to_tray: closeToTray
+            close_to_tray: closeToTray,
+            // Backend.checkForUpdates is the manual-check slot in QML, so
+            // the switch's mirrored window property carries the value here;
+            // the backend's in-memory copy is authoritative regardless.
+            check_for_updates: autoCheckUpdates,
+            last_update_check: Backend.lastUpdateCheck,
+            skipped_update_version: Backend.skippedUpdateVersion
         }
         var error = Backend.saveConfig(JSON.stringify(value))
         if (error) errorText = error
@@ -233,6 +240,7 @@ ApplicationWindow {
         volume = cfg.volume === undefined ? 1 : cfg.volume
         showSpectrum = cfg.show_spectrum !== false
         closeToTray = !!cfg.close_to_tray
+        autoCheckUpdates = cfg.check_for_updates !== false
         sortField = cfg.sort_key === "BySinger" ? "singer" : cfg.sort_key === "ByDuration" ? "duration_secs" : "song_name"
         ascending = cfg.sort_ascending !== false
         mode = cfg.play_mode === "Recursive" ? "repeat" : cfg.play_mode === "Random" ? "random" : "order"
@@ -367,6 +375,13 @@ ApplicationWindow {
                 saveConfig()
                 Qt.quit()
             }
+        }
+        function onInstallLaunched() {
+            // Same real quit as the tray's Exit: `quitting` keeps the
+            // close-to-tray interception in onClosing from hiding instead.
+            win.quitting = true
+            saveConfig()
+            Qt.quit()
         }
     }
 
@@ -569,6 +584,35 @@ ApplicationWindow {
             visible: checked
         }
         MouseArea { anchors.fill: parent; onClicked: parent.checked = !parent.checked }
+    }
+
+    component UiButton : Rectangle {
+        id: buttonRoot
+        property string text: ""
+        property bool primary: false
+        signal clicked
+        implicitWidth: buttonLabel.implicitWidth + 24
+        implicitHeight: 32
+        radius: 6
+        color: buttonArea.pressed ? ui.pressed
+            : (buttonArea.containsMouse ? ui.hover : (primary ? ui.primary : ui.button))
+        border.color: primary ? ui.primary : ui.inputBorder
+        border.width: 1
+        Text {
+            id: buttonLabel
+            anchors.centerIn: parent
+            text: buttonRoot.text
+            color: buttonRoot.primary ? ui.primaryText : ui.foreground
+            font.family: "Microsoft YaHei UI"
+            font.pixelSize: 14
+        }
+        MouseArea {
+            id: buttonArea
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: buttonRoot.clicked()
+        }
     }
 
     // ---------- frame ----------
@@ -1244,102 +1288,248 @@ ApplicationWindow {
                         Item {
                             anchors.fill: parent
                             visible: win.page === 4
-                            Column {
-                                anchors.centerIn: parent
-                                spacing: 14
-                                Image {
-                                    anchors.horizontalCenter: parent.horizontalCenter
-                                    width: 120; height: 120
-                                    source: Backend.defaultCover()
-                                    fillMode: Image.PreserveAspectFit
-                                }
-                                Text {
-                                    anchors.horizontalCenter: parent.horizontalCenter
-                                    text: "Zeedle Qt"
-                                    color: ui.foreground
-                                    font.family: "Microsoft YaHei UI"
-                                    font.pixelSize: 20
-                                    font.bold: true
-                                    horizontalAlignment: Text.AlignHCenter
-                                }
-                                Text {
-                                    anchors.horizontalCenter: parent.horizontalCenter
-                                    text: tr("Music at the speed of a blink, designed for pure simplicity")
-                                    color: ui.secondary
-                                    font.family: "Microsoft YaHei UI"
-                                    font.pixelSize: 14
-                                    horizontalAlignment: Text.AlignHCenter
-                                    wrapMode: Text.Wrap
-                                    width: 400
-                                }
-                                Row {
-                                    anchors.horizontalCenter: parent.horizontalCenter
-                                    spacing: 4
-                                    Text { anchors.verticalCenter: parent.verticalCenter; text: tr("Built by"); color: ui.foreground; font.family: "Microsoft YaHei UI"; font.pixelSize: 14 }
+                            ScrollView {
+                                anchors.fill: parent
+                                contentWidth: width
+                                contentHeight: aboutColumn.height + 48
+                                ColumnLayout {
+                                    id: aboutColumn
+                                    x: Math.max(24, (parent.width - Math.min(440, parent.width - 48)) / 2)
+                                    y: 24
+                                    width: Math.min(440, parent.width - 48)
+                                    spacing: 12
+                                    Image {
+                                        Layout.alignment: Qt.AlignHCenter
+                                        Layout.preferredWidth: 64
+                                        Layout.preferredHeight: 64
+                                        source: Backend.defaultCover()
+                                        fillMode: Image.PreserveAspectFit
+                                    }
                                     Text {
-                                        id: rodioCredit
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        text: "Rodio"
-                                        color: ui.primary
+                                        Layout.alignment: Qt.AlignHCenter
+                                        Layout.fillWidth: true
+                                        text: "Zeedle Qt"
+                                        color: ui.foreground
+                                        font.family: "Microsoft YaHei UI"
+                                        font.pixelSize: 20
+                                        font.bold: true
+                                        horizontalAlignment: Text.AlignHCenter
+                                    }
+                                    Text {
+                                        Layout.alignment: Qt.AlignHCenter
+                                        Layout.fillWidth: true
+                                        text: "Version " + win.appVersion
+                                        color: ui.muted
+                                        font.family: "Microsoft YaHei UI"
+                                        font.pixelSize: 13
+                                        horizontalAlignment: Text.AlignHCenter
+                                    }
+                                    Text {
+                                        Layout.alignment: Qt.AlignHCenter
+                                        Layout.fillWidth: true
+                                        text: tr("Music at the speed of a blink, designed for pure simplicity")
+                                        color: ui.secondary
                                         font.family: "Microsoft YaHei UI"
                                         font.pixelSize: 14
-                                        font.underline: rodioLink.containsMouse
-                                        MouseArea {
-                                            id: rodioLink
-                                            anchors.fill: parent
-                                            hoverEnabled: true
-                                            cursorShape: Qt.PointingHandCursor
-                                            onClicked: errorText = Backend.openUrl("https://github.com/RustAudio/rodio")
-                                        }
+                                        horizontalAlignment: Text.AlignHCenter
+                                        wrapMode: Text.Wrap
                                     }
-                                    Text { anchors.verticalCenter: parent.verticalCenter; text: tr("and"); color: ui.foreground; font.family: "Microsoft YaHei UI"; font.pixelSize: 14 }
-                                    Text {
-                                        id: qtBridgeCredit
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        text: "Qt Bridge for Rust"
-                                        color: ui.primary
-                                        font.family: "Microsoft YaHei UI"
-                                        font.pixelSize: 14
-                                        font.underline: qtBridgeLink.containsMouse
-                                        MouseArea {
-                                            id: qtBridgeLink
-                                            anchors.fill: parent
-                                            hoverEnabled: true
-                                            cursorShape: Qt.PointingHandCursor
-                                            onClicked: errorText = Backend.openUrl("https://github.com/qt/qtbridge-rust")
-                                        }
-                                    }
-                                }
-                                Column {
-                                    anchors.horizontalCenter: parent.horizontalCenter
-                                    spacing: 6
                                     Row {
-                                        anchors.horizontalCenter: parent.horizontalCenter
+                                        Layout.alignment: Qt.AlignHCenter
+                                        spacing: 4
+                                        Text { anchors.verticalCenter: parent.verticalCenter; text: tr("Built by"); color: ui.foreground; font.family: "Microsoft YaHei UI"; font.pixelSize: 14 }
+                                        Text {
+                                            id: rodioCredit
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            text: "Rodio"
+                                            color: ui.primary
+                                            font.family: "Microsoft YaHei UI"
+                                            font.pixelSize: 14
+                                            font.underline: rodioLink.containsMouse
+                                            MouseArea {
+                                                id: rodioLink
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: errorText = Backend.openUrl("https://github.com/RustAudio/rodio")
+                                            }
+                                        }
+                                        Text { anchors.verticalCenter: parent.verticalCenter; text: tr("and"); color: ui.foreground; font.family: "Microsoft YaHei UI"; font.pixelSize: 14 }
+                                        Text {
+                                            id: qtBridgeCredit
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            text: "Qt Bridge for Rust"
+                                            color: ui.primary
+                                            font.family: "Microsoft YaHei UI"
+                                            font.pixelSize: 14
+                                            font.underline: qtBridgeLink.containsMouse
+                                            MouseArea {
+                                                id: qtBridgeLink
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: errorText = Backend.openUrl("https://github.com/qt/qtbridge-rust")
+                                            }
+                                        }
+                                    }
+                                    Row {
+                                        Layout.alignment: Qt.AlignHCenter
                                         spacing: 4
                                         Text { text: tr("Author:"); color: ui.secondary; font.family: "Microsoft YaHei UI"; font.pixelSize: 14 }
                                         Text { text: "Jordan Haidee"; color: ui.foreground; font.family: "Microsoft YaHei UI"; font.pixelSize: 14 }
                                     }
-                                    Row {
-                                        anchors.horizontalCenter: parent.horizontalCenter
-                                        spacing: 4
-                                        Text { text: tr("Version:"); color: ui.secondary; font.family: "Microsoft YaHei UI"; font.pixelSize: 14 }
-                                        Text { text: win.appVersion; color: ui.foreground; font.family: "Microsoft YaHei UI"; font.pixelSize: 14 }
+                                    Text {
+                                        id: githubCredit
+                                        Layout.alignment: Qt.AlignHCenter
+                                        text: "Github"
+                                        color: ui.primary
+                                        font.family: "Microsoft YaHei UI"
+                                        font.pixelSize: 14
+                                        font.underline: githubLink.containsMouse
+                                        MouseArea {
+                                            id: githubLink
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: errorText = Backend.openUrl("https://github.com/Jordan-Haidee/Zeedle")
+                                        }
                                     }
-                                }
-                                Text {
-                                    id: githubCredit
-                                    anchors.horizontalCenter: parent.horizontalCenter
-                                    text: "Github"
-                                    color: ui.primary
-                                    font.family: "Microsoft YaHei UI"
-                                    font.pixelSize: 14
-                                    font.underline: githubLink.containsMouse
-                                    MouseArea {
-                                        id: githubLink
-                                        anchors.fill: parent
-                                        hoverEnabled: true
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: errorText = Backend.openUrl("https://github.com/Jordan-Haidee/Zeedle")
+
+                                    // Self-update card (Windows only).
+                                    Rectangle {
+                                        visible: Qt.platform.os === "windows"
+                                        Layout.fillWidth: true
+                                        Layout.topMargin: 8
+                                        implicitHeight: updatesColumn.implicitHeight + 28
+                                        radius: 12
+                                        color: ui.panel
+                                        border.color: ui.border
+                                        border.width: 1
+                                        ColumnLayout {
+                                            id: updatesColumn
+                                            anchors.fill: parent
+                                            anchors.margins: 14
+                                            spacing: 10
+                                            Text {
+                                                text: tr("Updates")
+                                                color: ui.muted
+                                                font.family: "Microsoft YaHei UI"
+                                                font.pixelSize: 12
+                                                font.bold: true
+                                            }
+                                            Rectangle {
+                                                Layout.fillWidth: true
+                                                height: 1
+                                                color: ui.divider
+                                            }
+                                            Text {
+                                                Layout.fillWidth: true
+                                                text: Backend.updateState === 1 ? tr("Checking for updates...")
+                                                    : Backend.updateState === 2 ? tr("You're up to date.")
+                                                    : Backend.updateState === 3 ? tr("Version {version} is available for download.").replace("{version}", Backend.updateVersion)
+                                                    : Backend.updateState === 4 ? tr("Downloading update...")
+                                                    : Backend.updateState === 5 ? tr("Update downloaded and ready to install.")
+                                                    : Backend.updateState === 6 ? tr("Update check failed.")
+                                                    : tr("Check for the latest version of Zeedle.")
+                                                color: ui.secondary
+                                                font.family: "Microsoft YaHei UI"
+                                                font.pixelSize: 13
+                                                horizontalAlignment: Text.AlignHCenter
+                                                wrapMode: Text.Wrap
+                                            }
+                                            Text {
+                                                visible: Backend.updateState === 6 && Backend.updateError !== ""
+                                                Layout.fillWidth: true
+                                                text: Backend.updateError
+                                                color: ui.muted
+                                                font.family: "Microsoft YaHei UI"
+                                                font.pixelSize: 12
+                                                horizontalAlignment: Text.AlignHCenter
+                                                wrapMode: Text.Wrap
+                                            }
+                                            ColumnLayout {
+                                                visible: Backend.updateState === 4
+                                                Layout.fillWidth: true
+                                                spacing: 6
+                                                ProgressBar {
+                                                    Layout.fillWidth: true
+                                                    Layout.preferredHeight: 6
+                                                    from: 0
+                                                    to: 100
+                                                    value: Backend.updateProgress
+                                                    background: Rectangle {
+                                                        radius: 3
+                                                        color: ui.track
+                                                        implicitHeight: 6
+                                                    }
+                                                    contentItem: Rectangle {
+                                                        radius: 3
+                                                        color: ui.primary
+                                                    }
+                                                }
+                                                Text {
+                                                    Layout.alignment: Qt.AlignHCenter
+                                                    text: Backend.updateProgressText
+                                                    color: ui.muted
+                                                    font.family: "Microsoft YaHei UI"
+                                                    font.pixelSize: 12
+                                                }
+                                            }
+                                            RowLayout {
+                                                Layout.alignment: Qt.AlignHCenter
+                                                spacing: 8
+                                                UiButton {
+                                                    visible: Backend.updateState === 3
+                                                    text: tr("Download update")
+                                                    primary: true
+                                                    onClicked: Backend.downloadUpdate()
+                                                }
+                                                UiButton {
+                                                    visible: Backend.updateState === 3
+                                                    text: tr("Release notes")
+                                                    onClicked: Qt.openUrlExternally(Backend.updateUrl)
+                                                }
+                                                UiButton {
+                                                    visible: Backend.updateState === 5
+                                                    text: tr("Install update")
+                                                    primary: true
+                                                    onClicked: Backend.installUpdate()
+                                                }
+                                            }
+                                            RowLayout {
+                                                Layout.alignment: Qt.AlignHCenter
+                                                spacing: 8
+                                                UiButton {
+                                                    visible: Backend.updateState !== 1 && Backend.updateState !== 4
+                                                    text: tr("Check for updates")
+                                                    onClicked: Backend.checkForUpdates()
+                                                }
+                                                UiButton {
+                                                    visible: Backend.updateState === 3
+                                                    text: tr("Skip this version")
+                                                    onClicked: Backend.skipUpdate()
+                                                }
+                                            }
+                                            RowLayout {
+                                                Layout.alignment: Qt.AlignHCenter
+                                                spacing: 10
+                                                CheckBox2 {
+                                                    Layout.alignment: Qt.AlignVCenter
+                                                    checked: autoCheckUpdates
+                                                    onCheckedChanged: {
+                                                        autoCheckUpdates = checked
+                                                        Backend.setCheckForUpdates(checked)
+                                                    }
+                                                }
+                                                Text {
+                                                    Layout.alignment: Qt.AlignVCenter
+                                                    text: tr("Automatically check for updates")
+                                                    color: ui.foreground
+                                                    font.family: "Microsoft YaHei UI"
+                                                    font.pixelSize: 14
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -2499,6 +2689,7 @@ ApplicationWindow {
             initFromConfig()
             win.visible = true
             trayAvailable = Backend.startTray(tr("Show window"), tr("Rescan songs"), tr("Exit"))
+            Backend.maybeAutoCheck()
         }
     }
     onClosing: function(close) {
