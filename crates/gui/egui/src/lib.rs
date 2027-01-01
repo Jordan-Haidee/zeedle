@@ -765,22 +765,34 @@ pub fn native_options() -> eframe::NativeOptions {
     }
 }
 
+fn create_player(
+    cc: &eframe::CreationContext<'_>,
+) -> Result<Box<dyn eframe::App>, Box<dyn std::error::Error + Send + Sync>> {
+    theme::install_fonts(&cc.egui_ctx);
+    let player = Player::boot(cc.egui_ctx.clone());
+    theme::apply_style(&cc.egui_ctx, theme::colors(player.config.light_ui));
+    Ok(Box::new(player))
+}
+
 pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     zeedle_core::logger::init_default_logger(None);
     zeedle_core::set_app_identity("dev.zeedle.egui");
     let instance = single_instance::SingleInstance::new("Zeedle egui")?;
     if instance.is_single() {
-        let options = native_options();
-        eframe::run_native(
-            "Zeedle egui",
-            options,
-            Box::new(|cc| {
-                theme::install_fonts(&cc.egui_ctx);
-                let player = Player::boot(cc.egui_ctx.clone());
-                theme::apply_style(&cc.egui_ctx, theme::colors(player.config.light_ui));
-                Ok(Box::new(player))
-            }),
-        )?;
+        // The transparent Glow window needs an alpha-capable GL context,
+        // which software-rendered CI runners (and some VMs) cannot
+        // create; retry opaque there instead of failing to start.
+        let glow = eframe::run_native("Zeedle egui", native_options(), Box::new(create_player));
+        match glow {
+            Ok(()) => return Ok(()),
+            Err(error) => {
+                log::error!("transparent glow window unavailable ({error}); retrying opaque");
+                eprintln!("transparent glow window unavailable ({error}); retrying opaque");
+                let mut options = native_options();
+                options.viewport = options.viewport.with_transparent(false);
+                eframe::run_native("Zeedle egui", options, Box::new(create_player))?;
+            }
+        }
     }
     Ok(())
 }

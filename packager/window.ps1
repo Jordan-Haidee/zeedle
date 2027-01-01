@@ -46,24 +46,43 @@ public static class ZeedleWindowProbe {
 }
 '@
 
-$process = Start-Process -FilePath $exe -WorkingDirectory $env:TEMP -PassThru
+$outLog = Join-Path $env:TEMP 'zeedle-window-stdout.log'
+$errLog = Join-Path $env:TEMP 'zeedle-window-stderr.log'
+$process = Start-Process -FilePath $exe -WorkingDirectory $env:TEMP -RedirectStandardOutput $outLog -RedirectStandardError $errLog -PassThru
+function Show-AppOutput {
+    foreach ($log in $outLog, $errLog) {
+        if (Test-Path $log) {
+            $tail = Get-Content $log -Tail 20 -ErrorAction SilentlyContinue
+            if ($tail) { Write-Output "--- $log ---"; Write-Output $tail }
+        }
+    }
+}
 try {
     $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
     $window = [IntPtr]::Zero
     while ([DateTime]::UtcNow -lt $deadline) {
         $process.Refresh()
-        if ($process.HasExited) { throw "Zeedle exited before showing a window (exit $($process.ExitCode))" }
+        if ($process.HasExited) {
+            Show-AppOutput
+            throw "Zeedle exited before showing a window (exit $($process.ExitCode))"
+        }
         $window = [ZeedleWindowProbe]::FindVisibleWindow([uint32]$process.Id)
         if ($window -ne [IntPtr]::Zero) { break }
         Start-Sleep -Milliseconds 250
     }
-    if ($window -eq [IntPtr]::Zero) { throw "No visible Zeedle window appeared within $TimeoutSeconds seconds" }
+    if ($window -eq [IntPtr]::Zero) {
+        Show-AppOutput
+        throw "No visible Zeedle window appeared within $TimeoutSeconds seconds"
+    }
     $bounds = [ZeedleWindowProbe]::Bounds($window)
     $width = $bounds.Right - $bounds.Left
     $height = $bounds.Bottom - $bounds.Top
     if ($width -lt 850 -or $height -lt 500) { throw "Window is too small: ${width}x${height}" }
     Start-Sleep -Seconds 3
-    if ($process.HasExited) { throw "App exited during startup" }
+    if ($process.HasExited) {
+        Show-AppOutput
+        throw "App exited during startup"
+    }
     Write-Output "PASS visible Zeedle window: ${width}x${height}"
 }
 finally {
