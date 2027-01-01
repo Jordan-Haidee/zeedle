@@ -21,6 +21,7 @@ pub struct Dialog {
     pub cover: PathBuf,
     pub lyrics: PathBuf,
     pub cover_preview: Option<Handle>,
+    pub lyrics_preview: String,
     pub busy: bool,
     pub error: String,
 }
@@ -84,6 +85,9 @@ impl Player {
                     if d.cover.as_os_str().is_empty() {
                         d.cover_preview.clone_from(&info.cover);
                     }
+                    if d.lyrics_preview.is_empty() {
+                        d.lyrics_preview.clone_from(&info.lyrics_preview);
+                    }
                 }
             }
             Action::Field(i, value) => match i {
@@ -122,6 +126,7 @@ impl Player {
                         d.cover_preview = Some(Handle::from_path(&path));
                         d.cover = path;
                     } else {
+                        d.lyrics_preview = std::fs::read_to_string(&path).unwrap_or_default();
                         d.lyrics = path;
                     }
                 }

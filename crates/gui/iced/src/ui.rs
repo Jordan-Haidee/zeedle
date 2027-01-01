@@ -1486,99 +1486,315 @@ impl Player {
             use iced::widget::opaque;
 
             use super::editor::{Action, Kind};
-            let action = |label, msg| {
-                button(text(self.tr(label)).size(14))
-                    .style(flat(c, true))
-                    .on_press_maybe((!dialog.busy).then_some(M::Dialog(msg)))
-            };
-            let mut panel = column![text(&dialog.title).font(BOLD)].spacing(12);
-            match dialog.kind {
-                Kind::Menu => {
-                    panel = panel
-                        .push(action("Edit metadata…", Action::Edit))
-                        .push(action("Delete song…", Action::Delete));
-                }
-                Kind::Delete => {
-                    panel = panel.push(text(self.tr("Delete this song?"))).push(
-                        text(self.tr("The audio file will be removed from your device.")).size(14),
+            if dialog.kind == Kind::Edit {
+                let art: View<'_> = dialog.cover_preview.as_ref().map_or_else(
+                    || cover(100.),
+                    |h| {
+                        image(h.clone())
+                            .width(100)
+                            .height(100)
+                            .content_fit(ContentFit::Cover)
+                            .into()
+                    },
+                );
+                let cover_preview: View<'_> = container(art).width(100).height(100).into();
+                let preview_text = if dialog.lyrics_preview.is_empty() {
+                    self.tr("No embedded lyrics").to_owned()
+                } else {
+                    dialog.lyrics_preview.clone()
+                };
+                let mut lyric_lines = column![].spacing(2).width(Fill);
+                for line in preview_text.split('\n') {
+                    lyric_lines = lyric_lines.push(
+                        text(line.to_owned()).size(11).color(c.fg).wrapping(text::Wrapping::None),
                     );
                 }
-                Kind::Edit => {
-                    panel = column![text(self.tr("Edit song metadata")).font(BOLD)].spacing(8);
-                    for (i, (label, value)) in [
-                        ("Song title", &dialog.title),
-                        ("Artist", &dialog.artist),
-                        ("Album", &dialog.album),
+                let lyrics_preview: View<'_> =
+                    container(scrollable(lyric_lines).height(Fill).width(Fill))
+                        .width(Fill)
+                        .height(100)
+                        .padding(8)
+                        .clip(true)
+                        .style(move |_| container::Style {
+                            background: Some(c.raised.into()),
+                            border: border::rounded(4),
+                            ..Default::default()
+                        })
+                        .into();
+                let cover_hint = if dialog.cover.as_os_str().is_empty() {
+                    self.tr("Existing cover will be kept").to_owned()
+                } else {
+                    dialog
+                        .cover
+                        .file_name()
+                        .map_or_else(String::new, |n| n.to_string_lossy().into_owned())
+                };
+                let lyrics_hint = if dialog.lyrics.as_os_str().is_empty() {
+                    self.tr("Existing lyrics will be kept").to_owned()
+                } else {
+                    dialog
+                        .lyrics
+                        .file_name()
+                        .map_or_else(String::new, |n| n.to_string_lossy().into_owned())
+                };
+                let cover_panel = edit_attachment(
+                    self.tr("Album cover"),
+                    cover_preview,
+                    self.tr("Select cover image"),
+                    cover_hint,
+                    true,
+                    !dialog.busy,
+                    c,
+                );
+                let lyrics_panel = edit_attachment(
+                    self.tr("Lyrics"),
+                    lyrics_preview,
+                    self.tr("Select LRC file"),
+                    lyrics_hint,
+                    false,
+                    !dialog.busy,
+                    c,
+                );
+                let mut edit = column![
+                    text(self.tr("Edit song metadata")).size(18).font(SEMIBOLD).color(c.fg),
+                    edit_field(self.tr("Song title"), &dialog.title, 0, c),
+                    row![
+                        edit_field(self.tr("Artist"), &dialog.artist, 1, c),
+                        edit_field(self.tr("Album"), &dialog.album, 2, c)
                     ]
-                    .into_iter()
-                    .enumerate()
-                    {
-                        panel = panel.push(
-                            row![
-                                text(self.tr(label)).size(14).width(112),
-                                text_input("", value)
-                                    .style(input_style(c))
-                                    .on_input(move |v| M::Dialog(Action::Field(i, v)))
-                            ]
-                            .align_y(Center),
+                    .spacing(12)
+                    .width(Fill),
+                    row![cover_panel, lyrics_panel].spacing(10).width(Fill)
+                ]
+                .spacing(7.5)
+                .width(Fill)
+                .height(Fill);
+                if !dialog.error.is_empty() {
+                    edit = edit.push(text(&dialog.error).size(11).color(color!(0xef7378)));
+                }
+                edit = edit.push(Space::new().height(Fill));
+                edit = edit.push(container(Space::new()).width(Fill).height(1).style(move |_| {
+                    container::Style {
+                        background: Some(c.divider.into()),
+                        ..Default::default()
+                    }
+                }));
+                edit = edit.push(
+                    row![
+                        Space::new().width(Fill),
+                        edit_dialog_button(
+                            self.tr("Cancel"),
+                            M::Dialog(Action::Cancel),
+                            false,
+                            !dialog.busy,
+                            c
+                        ),
+                        edit_dialog_button(
+                            if dialog.busy {
+                                self.tr("Saving…")
+                            } else {
+                                self.tr("Save")
+                            },
+                            M::Dialog(Action::Confirm),
+                            true,
+                            !dialog.busy,
+                            c
+                        )
+                    ]
+                    .spacing(8)
+                    .width(Fill)
+                    .align_y(Center),
+                );
+                let card = container(edit)
+                    .width(520)
+                    .height(450)
+                    .padding(iced::Padding {
+                        top: 14.,
+                        right: 16.,
+                        bottom: 16.,
+                        left: 16.,
+                    })
+                    .style(move |_| container::Style {
+                        background: Some(c.bg.into()),
+                        text_color: Some(c.fg),
+                        border: border::rounded(8).width(1).color(c.border),
+                        ..Default::default()
+                    });
+                screen = screen.push(opaque(
+                    mouse_area(container(opaque(card)).center(Fill).style(move |_| {
+                        container::Style {
+                            background: Some(Color::BLACK.scale_alpha(0.5).into()),
+                            border: border::rounded(radius),
+                            ..Default::default()
+                        }
+                    }))
+                    .on_press(M::Dialog(Action::Cancel)),
+                ));
+            } else {
+                let action = |label, msg| {
+                    button(text(self.tr(label)).size(14))
+                        .style(flat(c, true))
+                        .on_press_maybe((!dialog.busy).then_some(M::Dialog(msg)))
+                };
+                let mut panel = column![text(&dialog.title).font(BOLD)].spacing(12);
+                match dialog.kind {
+                    Kind::Menu => {
+                        panel = panel
+                            .push(action("Edit metadata…", Action::Edit))
+                            .push(action("Delete song…", Action::Delete));
+                    }
+                    Kind::Delete => {
+                        panel = panel.push(text(self.tr("Delete this song?"))).push(
+                            text(self.tr("The audio file will be removed from your device."))
+                                .size(14),
                         );
                     }
-                    let mut attachments = column![
-                        action("Select cover image", Action::Pick(true)),
-                        action("Select LRC file", Action::Pick(false))
-                    ]
-                    .spacing(8);
-                    if let Some(path) = dialog.lyrics.file_name() {
-                        attachments =
-                            attachments.push(text(path.to_string_lossy().into_owned()).size(13));
-                    }
-                    let art: View<'_> = dialog
-                        .cover_preview
-                        .clone()
-                        .map_or_else(|| cover(100.), |h| image(h).width(100).height(100).into());
-                    panel = panel.push(row![art, attachments].spacing(16));
+                    Kind::Edit => {}
                 }
-            }
-            if !dialog.error.is_empty() {
-                panel = panel.push(text(&dialog.error).size(13).color(color!(0xef7378)));
-            }
-            let mut buttons =
-                row![Space::new().width(Fill), action("Cancel", Action::Cancel)].spacing(10);
-            if dialog.kind != Kind::Menu {
-                buttons = buttons.push(action(
-                    if dialog.kind == Kind::Delete {
-                        "Delete song"
-                    } else {
-                        "Save"
-                    },
-                    Action::Confirm,
+                if !dialog.error.is_empty() {
+                    panel = panel.push(text(&dialog.error).size(13).color(color!(0xef7378)));
+                }
+                let mut buttons =
+                    row![Space::new().width(Fill), action("Cancel", Action::Cancel)].spacing(10);
+                if dialog.kind != Kind::Menu {
+                    buttons = buttons.push(action("Delete song", Action::Confirm));
+                }
+                let card = container(panel.push(buttons)).padding(20).width(360).style(move |_| {
+                    container::Style {
+                        background: Some(c.panel.into()),
+                        text_color: Some(c.fg),
+                        border: border::rounded(10),
+                        ..Default::default()
+                    }
+                });
+                screen = screen.push(opaque(
+                    mouse_area(container(opaque(card)).center(Fill).style(move |_| {
+                        container::Style {
+                            background: Some(Color::BLACK.scale_alpha(0.5).into()),
+                            border: border::rounded(radius),
+                            ..Default::default()
+                        }
+                    }))
+                    .on_press(M::Dialog(Action::Cancel)),
                 ));
             }
-            let card = container(panel.push(buttons))
-                .padding(20)
-                .width(if dialog.kind == Kind::Edit {
-                    620
-                } else {
-                    360
-                })
-                .style(move |_| container::Style {
-                    background: Some(c.panel.into()),
-                    text_color: Some(c.fg),
-                    border: border::rounded(10),
-                    ..Default::default()
-                });
-            screen = screen.push(opaque(
-                mouse_area(container(opaque(card)).center(Fill).style(move |_| container::Style {
-                    background: Some(Color::BLACK.scale_alpha(0.5).into()),
-                    border: border::rounded(radius),
-                    ..Default::default()
-                }))
-                .on_press(M::Dialog(Action::Cancel)),
-            ));
         }
         screen.into()
     }
 }
+fn edit_field<'a>(label: &'a str, value: &'a str, index: usize, c: Colors) -> View<'a> {
+    column![
+        text(label).size(14).color(c.muted),
+        text_input("", value)
+            .size(14)
+            .padding(iced::Padding {
+                top: 6.,
+                right: 10.,
+                bottom: 6.,
+                left: 10.
+            })
+            .style(input_style(c))
+            .on_input(move |v| M::Dialog(super::editor::Action::Field(index, v)))
+    ]
+    .spacing(4)
+    .width(Fill)
+    .into()
+}
+
+fn edit_attachment<'a>(
+    title: &'a str,
+    preview: View<'a>,
+    action_label: &'a str,
+    hint: String,
+    pick_cover: bool,
+    enabled: bool,
+    c: Colors,
+) -> View<'a> {
+    let button =
+        button(container(text(action_label).size(13).color(c.fg)).center_x(Fill).center_y(32))
+            .padding(0)
+            .width(Fill)
+            .style(move |_, status| button::Style {
+                background: Some(
+                    match status {
+                        button::Status::Hovered | button::Status::Pressed => c.press,
+                        _ => c.raised,
+                    }
+                    .into(),
+                ),
+                text_color: c.fg,
+                border: border::rounded(4),
+                ..Default::default()
+            })
+            .on_press_maybe(enabled.then_some(M::Dialog(super::editor::Action::Pick(pick_cover))));
+    let padding = if pick_cover {
+        iced::Padding {
+            top: 8.,
+            right: 10.,
+            bottom: 10.,
+            left: 8.,
+        }
+    } else {
+        iced::Padding {
+            top: 8.,
+            right: 10.,
+            bottom: 10.,
+            left: 10.,
+        }
+    };
+    container(
+        column![
+            text(title).size(14).font(SEMIBOLD).color(c.fg),
+            preview,
+            button,
+            text(hint).size(11).color(c.faint).wrapping(text::Wrapping::None)
+        ]
+        .spacing(6)
+        .width(Fill)
+        .align_x(iced::alignment::Horizontal::Left),
+    )
+    .width(Fill)
+    .height(200)
+    .padding(padding)
+    .clip(true)
+    .style(move |_| container::Style {
+        background: Some(c.panel.into()),
+        text_color: Some(c.fg),
+        border: border::rounded(8).width(1).color(c.border),
+        ..Default::default()
+    })
+    .into()
+}
+
+fn edit_dialog_button(label: &str, msg: M, primary: bool, enabled: bool, c: Colors) -> View<'_> {
+    let (width, size, font, background) = if primary {
+        (55., 14., MEDIUM, c.button_bg)
+    } else {
+        (68., 13., FONT, c.raised)
+    };
+    let fill = if enabled {
+        background
+    } else {
+        background.scale_alpha(0.65)
+    };
+    button(container(text(label).size(size).font(font).color(c.fg)).center_x(width).center_y(32))
+        .padding(0)
+        .style(move |_, status| button::Style {
+            background: Some(
+                match status {
+                    button::Status::Hovered | button::Status::Pressed => c.press,
+                    _ => fill,
+                }
+                .into(),
+            ),
+            text_color: c.fg,
+            border: border::rounded(4),
+            ..Default::default()
+        })
+        .on_press_maybe(enabled.then_some(msg))
+        .into()
+}
+
 fn cover(size: f32) -> View<'static> {
     svg(svg::Handle::from_memory(zeedle_assets::COVER_SVG)).width(size).height(size).into()
 }

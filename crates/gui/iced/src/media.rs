@@ -9,6 +9,7 @@ pub(super) struct Details {
     pub album: String,
     pub cover: Option<Handle>,
     pub lines: Vec<(f32, String)>,
+    pub lyrics_preview: String,
 }
 
 pub(super) fn read(path: &str) -> Details {
@@ -28,6 +29,7 @@ pub(super) fn read(path: &str) -> Details {
                     .get_string(ItemKey::UnsyncLyrics)
                     .or_else(|| tag.get_string(ItemKey::Lyrics))
             {
+                raw.clone_into(&mut data.lyrics_preview);
                 data.lines = parse(raw);
             }
         }
@@ -36,6 +38,7 @@ pub(super) fn read(path: &str) -> Details {
         && let Ok(raw) = std::fs::read_to_string(std::path::Path::new(path).with_extension("lrc"))
     {
         data.lines = parse(&raw);
+        data.lyrics_preview = raw;
     }
     data
 }
