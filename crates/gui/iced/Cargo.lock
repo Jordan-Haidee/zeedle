@@ -6348,7 +6348,7 @@ dependencies = [
 
 [[package]]
 name = "zeedle-assets"
-version = "0.8.4"
+version = "0.8.5"
 
 [[package]]
 name = "zeedle-core"
@@ -6373,7 +6373,7 @@ dependencies = [
 
 [[package]]
 name = "zeedle-iced"
-version = "0.8.4"
+version = "0.8.5"
 dependencies = [
  "dark-light",
  "iced",

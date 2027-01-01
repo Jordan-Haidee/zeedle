@@ -4677,7 +4677,7 @@ dependencies = [
 
 [[package]]
 name = "zeedle-assets"
-version = "0.8.4"
+version = "0.8.5"
 
 [[package]]
 name = "zeedle-core"
@@ -4702,7 +4702,7 @@ dependencies = [
 
 [[package]]
 name = "zeedle-qt"
-version = "0.8.4"
+version = "0.8.5"
 dependencies = [
  "base64 0.22.1",
  "cxx-qt-lib",

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added the shared GitHub update module (`update`): release checking, installer downloading with progress, and the `check_for_updates`, `last_update_check`, and `skipped_update_version` settings. Included in Zeedle 0.8.5.
+
 - Moved under \crates/\ in the workspace restructure; no behavior change.
 
 - Licensed the original crate source under [MIT](LICENSE).

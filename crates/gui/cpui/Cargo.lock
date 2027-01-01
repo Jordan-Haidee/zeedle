@@ -5280,7 +5280,7 @@ dependencies = [
 
 [[package]]
 name = "zeedle-assets"
-version = "0.8.4"
+version = "0.8.5"
 
 [[package]]
 name = "zeedle-core"
@@ -5305,7 +5305,7 @@ dependencies = [
 
 [[package]]
 name = "zeedle-cpui"
-version = "0.8.4"
+version = "0.8.5"
 dependencies = [
  "cpui",
  "cpui-render",
