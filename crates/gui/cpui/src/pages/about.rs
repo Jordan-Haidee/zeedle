@@ -231,11 +231,13 @@ impl App {
     }
 }
 
-/// A 32 px button in the app's style; primary buttons use the accent fill.
+/// A fixed-size 190×32 button in the app's style, matching the update
+/// buttons of the other frontends; primary buttons use the accent fill.
 /// Returns whether it was clicked.
 fn update_button(ui: &mut Ui<'_>, label: &str, primary: bool) -> bool {
     let p = App::palette(ui);
     ui.row()
+        .w(190)
         .h(32)
         .px(14)
         .rounded(4)

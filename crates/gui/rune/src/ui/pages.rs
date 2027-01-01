@@ -554,8 +554,8 @@ fn update_button(t: Theme, key: &'static str, text: &'static str, primary: bool)
     button(t)
         .key(key)
         .label(text)
-        .h(28.)
-        .px(12.)
+        .w(190.)
+        .h(32.)
         .fill(if primary {
             t.accent
         } else {

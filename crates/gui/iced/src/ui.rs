@@ -1083,12 +1083,22 @@ impl Player {
             UpdateStatus::Idle => self.tr("Check for the latest version of Zeedle.").into(),
         };
         let action = |label: &'static str, msg: M, primary: bool| {
-            button(text(self.tr(label)).size(14).color(if primary {
-                c.bg
-            } else {
-                c.fg
-            }))
-            .padding([6, 12])
+            // Fixed 190x32 for every update button, matching the other
+            // frontends; the Fill container centers the label inside.
+            button(
+                container(text(self.tr(label)).size(14).color(if primary {
+                    c.bg
+                } else {
+                    c.fg
+                }))
+                .width(Fill)
+                .height(Fill)
+                .align_x(Center)
+                .align_y(Center),
+            )
+            .width(iced::Length::Fixed(190.0))
+            .height(iced::Length::Fixed(32.0))
+            .padding([0, 12])
             .style(move |_, status| button::Style {
                 background: Some(
                     if primary {

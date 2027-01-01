@@ -1480,17 +1480,23 @@ ApplicationWindow {
                                                 spacing: 8
                                                 UiButton {
                                                     visible: Backend.updateState === 3
+                                                    Layout.preferredWidth: 190
+                                                    Layout.preferredHeight: 32
                                                     text: tr("Download update")
                                                     primary: true
                                                     onClicked: Backend.downloadUpdate()
                                                 }
                                                 UiButton {
                                                     visible: Backend.updateState === 3
+                                                    Layout.preferredWidth: 190
+                                                    Layout.preferredHeight: 32
                                                     text: tr("Release notes")
                                                     onClicked: Qt.openUrlExternally(Backend.updateUrl)
                                                 }
                                                 UiButton {
                                                     visible: Backend.updateState === 5
+                                                    Layout.preferredWidth: 190
+                                                    Layout.preferredHeight: 32
                                                     text: tr("Install update")
                                                     primary: true
                                                     onClicked: Backend.installUpdate()
@@ -1501,11 +1507,15 @@ ApplicationWindow {
                                                 spacing: 8
                                                 UiButton {
                                                     visible: Backend.updateState !== 1 && Backend.updateState !== 4
+                                                    Layout.preferredWidth: 190
+                                                    Layout.preferredHeight: 32
                                                     text: tr("Check for updates")
                                                     onClicked: Backend.checkForUpdates()
                                                 }
                                                 UiButton {
                                                     visible: Backend.updateState === 3
+                                                    Layout.preferredWidth: 190
+                                                    Layout.preferredHeight: 32
                                                     text: tr("Skip this version")
                                                     onClicked: Backend.skipUpdate()
                                                 }

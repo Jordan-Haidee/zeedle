@@ -1154,8 +1154,8 @@ function AppWindow() {
         onPress={onPress}
         class={
           primary
-            ? "h-8 items-center justify-center rounded bg-primary px-3"
-            : "h-8 items-center justify-center rounded border border-input-border bg-button px-3"
+            ? "h-8 w-[190px] items-center justify-center rounded bg-primary px-3"
+            : "h-8 w-[190px] items-center justify-center rounded border border-input-border bg-button px-3"
         }
       >
         <Text style={textStyle(13, primary ? token("primary-foreground") : textColor(), "500")}>
@@ -1168,32 +1168,34 @@ function AppWindow() {
       <View testID="screen-4" class="flex-1 min-h-0">
         <Scroll class="flex-1" contentClass="items-center p-6">
           <View class="w-[440px] max-w-full items-center gap-2.5">
-            <Image src={cover} style={{ width: 64, height: 64 }} />
-            <Text style={textStyle(20, textColor(), "600")}>Zeedle NSH</Text>
-            <Text style={textStyle(13, mutedColor())}>
-              {`${t("Version:")} ${appInfo().version ?? ""}`}
-            </Text>
-            <Text
-              numberOfLines={2}
-              style={{ ...textStyle(13, secondaryColor()), textAlign: "center" }}
-            >
-              {t("Music at the speed of a blink, designed for pure simplicity")}
-            </Text>
-            <View
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                justifyContent: "center",
-                gap: 4,
-              }}
-            >
-              <Text style={textStyle(14, textColor())}>{t("Built by")}</Text>
-              {aboutLink("Rodio", "https://github.com/RustAudio/rodio")}
-              <Text style={textStyle(14, textColor())}>{t("and")}</Text>
-              {aboutLink("NSH", "https://nsh.dev", "about-nsh-link")}
+            <View class="w-full items-center gap-2.5 rounded-lg border border-border bg-panel p-4">
+              <Image src={cover} style={{ width: 64, height: 64 }} />
+              <Text style={textStyle(20, textColor(), "600")}>Zeedle NSH</Text>
+              <Text style={textStyle(13, mutedColor())}>
+                {`${t("Version:")} ${appInfo().version ?? ""}`}
+              </Text>
+              <Text
+                numberOfLines={2}
+                style={{ ...textStyle(13, secondaryColor()), textAlign: "center" }}
+              >
+                {t("Music at the speed of a blink, designed for pure simplicity")}
+              </Text>
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  gap: 4,
+                }}
+              >
+                <Text style={textStyle(14, textColor())}>{t("Built by")}</Text>
+                {aboutLink("Rodio", "https://github.com/RustAudio/rodio")}
+                <Text style={textStyle(14, textColor())}>{t("and")}</Text>
+                {aboutLink("NSH", "https://nsh.dev", "about-nsh-link")}
+              </View>
+              <Text style={textStyle(13, secondaryColor())}>{`${t("Author:")} Jordan Haidee`}</Text>
+              {aboutLink("Github", "https://github.com/Jordan-Haidee/Zeedle")}
             </View>
-            <Text style={textStyle(13, secondaryColor())}>{`${t("Author:")} Jordan Haidee`}</Text>
-            {aboutLink("Github", "https://github.com/Jordan-Haidee/Zeedle")}
             {updatesSupported ? (
               <View class="mt-1.5 w-full gap-2.5 rounded-lg border border-border bg-panel p-4">
                 <Text style={textStyle(12, mutedColor(), "600")}>{t("Updates")}</Text>

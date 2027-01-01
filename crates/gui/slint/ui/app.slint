@@ -606,17 +606,23 @@ export component MainWindow inherits Window {
                                                         spacing: 8px;
 
                                                         if DisplayGlobal.update_state == 3: Button {
+                                                            width: 190px;
+                                                            height: 32px;
                                                             text: @tr("Download update");
                                                             primary: true;
                                                             clicked => { root.download_update(); }
                                                         }
 
                                                         if DisplayGlobal.update_state == 3: Button {
+                                                            width: 190px;
+                                                            height: 32px;
                                                             text: @tr("Release notes");
                                                             clicked => { root.open_url_in_browser(DisplayGlobal.update_url); }
                                                         }
 
                                                         if DisplayGlobal.update_state == 5: Button {
+                                                            width: 190px;
+                                                            height: 32px;
                                                             text: @tr("Install update");
                                                             primary: true;
                                                             clicked => { root.install_update(); }
@@ -628,11 +634,15 @@ export component MainWindow inherits Window {
                                                         spacing: 8px;
 
                                                         if DisplayGlobal.update_state != 1 && DisplayGlobal.update_state != 4: Button {
+                                                            width: 190px;
+                                                            height: 32px;
                                                             text: @tr("Check for updates");
                                                             clicked => { root.check_for_updates(); }
                                                         }
 
                                                         if DisplayGlobal.update_state == 3: Button {
+                                                            width: 190px;
+                                                            height: 32px;
                                                             text: @tr("Skip this version");
                                                             clicked => { root.skip_update(); }
                                                         }

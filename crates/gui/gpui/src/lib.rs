@@ -2305,31 +2305,39 @@ impl AppView {
         if self.update_state == UpdateState::Available {
             has_primary = true;
             primary_row = primary_row.child(
-                Button::new("update-download").label(self.t("Download update")).primary().on_click(
-                    cx.listener(|this, _, window, cx| {
+                Button::new("update-download")
+                    .label(self.t("Download update"))
+                    .w(px(190.))
+                    .h_8()
+                    .primary()
+                    .on_click(cx.listener(|this, _, window, cx| {
                         this.start_update_download(window, cx);
-                    }),
-                ),
+                    })),
             );
             if let Some(info) = &self.update_available {
                 let url = info.html_url.clone();
                 primary_row = primary_row.child(
-                    Button::new("update-release-notes").label(self.t("Release notes")).on_click(
-                        cx.listener(move |_this, _, _window, cx| {
+                    Button::new("update-release-notes")
+                        .label(self.t("Release notes"))
+                        .w(px(190.))
+                        .h_8()
+                        .on_click(cx.listener(move |_this, _, _window, cx| {
                             cx.open_url(&url);
-                        }),
-                    ),
+                        })),
                 );
             }
         }
         if self.update_state == UpdateState::Downloaded {
             has_primary = true;
             primary_row = primary_row.child(
-                Button::new("update-install").label(self.t("Install update")).primary().on_click(
-                    cx.listener(|this, _, _window, cx| {
+                Button::new("update-install")
+                    .label(self.t("Install update"))
+                    .w(px(190.))
+                    .h_8()
+                    .primary()
+                    .on_click(cx.listener(|this, _, _window, cx| {
                         this.install_available_update(cx);
-                    }),
-                ),
+                    })),
             );
         }
         if has_primary {
@@ -2340,22 +2348,26 @@ impl AppView {
         if !matches!(self.update_state, UpdateState::Checking | UpdateState::Downloading) {
             has_secondary = true;
             secondary_row = secondary_row.child(
-                Button::new("update-check").label(self.t("Check for updates")).on_click(
-                    cx.listener(|this, _, window, cx| {
+                Button::new("update-check")
+                    .label(self.t("Check for updates"))
+                    .w(px(190.))
+                    .h_8()
+                    .on_click(cx.listener(|this, _, window, cx| {
                         this.start_update_check(window, cx, true);
-                    }),
-                ),
+                    })),
             );
         }
         if self.update_state == UpdateState::Available {
             has_secondary = true;
             secondary_row = secondary_row.child(
-                Button::new("update-skip").label(self.t("Skip this version")).on_click(
-                    cx.listener(|this, _, _window, cx| {
+                Button::new("update-skip")
+                    .label(self.t("Skip this version"))
+                    .w(px(190.))
+                    .h_8()
+                    .on_click(cx.listener(|this, _, _window, cx| {
                         this.skip_available_update();
                         cx.notify();
-                    }),
-                ),
+                    })),
             );
         }
         if has_secondary {
@@ -2392,15 +2404,21 @@ impl AppView {
         let author = self.t("Author:");
         let version = self.t("Version {}").replace("{}", env!("CARGO_PKG_VERSION"));
         let github = self.t("Github");
+        let border = cx.theme().border;
+        let panel = cx.theme().sidebar;
         let project_author = env!("CARGO_PKG_AUTHORS");
         let project_repository = env!("CARGO_PKG_REPOSITORY");
-        let column = div()
+        let identity = div()
             .flex()
             .flex_col()
             .w_full()
-            .max_w(rems(440.0 / 16.0))
             .items_center()
-            .gap_2p5()
+            .gap_2()
+            .p_4()
+            .rounded_lg()
+            .border_1()
+            .border_color(border)
+            .bg(panel)
             .child(img("cover.png").size(rems(64.0 / 16.0)))
             .child(
                 div()
@@ -2448,6 +2466,14 @@ impl AppView {
                 project_repository,
                 github,
             )));
+        let column = div()
+            .flex()
+            .flex_col()
+            .w_full()
+            .max_w(rems(440.0 / 16.0))
+            .items_center()
+            .gap_2p5()
+            .child(identity);
         #[cfg(windows)]
         let column = column.child(self.render_updates_card(cx));
         #[cfg(not(windows))]

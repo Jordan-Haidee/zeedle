@@ -37,6 +37,10 @@ pub const UPDATE_DOWNLOADING: i32 = 4;
 pub const UPDATE_DOWNLOADED: i32 = 5;
 pub const UPDATE_FAILED: i32 = 6;
 
+/// Fixed width of every update button on the About page (height 32),
+/// matching the other frontends.
+pub const UPDATE_BUTTON_W: f32 = 190.0;
+
 /// Events sent from the update worker threads to the UI thread, which
 /// polls the channel each frame (egui is immediate-mode).
 pub enum UpdateEvent {

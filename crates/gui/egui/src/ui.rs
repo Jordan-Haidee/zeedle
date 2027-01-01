@@ -1446,8 +1446,8 @@ impl super::Player {
         c: theme::Colors,
     ) -> bool {
         let painter = ui.painter();
-        let w = text_width(painter, label, 14.0) + 24.0;
-        let rect = Rect::from_min_size(pos2(x, y), vec2(w, 32.0));
+        // Fixed size for every update button, matching the other frontends.
+        let rect = Rect::from_min_size(pos2(x, y), vec2(super::UPDATE_BUTTON_W, 32.0));
         let resp = ui.interact(rect, Id::unique(id), Sense::CLICK);
         let pressed = resp.hovered() && ui.ctx().input(|i| i.pointer.primary_down());
         let fill = if primary {
@@ -1627,8 +1627,8 @@ impl super::Player {
             if available {
                 let download_label = self.tr("Download update");
                 let release_label = self.tr("Release notes");
-                let w1 = text_width(&painter, download_label, 14.0) + 24.0;
-                let w2 = text_width(&painter, release_label, 14.0) + 24.0;
+                let w1 = super::UPDATE_BUTTON_W;
+                let w2 = super::UPDATE_BUTTON_W;
                 let mut bx = cx - (w1 + 8.0 + w2) / 2.0;
                 download_clicked =
                     Self::about_button(ui, bx, cy, download_label, true, "update-download", c);
@@ -1637,7 +1637,7 @@ impl super::Player {
                     Self::about_button(ui, bx, cy, release_label, false, "update-release", c);
             } else {
                 let install_label = self.tr("Install update");
-                let w1 = text_width(&painter, install_label, 14.0) + 24.0;
+                let w1 = super::UPDATE_BUTTON_W;
                 install_clicked = Self::about_button(
                     ui,
                     cx - w1 / 2.0,
@@ -1662,12 +1662,12 @@ impl super::Player {
             let check_label = self.tr("Check for updates");
             let skip_label = self.tr("Skip this version");
             let w1 = if show_check {
-                text_width(&painter, check_label, 14.0) + 24.0
+                super::UPDATE_BUTTON_W
             } else {
                 0.0
             };
             let w2 = if available {
-                text_width(&painter, skip_label, 14.0) + 24.0
+                super::UPDATE_BUTTON_W
             } else {
                 0.0
             };
