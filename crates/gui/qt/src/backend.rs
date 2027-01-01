@@ -1,10 +1,12 @@
 use std::{
     cell::{Cell, RefCell},
     path::{Path, PathBuf},
-    sync::{
-        Arc,
-        atomic::{AtomicI32, Ordering},
-    },
+    sync::Arc,
+};
+// Only the Windows download/check threads use these.
+#[cfg(windows)]
+use std::{
+    sync::atomic::{AtomicI32, Ordering},
     time::Duration,
 };
 
@@ -14,20 +16,29 @@ use zeedle_core::{audio, library as shared};
 
 use crate::{config, icons, library, tray};
 
-/// Frontend id used to pick this GUI's release asset on GitHub.
+/// Frontend id used to pick this GUI's release asset on GitHub. Only the
+/// Windows check path reads it.
+#[cfg(windows)]
 const UPDATE_GUI_ID: &str = "qt";
 
 // Mirror of the update-state legend in the QML About page:
 // 0 idle, 1 checking, 2 up-to-date, 3 available, 4 downloading,
-// 5 downloaded, 6 failed.
+// 5 downloaded, 6 failed. States only the Windows check/download paths
+// set are gated with them; idle/failed also occur in always-compiled slots.
 const UPDATE_IDLE: i32 = 0;
+#[cfg(windows)]
 const UPDATE_CHECKING: i32 = 1;
+#[cfg(windows)]
 const UPDATE_UP_TO_DATE: i32 = 2;
+#[cfg(windows)]
 const UPDATE_AVAILABLE: i32 = 3;
+#[cfg(windows)]
 const UPDATE_DOWNLOADING: i32 = 4;
+#[cfg(windows)]
 const UPDATE_DOWNLOADED: i32 = 5;
 const UPDATE_FAILED: i32 = 6;
 
+#[cfg(windows)]
 fn format_mb(bytes: u64) -> String {
     format!("{:.1} MB", bytes as f64 / (1024.0 * 1024.0))
 }
@@ -58,6 +69,8 @@ pub struct Backend {
     update_config_loaded: bool,
     available: Option<zeedle_core::update::ReleaseInfo>,
     installer: Option<PathBuf>,
+    // Stale-check guard, only advanced/read by the Windows check path.
+    #[cfg_attr(not(windows), allow(dead_code))]
     update_check_id: u64,
 }
 
@@ -466,6 +479,8 @@ impl Backend {
         };
         self.persist_update_fields();
         audio::stop();
+        #[cfg(not(windows))]
+        let _ = &path;
         #[cfg(windows)]
         let result = zeedle_core::update::launch_installer(&path);
         #[cfg(not(windows))]
@@ -637,21 +652,25 @@ impl Backend {
         self.update_state_changed();
     }
 
+    #[cfg(windows)]
     fn set_update_version(&mut self, version: String) {
         self.update_version = version;
         self.update_version_changed();
     }
 
+    #[cfg(windows)]
     fn set_update_url(&mut self, url: String) {
         self.update_url = url;
         self.update_url_changed();
     }
 
+    #[cfg(windows)]
     fn set_update_progress(&mut self, progress: f32) {
         self.update_progress = progress;
         self.update_progress_changed();
     }
 
+    #[cfg(windows)]
     fn set_update_progress_text(&mut self, text: String) {
         self.update_progress_text = text;
         self.update_progress_text_changed();
@@ -698,10 +717,8 @@ impl Backend {
     /// Blocking check on a worker thread; the result returns through
     /// `invoke_mut` like the library scan, never touching QObjects off the
     /// Qt thread. Automatic checks sleep ~3s first so startup is settled.
+    #[cfg(windows)]
     fn spawn_update_check(&mut self, manual: bool) {
-        #[cfg(not(windows))]
-        let _ = manual;
-        #[cfg(windows)]
         {
             self.update_check_id = self.update_check_id.wrapping_add(1);
             let id = self.update_check_id;
@@ -717,6 +734,7 @@ impl Backend {
         }
     }
 
+    #[cfg(windows)]
     fn finish_update_check(
         &mut self,
         result: Result<zeedle_core::update::UpdateOutcome, zeedle_core::update::UpdateError>,
