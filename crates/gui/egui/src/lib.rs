@@ -23,7 +23,8 @@ use zeedle_core::{
 type Config = Settings<String, String>;
 
 /// Frontend id used to pick this GUI's release asset on GitHub (see
-/// `zeedle_core::update`).
+/// `zeedle_core::update`). Only the Windows check path reads it.
+#[cfg(windows)]
 const UPDATE_GUI_ID: &str = "egui";
 
 // Mirror of the update-state legend in the Slint frontend (DisplayGlobal):
@@ -214,6 +215,7 @@ impl Player {
         player.prev_snapshot = Some(initial);
         let dir = player.config.song_dir.clone();
         player.refresh_songs(dir);
+        #[cfg(windows)]
         player.maybe_auto_check_update();
         player
     }
@@ -655,21 +657,15 @@ impl Player {
     /// Kick off the throttled automatic check at startup (Windows only,
     /// mirroring the Slint frontend). The manual flag travels with the
     /// result so failures stay silent and a skipped version stays hidden.
+    #[cfg(windows)]
     fn maybe_auto_check_update(&mut self) {
-        #[cfg(windows)]
+        if self.config.check_for_updates
+            && zeedle_core::update::should_auto_check(
+                zeedle_core::update::now_unix(),
+                self.config.last_update_check,
+            )
         {
-            if self.config.check_for_updates
-                && zeedle_core::update::should_auto_check(
-                    zeedle_core::update::now_unix(),
-                    self.config.last_update_check,
-                )
-            {
-                self.start_update_check(false);
-            }
-        }
-        #[cfg(not(windows))]
-        {
-            // Updates are Windows-only for now; nothing to do.
+            self.start_update_check(false);
         }
     }
 
@@ -811,8 +807,8 @@ impl Player {
         }
     }
 
+    #[cfg(windows)]
     fn poll_update(&mut self) {
-        #[cfg(windows)]
         {
             let Some(rx) = self.update_rx.take() else {
                 return;
@@ -867,10 +863,6 @@ impl Player {
                 self.update_rx = Some(rx);
             }
         }
-        #[cfg(not(windows))]
-        {
-            // No update channel is ever opened off Windows.
-        }
     }
 
     fn poll_tray(&mut self, ctx: &egui::Context) {
@@ -915,6 +907,7 @@ impl Player {
         self.poll_scan();
         self.poll_details();
         self.poll_editor();
+        #[cfg(windows)]
         self.poll_update();
         self.poll_tray(ctx);
 
@@ -1053,6 +1046,10 @@ fn create_player(
     theme::install_fonts(&cc.egui_ctx);
     let player = Player::boot(cc.egui_ctx.clone());
     theme::apply_style(&cc.egui_ctx, theme::colors(player.config.light_ui));
+    // The window is created undecorated; restate it so a renderer fallback
+    // that recreates the window can never leave the OS caption bar visible
+    // above the custom title bar (the doubled title-bar artifact).
+    cc.egui_ctx.send_viewport_cmd(egui::ViewportCommand::Decorations(false));
     Ok(Box::new(player))
 }
 
@@ -1088,8 +1085,55 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+/// Windows 11 rounds top-level window corners in the compositor. For this
+/// undecorated window that clipping arc sits at a different radius than
+/// anything the app paints, showing a second edge at every corner.
+/// `DWMWCP_DONOTROUND` (attribute 33, value 1) turns the compositor
+/// rounding off so the painted square edge is the only one. No-op before
+/// Windows 11 (the attribute is rejected and ignored).
+#[cfg(windows)]
+fn disable_dwm_corner_rounding(frame: &eframe::Frame) {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        let Ok(handle) = frame.window_handle() else {
+            return;
+        };
+        let RawWindowHandle::Win32(win32) = handle.as_raw() else {
+            return;
+        };
+        let hwnd = win32.hwnd.get() as *mut std::ffi::c_void;
+        let preference: u32 = 1; // DWMWCP_DONOTROUND
+        // SAFETY: hwnd is the live root window from the frame handle; the
+        // attribute pointer/size describe the u32 value on the stack.
+        unsafe {
+            DwmSetWindowAttribute(
+                hwnd,
+                33,
+                std::ptr::from_ref(&preference).cast::<std::ffi::c_void>(),
+                std::mem::size_of::<u32>() as u32,
+            );
+        }
+    });
+}
+
+#[cfg(windows)]
+#[link(name = "dwmapi")]
+unsafe extern "system" {
+    fn DwmSetWindowAttribute(
+        hwnd: *mut std::ffi::c_void,
+        attribute: u32,
+        value: *const std::ffi::c_void,
+        size: u32,
+    ) -> i32;
+}
+
 impl eframe::App for Player {
-    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+    #[allow(unused_variables)]
+    fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+        #[cfg(windows)]
+        disable_dwm_corner_rounding(frame);
         Player::logic(self, ctx);
     }
 

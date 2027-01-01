@@ -14261,6 +14261,7 @@ dependencies = [
  "log",
  "muda 0.22.3",
  "open",
+ "raw-window-handle",
  "resvg 0.51.0",
  "rfd 0.18.0",
  "single-instance",

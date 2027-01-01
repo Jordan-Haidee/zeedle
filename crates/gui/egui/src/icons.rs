@@ -1,8 +1,10 @@
 use std::collections::HashMap;
 
-/// Rasterize a shared Lucide SVG (24x24, `currentColor` strokes) at 48px
+/// Rasterize a shared Lucide SVG (24x24, `currentColor` strokes) at 96px
 /// with white strokes on transparency, so egui's image tint produces the
-/// exact NSH icon color at any size. Results are cached as textures.
+/// exact NSH icon color at any size. Results are cached as textures. The
+/// 2x raster keeps small icons (window controls especially) crisp when
+/// the display scaling pushes them past 48 physical pixels.
 #[derive(Default)]
 pub struct IconCache {
     textures: HashMap<&'static str, egui::TextureHandle>,
@@ -13,7 +15,7 @@ impl IconCache {
     pub fn texture(&mut self, ctx: &egui::Context, name: &'static str) -> Option<egui::TextureId> {
         if !self.textures.contains_key(name) {
             let svg = zeedle_assets::icon_svg(&format!("{name}.svg"))?;
-            let image = rasterize(svg, 48)?;
+            let image = rasterize(svg, 96)?;
             let handle = ctx.load_texture(
                 format!("icon-{name}"),
                 image.clone(),

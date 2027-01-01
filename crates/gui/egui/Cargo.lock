@@ -5796,6 +5796,7 @@ dependencies = [
  "log",
  "muda",
  "open",
+ "raw-window-handle",
  "resvg",
  "rfd",
  "rodio",
