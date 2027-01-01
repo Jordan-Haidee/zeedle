@@ -1,7 +1,7 @@
 {
   "name": "Zeedle NSH",
   "id": "dev.zeedle.nsh",
-  "version": "0.8.3",
+  "version": "0.8.4",
   "build": 12,
   "theme": "theme.json",
   "icon": "../assets/cover.png",

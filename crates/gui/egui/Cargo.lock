@@ -5364,7 +5364,7 @@ dependencies = [
 
 [[package]]
 name = "zeedle-assets"
-version = "0.8.3"
+version = "0.8.4"
 
 [[package]]
 name = "zeedle-core"
@@ -5387,7 +5387,7 @@ dependencies = [
 
 [[package]]
 name = "zeedle-egui"
-version = "0.8.3"
+version = "0.8.4"
 dependencies = [
  "dark-light",
  "eframe",
